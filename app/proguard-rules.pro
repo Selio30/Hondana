@@ -13,7 +13,9 @@
 -keep,includedescriptorclasses class dev.hondana.**$$serializer { *; }
 
 # Retrofit: interfaces de API y suspend.
--keep,allowobfuscation,allowshrinking interface dev.hondana.**Api
+# Las interfaces de API se conservan enteras: R8 en modo completo (AGP 9) las reescribía y el proxy
+# de Retrofit fallaba con ClassCastException al crear MalTracker.
+-keep interface dev.hondana.**Api { *; }
 -keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
 -if interface * { @retrofit2.http.* <methods>; }
 -keep,allowobfuscation interface <1>
