@@ -1,58 +1,79 @@
 package dev.hondana.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.material.icons.filled.MoreHoriz
-import dev.hondana.app.ui.feed.HistoryScreen
-import dev.hondana.app.ui.feed.QuotesScreen
-import dev.hondana.app.ui.stats.StatsScreen
-import dev.hondana.app.ui.feed.UpdatesScreen
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import dev.hondana.app.data.nextToRead
-import dev.hondana.core.database.HondanaDatabase
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filterNotNull
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import dev.hondana.app.data.AppPrefs
+import dev.hondana.app.data.SettingsRepository
+import dev.hondana.app.data.nextToRead
+import dev.hondana.app.ui.downloads.DownloadsScreen
+import dev.hondana.app.ui.feed.HistoryScreen
+import dev.hondana.app.ui.feed.QuotesScreen
+import dev.hondana.app.ui.feed.UpdatesScreen
 import dev.hondana.app.ui.library.LibraryScreen
 import dev.hondana.app.ui.reader.ReaderHost
 import dev.hondana.app.ui.series.SeriesScreen
 import dev.hondana.app.ui.settings.SettingsScreen
+import dev.hondana.app.ui.stats.StatsScreen
+import dev.hondana.core.database.HondanaDatabase
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.serialization.Serializable
+import org.koin.compose.koinInject
 
 @Serializable object LibraryRoute
 @Serializable object SettingsRoute
+@Serializable object DownloadsRoute
 @Serializable object QuotesRoute
 @Serializable object StatsRoute
 @Serializable data class SeriesRoute(val seriesId: Long)
-@Serializable data class ReaderRoute(val seriesId: Long, val chapterId: Long)
+@Serializable data class ReaderRoute(val seriesId: Long, val chapterId: Long, val autoSpeak: Boolean = false)
 
-/** Aperturas del lector pedidas desde fuera de la navegación (el widget de inicio). */
+/** Aperturas del lector pedidas desde fuera de la navegación (el widget de inicio o chips de género). */
 object OpenRequests {
     /** Petición pendiente (serie, capítulo). Se guarda hasta que la navegación la atiende. */
     val reader = MutableStateFlow<Pair<Long, Long>?>(null)
 
     /** Pestaña de inicio pedida desde fuera (la notificación de capítulos nuevos). */
     val tab = MutableStateFlow<HomeTab?>(null)
+
+    /** Género pedido desde la ficha de serie para filtrar la biblioteca. */
+    val genre = MutableStateFlow<String?>(null)
 
     /** Abre la serie por el capítulo que toca leer. */
     suspend fun continueSeries(db: HondanaDatabase, seriesId: Long) {
@@ -63,16 +84,19 @@ object OpenRequests {
 
 enum class HomeTab { LIBRARY, UPDATES, HISTORY, MORE }
 
-/** Inicio: biblioteca, novedades e historial con barra de pestañas abajo. */
+/** Inicio: biblioteca, novedades, historial y más con barra de pestañas abajo. */
 @Composable
 private fun HomeScreen(
     onOpenSeries: (Long) -> Unit,
     onRead: (seriesId: Long, chapterId: Long) -> Unit,
+    onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenQuotes: () -> Unit,
     onOpenStats: () -> Unit,
+    settings: SettingsRepository = koinInject(),
 ) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.LIBRARY) }
+    val appPrefs by settings.app.collectAsStateWithLifecycle(initialValue = AppPrefs())
     LaunchedEffect(Unit) {
         OpenRequests.tab.filterNotNull().collect {
             OpenRequests.tab.value = null
@@ -99,21 +123,56 @@ private fun HomeScreen(
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
-            when (tab) {
-                HomeTab.LIBRARY -> LibraryScreen(onOpenSeries = onOpenSeries, onContinue = onRead, onOpenSettings = onOpenSettings)
-                HomeTab.UPDATES -> UpdatesScreen(onOpen = onRead)
-                HomeTab.HISTORY -> HistoryScreen(onOpen = onRead)
-                HomeTab.MORE -> MoreScreen(onQuotes = onOpenQuotes, onStats = onOpenStats, onSettings = onOpenSettings)
+        Column(Modifier.padding(padding).consumeWindowInsets(padding)) {
+            if (appPrefs.incognito) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Default.VisibilityOff,
+                        null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Modo incógnito activo",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+            Box(Modifier.weight(1f)) {
+                when (tab) {
+                    HomeTab.LIBRARY -> LibraryScreen(
+                        onOpenSeries = onOpenSeries,
+                        onContinue = onRead,
+                        onOpenSettings = onOpenSettings,
+                    )
+                    HomeTab.UPDATES -> UpdatesScreen(onOpen = onRead)
+                    HomeTab.HISTORY -> HistoryScreen(onOpen = onRead)
+                    HomeTab.MORE -> MoreScreen(
+                        onDownloads = onOpenDownloads,
+                        onQuotes = onOpenQuotes,
+                        onStats = onOpenStats,
+                        onSettings = onSettingsOrFallback(onOpenSettings),
+                    )
+                }
             }
         }
     }
 }
 
+private fun onSettingsOrFallback(cb: () -> Unit) = cb
+
 @Composable
 fun HondanaNavHost() {
     val nav = rememberNavController()
-    // Peticiones de abrir el lector que llegan de fuera (el widget).
+    // Peticiones de abrir el lector que llegan de fuera (el widget o abrir último al iniciar).
     LaunchedEffect(nav) {
         OpenRequests.reader.filterNotNull().collect { (seriesId, chapterId) ->
             OpenRequests.reader.value = null
@@ -125,11 +184,13 @@ fun HondanaNavHost() {
             HomeScreen(
                 onOpenSeries = { nav.navigate(SeriesRoute(it)) },
                 onRead = { seriesId, chapterId -> nav.navigate(ReaderRoute(seriesId, chapterId)) },
+                onOpenDownloads = { nav.navigate(DownloadsRoute) },
                 onOpenSettings = { nav.navigate(SettingsRoute) },
                 onOpenQuotes = { nav.navigate(QuotesRoute) },
                 onOpenStats = { nav.navigate(StatsRoute) },
             )
         }
+        composable<DownloadsRoute> { DownloadsScreen(onBack = nav::popBackStack) }
         composable<QuotesRoute> {
             QuotesScreen(onBack = nav::popBackStack, onOpen = { seriesId, chapterId -> nav.navigate(ReaderRoute(seriesId, chapterId)) })
         }
@@ -140,7 +201,12 @@ fun HondanaNavHost() {
             SeriesScreen(
                 seriesId = route.seriesId,
                 onBack = nav::popBackStack,
-                onRead = { chapterId -> nav.navigate(ReaderRoute(route.seriesId, chapterId)) },
+                onRead = { chapterId, autoSpeak -> nav.navigate(ReaderRoute(route.seriesId, chapterId, autoSpeak)) },
+                onGenreClick = { genre ->
+                    OpenRequests.genre.value = genre
+                    OpenRequests.tab.value = HomeTab.LIBRARY
+                    nav.popBackStack<LibraryRoute>(inclusive = false)
+                },
             )
         }
         composable<ReaderRoute> { entry ->
@@ -148,6 +214,7 @@ fun HondanaNavHost() {
             ReaderHost(
                 seriesId = route.seriesId,
                 chapterId = route.chapterId,
+                autoSpeak = route.autoSpeak,
                 onBack = nav::popBackStack,
                 onOpenChapter = { chapterId ->
                     nav.navigate(ReaderRoute(route.seriesId, chapterId)) {

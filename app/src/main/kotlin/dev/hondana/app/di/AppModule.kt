@@ -10,6 +10,7 @@ import dev.hondana.app.data.LibraryUpdates
 import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.LocalFolder
 import dev.hondana.app.data.ReadingTracker
+import dev.hondana.app.data.AutoBackup
 import dev.hondana.app.data.Backup
 import dev.hondana.app.ui.feed.HistoryViewModel
 import dev.hondana.app.ui.feed.QuotesViewModel
@@ -57,16 +58,17 @@ val appModule = module {
     /** Ámbito de aplicación para trabajo que debe sobrevivir a una pantalla (p. ej. guardar progreso al salir). */
     single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     single { SyncScheduler(androidContext()) }
-    single { ProgressRepository(get(), get()) }
+    single { ProgressRepository(get(), get(), get()) }
     single { LibraryRepository(get(), get()) }
     single { SeriesRepository(get(), get(), get()) }
     single { BookRepository(androidContext(), get(), get()) }
     single { LocalLibrary(androidContext(), get(), get()) }
     single { Covers(androidContext(), get()) }
-    single { LibraryUpdates(androidContext(), get(), get(), get()) }
+    single { LibraryUpdates(androidContext(), get(), get(), get(), get()) }
     single { LocalFolder(androidContext(), get()) }
     single { ReadingTracker(get<HondanaDatabase>().readingLogDao(), get()) }
     single { Backup(androidContext(), get(), get()) }
+    single { AutoBackup(androidContext(), get(), get()) }
     single { DownloadRepository(androidContext(), get(), get(), get(), get(), get()) }
 
     single<MalTokenStore> { DataStoreMalTokenStore(androidContext(), get()) }
@@ -81,12 +83,12 @@ val appModule = module {
     viewModelOf(::QuotesViewModel)
     viewModelOf(::StatsViewModel)
     // Parámetros de ruta explícitos: varios String no se pueden resolver por tipo.
-    viewModel { (seriesId: Long) -> SeriesViewModel(seriesId, get(), get(), get(), get(), get(), get()) }
+    viewModel { (seriesId: Long) -> SeriesViewModel(seriesId, get(), get(), get(), get(), get(), get(), get()) }
     viewModel { (seriesId: Long, chapterId: Long) ->
-        ReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get(), get(), get())
+        ReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get(), get(), get(), get(), get())
     }
     viewModel { (seriesId: Long, chapterId: Long) ->
-        BookReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get(), androidApplication())
+        BookReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get(), get(), get(), androidApplication())
     }
     viewModelOf(::SettingsViewModel)
 }

@@ -2,19 +2,27 @@ package dev.hondana.app.ui.settings
 
 import android.net.Uri
 import android.provider.DocumentsContract
-import dev.hondana.app.data.Backup
-import dev.hondana.app.data.LocalFolder
-import dev.hondana.app.data.SecurityPrefs
-import dev.hondana.app.data.UpdatePrefs
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.BuildConfig
+import dev.hondana.app.data.AppPrefs
+import dev.hondana.app.data.AutoBackupPrefs
+import dev.hondana.app.data.Backup
+import dev.hondana.app.data.BookSettings
+import dev.hondana.app.data.DownloadPrefs
 import dev.hondana.app.data.DownloadRepository
-import dev.hondana.app.data.userMessage
+import dev.hondana.app.data.LibraryPrefs
+import dev.hondana.app.data.LocalFolder
 import dev.hondana.app.data.MalLoginCoordinator
+import dev.hondana.app.data.MangaSettings
+import dev.hondana.app.data.SecurityPrefs
 import dev.hondana.app.data.ServerSettings
 import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.SourceManager
+import dev.hondana.app.data.UpdatePrefs
+import dev.hondana.app.data.userMessage
+import dev.hondana.core.database.CategoryEntity
+import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.tracker.mal.MalTracker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,12 +35,18 @@ data class SettingsState(
     val status: String? = null,
     val malLoggedIn: Boolean = false,
     val malConfigured: Boolean = BuildConfig.MAL_CLIENT_ID.isNotBlank(),
-    val downloadOnlyWifi: Boolean = true,
-    val deleteAfterRead: Boolean = false,
+    val app: AppPrefs = AppPrefs(),
+    val library: LibraryPrefs = LibraryPrefs(),
+    val manga: MangaSettings = MangaSettings(),
+    val book: BookSettings = BookSettings(),
+    val downloads: DownloadPrefs = DownloadPrefs(),
+    val autoBackup: AutoBackupPrefs = AutoBackupPrefs(),
+    val autoBackupFolderName: String? = null,
     /** Espacio ocupado por las descargas, en bytes; null mientras se calcula. */
     val downloadsBytes: Long? = null,
     val updates: UpdatePrefs = UpdatePrefs(),
     val security: SecurityPrefs = SecurityPrefs(),
+    val categories: List<CategoryEntity> = emptyList(),
     /** Carpeta vigilada (nombre para mostrar) o null. */
     val folder: String? = null,
     val busy: Boolean = false,
@@ -46,6 +60,7 @@ class SettingsViewModel(
     private val downloads: DownloadRepository,
     private val backup: Backup,
     private val localFolder: LocalFolder,
+    private val db: HondanaDatabase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsState())
@@ -55,21 +70,23 @@ class SettingsViewModel(
         viewModelScope.launch {
             _state.update { it.copy(form = settings.current(), malLoggedIn = mal.isLoggedIn()) }
         }
+        viewModelScope.launch { settings.app.collect { v -> _state.update { it.copy(app = v) } } }
+        viewModelScope.launch { settings.library.collect { v -> _state.update { it.copy(library = v) } } }
+        viewModelScope.launch { settings.manga.collect { v -> _state.update { it.copy(manga = v) } } }
+        viewModelScope.launch { settings.book.collect { v -> _state.update { it.copy(book = v) } } }
+        viewModelScope.launch { settings.downloads.collect { v -> _state.update { it.copy(downloads = v) } } }
         viewModelScope.launch {
-            settings.downloadOnlyWifi.collect { v -> _state.update { it.copy(downloadOnlyWifi = v) } }
-        }
-        viewModelScope.launch {
-            settings.deleteAfterRead.collect { v -> _state.update { it.copy(deleteAfterRead = v) } }
-        }
-        viewModelScope.launch { settings.security.collect { v -> _state.update { it.copy(security = v) } } }
-        viewModelScope.launch {
-            localFolder.folder.collect { uri ->
-                val name = uri?.let { runCatching { DocumentsContract.getTreeDocumentId(it).substringAfter(':').ifEmpty { "Almacenamiento" } }.getOrNull() ?: it.toString() }
-                _state.update { it.copy(folder = name) }
+            settings.autoBackup.collect { v ->
+                _state.update { it.copy(autoBackup = v, autoBackupFolderName = v.folderUri?.let(::treeDisplayName)) }
             }
         }
+        viewModelScope.launch { settings.security.collect { v -> _state.update { it.copy(security = v) } } }
+        viewModelScope.launch { settings.updates.collect { v -> _state.update { it.copy(updates = v) } } }
+        viewModelScope.launch { db.categoryDao().observeAll().collect { v -> _state.update { it.copy(categories = v) } } }
         viewModelScope.launch {
-            settings.updates.collect { v -> _state.update { it.copy(updates = v) } }
+            localFolder.folder.collect { uri ->
+                _state.update { it.copy(folder = uri?.toString()?.let(::treeDisplayName)) }
+            }
         }
         refreshDownloadsSize()
         viewModelScope.launch {
@@ -79,7 +96,41 @@ class SettingsViewModel(
         }
     }
 
+    private fun treeDisplayName(uriStr: String): String =
+        runCatching {
+            DocumentsContract.getTreeDocumentId(Uri.parse(uriStr)).substringAfter(':').ifEmpty { "Almacenamiento" }
+        }.getOrNull() ?: uriStr
+
     fun edit(transform: (ServerSettings) -> ServerSettings) = _state.update { it.copy(form = transform(it.form)) }
+
+    fun setApp(transform: (AppPrefs) -> AppPrefs) = viewModelScope.launch {
+        settings.saveApp(transform(_state.value.app))
+    }
+
+    fun setLibrary(transform: (LibraryPrefs) -> LibraryPrefs) = viewModelScope.launch {
+        settings.saveLibrary(transform(_state.value.library))
+    }
+
+    fun setManga(transform: (MangaSettings) -> MangaSettings) = viewModelScope.launch {
+        settings.saveManga(transform(_state.value.manga))
+    }
+
+    fun setBook(transform: (BookSettings) -> BookSettings) = viewModelScope.launch {
+        settings.saveBook(transform(_state.value.book))
+    }
+
+    fun setDownloads(transform: (DownloadPrefs) -> DownloadPrefs) = viewModelScope.launch {
+        val updated = transform(_state.value.downloads)
+        settings.saveDownloads(updated)
+        if (updated.deleteAfterRead) {
+            downloads.deleteReadIfEnabled()
+            refreshDownloadsSize()
+        }
+    }
+
+    fun setAutoBackup(transform: (AutoBackupPrefs) -> AutoBackupPrefs) = viewModelScope.launch {
+        settings.saveAutoBackup(transform(_state.value.autoBackup))
+    }
 
     /** Guarda y prueba la conexión con cada servidor configurado. */
     fun saveAndTest() = viewModelScope.launch {
@@ -94,16 +145,6 @@ class SettingsViewModel(
 
     private fun expectedSources(): Int = with(_state.value.form) {
         (if (kavitaUrl.isNotBlank() && kavitaApiKey.isNotBlank()) 1 else 0) + (if (suwayomiUrl.isNotBlank()) 1 else 0)
-    }
-
-    fun setDownloadOnlyWifi(value: Boolean) = viewModelScope.launch { settings.setDownloadOnlyWifi(value) }
-
-    fun setDeleteAfterRead(value: Boolean) = viewModelScope.launch {
-        settings.setDeleteAfterRead(value)
-        if (value) {
-            downloads.deleteReadIfEnabled()
-            refreshDownloadsSize()
-        }
     }
 
     /** Al guardarse, HondanaApp reprograma la comprobación periódica. */
@@ -149,7 +190,15 @@ class SettingsViewModel(
         refreshDownloadsSize()
     }
 
-    private fun refreshDownloadsSize() = viewModelScope.launch {
+    fun clearCache(context: android.content.Context) = viewModelScope.launch {
+        runCatching {
+            java.io.File(context.cacheDir, "books").deleteRecursively()
+            java.io.File(context.cacheDir, "image_cache").deleteRecursively()
+        }
+        _state.update { it.copy(status = "Caché limpiada") }
+    }
+
+    fun refreshDownloadsSize() = viewModelScope.launch {
         _state.update { it.copy(downloadsBytes = downloads.usedBytes()) }
     }
 
@@ -159,4 +208,6 @@ class SettingsViewModel(
         mal.logout()
         _state.update { it.copy(malLoggedIn = false, status = "Sesión de MyAnimeList cerrada") }
     }
+
+    fun clearStatus() = _state.update { it.copy(status = null) }
 }

@@ -12,8 +12,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hondana.app.data.AppLock
+import dev.hondana.app.data.AppPrefs
+import dev.hondana.app.data.ProgressRepository
 import dev.hondana.app.data.SecurityPrefs
 import dev.hondana.app.data.SettingsRepository
+import kotlinx.coroutines.flow.first
 import dev.hondana.app.ui.LockScreen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -42,6 +45,7 @@ class MainActivity : FragmentActivity() {
     private val local: LocalLibrary by inject()
     private val db: HondanaDatabase by inject()
     private val settings: SettingsRepository by inject()
+    private val progress: ProgressRepository by inject()
     private var security = SecurityPrefs()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +53,9 @@ class MainActivity : FragmentActivity() {
         supportFragmentManager.fragmentFactory = BookFragmentFactory
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val hasDeepLink = intent?.action == LibraryUpdates.ACTION_OPEN_UPDATES ||
+            intent?.action == ContinueWidget.ACTION_CONTINUE ||
+            intent?.data != null
         handleIntent(intent)
         lifecycleScope.launch {
             settings.security.collect { prefs ->
@@ -59,8 +66,21 @@ class MainActivity : FragmentActivity() {
                 if (AppLock.locked.value == null || !prefs.lock) AppLock.locked.value = prefs.lock
             }
         }
+        lifecycleScope.launch {
+            settings.app.collect { progress.incognito = it.incognito }
+        }
+        if (savedInstanceState == null && !hasDeepLink) {
+            lifecycleScope.launch {
+                if (settings.app.first().openLastOnStart) {
+                    db.seriesDao().observeContinueReading(1).first().firstOrNull()?.let { latest ->
+                        OpenRequests.continueSeries(db, latest.id)
+                    }
+                }
+            }
+        }
         setContent {
-            HondanaTheme {
+            val appPrefs by settings.app.collectAsStateWithLifecycle(initialValue = AppPrefs())
+            HondanaTheme(appPrefs) {
                 val locked by AppLock.locked.collectAsStateWithLifecycle()
                 Box(Modifier.fillMaxSize()) {
                     HondanaNavHost()

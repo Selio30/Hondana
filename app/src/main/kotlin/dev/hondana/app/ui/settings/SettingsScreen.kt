@@ -1,216 +1,527 @@
 package dev.hondana.app.ui.settings
 
 import android.Manifest
-import android.widget.Toast
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.fragment.app.FragmentActivity
-import dev.hondana.app.data.AppLock
-import dev.hondana.app.data.Backup
-import dev.hondana.app.ui.authenticate
-import dev.hondana.app.ui.canLock
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.core.content.ContextCompat
-import androidx.compose.ui.Alignment
-import androidx.compose.material3.Switch
-import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.hondana.app.data.AppLock
+import dev.hondana.app.data.AppPalette
+import dev.hondana.app.data.Backup
+import dev.hondana.app.data.SwipeAction
+import dev.hondana.app.data.ThemeMode
+import dev.hondana.app.ui.authenticate
+import dev.hondana.app.ui.canLock
 import org.koin.androidx.compose.koinViewModel
+import java.text.DateFormat
+import java.util.Date
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+private enum class SettingsSection(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val keywords: String,
+) {
+    APPEARANCE("Apariencia", "Tema, AMOLED puro, paleta y color de portada", Icons.Default.Palette, "tema oscuro claro amoled negro color paleta portada"),
+    LIBRARY("Biblioteca", "Columnas, pestañas, gestos swipe, inicio y novedades", Icons.Default.CollectionsBookmark, "biblioteca columnas pestanas swipe gesto inicio novedades wifi"),
+    READER("Lector", "Preferencias globales de manga y novela ligera", Icons.AutoMirrored.Filled.MenuBook, "lector manga novela epub fuente e-ink diccionario orientacion brillo"),
+    SERVERS("Servidores y MyAnimeList", "Kavita, Suwayomi y cuenta MAL", Icons.Default.Cloud, "kavita suwayomi servidor url api key mal myanimelist login"),
+    DOWNLOADS("Descargas", "Wi-Fi, auto-descarga, adelantar, retención y espacio", Icons.Default.Download, "descargas wifi borrar espacio cache limite concurrencia"),
+    DATA("Datos y copias", "Carpeta vigilada y copias automáticas", Icons.Default.Storage, "copia backup restaurar carpeta local pdf cbz epub"),
+    SECURITY("Seguridad", "Bloqueo con huella/PIN y pantalla segura", Icons.Default.Security, "seguridad bloqueo huella pin recientes capturas"),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val f = state.form
+    var section by remember { mutableStateOf<SettingsSection?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+
+    BackHandler(enabled = section != null || searching) {
+        if (section != null) section = null
+        else { searching = false; query = "" }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Ajustes") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás") } },
+                title = {
+                    if (section == null && searching) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = { Text("Buscar ajuste…") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        Text(section?.title ?: "Ajustes")
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = { if (section != null) section = null else onBack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás")
+                    }
+                },
+                actions = {
+                    if (section == null) {
+                        IconButton(onClick = {
+                            searching = !searching
+                            if (!searching) query = ""
+                        }) { Icon(Icons.Default.Search, "Buscar") }
+                    }
+                },
             )
         },
     ) { padding ->
-        Column(
-            Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text("Kavita", style = MaterialTheme.typography.titleMedium)
-            Field("URL", f.kavitaUrl, "https://kavita.example.com") { v -> vm.edit { it.copy(kavitaUrl = v) } }
-            // La API key se marca como contraseña para que Bitwarden (u otro gestor) la rellene y guarde.
-            Field("API key", f.kavitaApiKey, secret = true, autofill = ContentType.Password) { v -> vm.edit { it.copy(kavitaApiKey = v) } }
-
-            Text("Suwayomi-server", style = MaterialTheme.typography.titleMedium)
-            Field("URL", f.suwayomiUrl, "https://suwayomi.example.com") { v -> vm.edit { it.copy(suwayomiUrl = v) } }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("LOGIN" to "Login (simple/UI)", "BASIC_AUTH" to "Basic Auth").forEach { (mode, label) ->
-                    FilterChip(f.suwayomiAuth == mode, { vm.edit { it.copy(suwayomiAuth = mode) } }, label = { Text(label) })
-                }
-            }
-            Field("Usuario (vacío si no hay autenticación)", f.suwayomiUser, autofill = ContentType.Username) { v -> vm.edit { it.copy(suwayomiUser = v) } }
-            Field("Contraseña", f.suwayomiPassword, secret = true, autofill = ContentType.Password) { v -> vm.edit { it.copy(suwayomiPassword = v) } }
-
-            val autofill = LocalAutofillManager.current
-            Button(onClick = {
-                // Avisa al servicio de autorrelleno de que el formulario se ha enviado: Bitwarden ofrece guardar.
-                autofill?.commit()
-                vm.saveAndTest()
-            }, modifier = Modifier.fillMaxWidth()) { Text("Guardar y probar conexión") }
-
-            Text("MyAnimeList", style = MaterialTheme.typography.titleMedium)
-            when {
-                !state.malConfigured -> Text("Añade mal.clientId=… a local.properties y recompila para activar MAL.")
-                state.malLoggedIn -> OutlinedButton(onClick = { vm.malLogout() }) { Text("Cerrar sesión de MAL") }
-                else -> Button(onClick = {
-                    CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(vm.malAuthUrl()))
-                }) { Text("Conectar con MyAnimeList") }
-            }
-
-            Text("Descargas", style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Descargar solo con Wi-Fi")
-                    Text("Si lo desactivas, también con datos móviles", style = MaterialTheme.typography.bodySmall)
-                }
-                Switch(checked = state.downloadOnlyWifi, onCheckedChange = vm::setDownloadOnlyWifi)
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Borrar lo ya leído")
-                    Text("Libera espacio al terminar; se conserva lo último leído de cada serie", style = MaterialTheme.typography.bodySmall)
-                }
-                Switch(checked = state.deleteAfterRead, onCheckedChange = vm::setDeleteAfterRead)
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Espacio usado: ${state.downloadsBytes?.let(::formatBytes) ?: "…"}", Modifier.weight(1f))
-                OutlinedButton(onClick = vm::deleteAllDownloads, enabled = (state.downloadsBytes ?: 0) > 0) { Text("Borrar todo") }
-            }
-
-            Text("Capítulos nuevos", style = MaterialTheme.typography.titleMedium)
-            val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-            Text("Buscar en segundo plano", style = MaterialTheme.typography.bodyMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0 to "Nunca", 6 to "Cada 6 h", 12 to "Cada 12 h", 24 to "Cada día", 168 to "Cada semana").forEach { (hours, label) ->
-                    FilterChip(state.updates.intervalHours == hours, {
-                        vm.setUpdates { it.copy(intervalHours = hours) }
-                        if (hours > 0 && Build.VERSION.SDK_INT >= 33 &&
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                        ) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }, label = { Text(label) })
-                }
-            }
-            if (state.updates.intervalHours > 0) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Solo con Wi-Fi", Modifier.weight(1f))
-                    Switch(checked = state.updates.onlyWifi, onCheckedChange = { v -> vm.setUpdates { it.copy(onlyWifi = v) } })
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Saltar series terminadas")
-                        Text("Finalizadas en el servidor o marcadas como completadas o abandonadas", style = MaterialTheme.typography.bodySmall)
-                    }
-                    Switch(checked = state.updates.skipCompleted, onCheckedChange = { v -> vm.setUpdates { it.copy(skipCompleted = v) } })
-                }
-            }
-
-            Text("Carpeta del móvil", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Los EPUB y CBZ que pongas en ella se añaden solos. Una subcarpeta por serie agrupa sus capítulos; los CBZ con ComicInfo.xml usan sus datos.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::setFolder) }
-            state.folder?.let { Text("Vigilando: $it", style = MaterialTheme.typography.bodyMedium) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { pickFolder.launch(null) }, enabled = !state.busy) { Text(if (state.folder == null) "Elegir carpeta" else "Cambiar") }
-                if (state.folder != null) {
-                    OutlinedButton(onClick = vm::scanFolder, enabled = !state.busy) { Text("Buscar ahora") }
-                    OutlinedButton(onClick = { vm.setFolder(null) }, enabled = !state.busy) { Text("Quitar") }
-                }
-            }
-
-            Text("Copia de seguridad", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Biblioteca, progreso, estados, categorías, citas, vínculos con MAL, estadísticas y ajustes de lectura. No incluye claves ni contraseñas ni descargas.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> uri?.let(vm::exportBackup) }
-            val restoreBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::restoreBackup) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { exportBackup.launch(Backup.fileName()) }, enabled = !state.busy) { Text("Crear copia") }
-                OutlinedButton(onClick = { restoreBackup.launch(arrayOf("*/*")) }, enabled = !state.busy) { Text("Restaurar") }
-            }
-
-            Text("Bloqueo", style = MaterialTheme.typography.titleMedium)
-            val activity = context as FragmentActivity
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Pedir huella o PIN al abrir")
-                    Text("Usa el desbloqueo del móvil (huella, cara o PIN)", style = MaterialTheme.typography.bodySmall)
-                }
-                Switch(checked = state.security.lock, onCheckedChange = { on ->
-                    when {
-                        !on -> authenticate(activity, "Quitar el bloqueo") { e -> if (e == null) vm.setSecurity { it.copy(lock = false) } }
-                        !canLock(activity) -> Toast.makeText(context, "Configura una huella o un PIN en el móvil primero", Toast.LENGTH_LONG).show()
-                        else -> authenticate(activity, "Activar el bloqueo") { e ->
-                            if (e == null) { AppLock.unlocked(); vm.setSecurity { it.copy(lock = true) } }
-                        }
-                    }
-                })
-            }
-            if (state.security.lock) {
-                Text("Volver a pedirlo tras", style = MaterialTheme.typography.bodyMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0 to "Siempre", 60 to "1 min", 300 to "5 min", 1800 to "30 min").forEach { (seconds, label) ->
-                        FilterChip(state.security.lockAfterSeconds == seconds, { vm.setSecurity { it.copy(lockAfterSeconds = seconds) } }, label = { Text(label) })
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Ocultar en apps recientes y bloquear capturas", Modifier.weight(1f))
-                    Switch(checked = state.security.hideInRecents, onCheckedChange = { v -> vm.setSecurity { it.copy(hideInRecents = v) } })
-                }
-            }
-
+        Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            state.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            state.status?.let { msg ->
+                Text(
+                    msg,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).clickable { vm.clearStatus() },
+                )
+            }
+
+            if (section == null) {
+                val q = query.trim().lowercase()
+                val shown = SettingsSection.entries.filter {
+                    q.isEmpty() || it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q) || it.keywords.contains(q)
+                }
+                shown.forEach { sec ->
+                    ListItem(
+                        headlineContent = { Text(sec.title) },
+                        supportingContent = { Text(sec.subtitle) },
+                        leadingContent = { Icon(sec.icon, null, tint = MaterialTheme.colorScheme.primary) },
+                        modifier = Modifier.clickable { section = sec },
+                    )
+                }
+                if (shown.isEmpty()) {
+                    Text("No hay ajustes que coincidan con «$query».", modifier = Modifier.padding(24.dp))
+                }
+            } else {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (section!!) {
+                        SettingsSection.APPEARANCE -> AppearanceSection(state, vm)
+                        SettingsSection.LIBRARY -> LibrarySection(state, vm)
+                        SettingsSection.READER -> ReaderSection(state, vm)
+                        SettingsSection.SERVERS -> ServersSection(state, vm)
+                        SettingsSection.DOWNLOADS -> DownloadsSection(state, vm)
+                        SettingsSection.DATA -> DataSection(state, vm)
+                        SettingsSection.SECURITY -> SecuritySection(state, vm)
+                    }
+                }
+            }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppearanceSection(state: SettingsState, vm: SettingsViewModel) {
+    val app = state.app
+    SectionLabel("Modo de tema")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(ThemeMode.SYSTEM to "Sistema", ThemeMode.LIGHT to "Claro", ThemeMode.DARK to "Oscuro").forEach { (m, label) ->
+            FilterChip(app.themeMode == m, { vm.setApp { it.copy(themeMode = m) } }, label = { Text(label) })
+        }
+    }
+    SwitchOption("Negro puro (AMOLED)", "Fondo negro absoluto en modo oscuro", app.amoled) { v ->
+        vm.setApp { it.copy(amoled = v) }
+    }
+    SectionLabel("Paleta de colores")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            AppPalette.DYNAMIC to "Dinámico",
+            AppPalette.INDIGO to "Índigo",
+            AppPalette.TACHIYOMI to "Mihon Azul",
+            AppPalette.MIDNIGHT_DUSK to "Midnight Dusk",
+            AppPalette.STRAWBERRY to "Fresa",
+            AppPalette.GREEN_APPLE to "Manzana verde",
+        ).forEach { (p, label) ->
+            FilterChip(app.palette == p, { vm.setApp { it.copy(palette = p) } }, label = { Text(label) })
+        }
+    }
+    SwitchOption(
+        "Color de acento desde la portada",
+        "Adapta la ficha de serie al color dominante de la portada",
+        app.dynamicCoverColor,
+    ) { v -> vm.setApp { it.copy(dynamicCoverColor = v) } }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LibrarySection(state: SettingsState, vm: SettingsViewModel) {
+    val context = LocalContext.current
+    val lib = state.library
+    val app = state.app
+    SectionLabel("Inicio y visualización")
+    SwitchOption(
+        "Abrir el último libro al iniciar",
+        "Continúa directamente la última serie leída al abrir Hondana",
+        app.openLastOnStart,
+    ) { v -> vm.setApp { it.copy(openLastOnStart = v) } }
+    SwitchOption("Pestañas deslizables de categorías", null, lib.categoryTabs) { v -> vm.setLibrary { it.copy(categoryTabs = v) } }
+    if (lib.categoryTabs) {
+        SwitchOption("Mostrar número de series en pestañas", null, lib.showTabCount) { v -> vm.setLibrary { it.copy(showTabCount = v) } }
+    }
+    Text("Columnas en vertical: ${if (lib.columnsPortrait == 0) "Auto" else lib.columnsPortrait}")
+    Slider(lib.columnsPortrait.toFloat(), { v -> vm.setLibrary { it.copy(columnsPortrait = v.toInt()) } }, valueRange = 0f..6f, steps = 5)
+    Text("Columnas en horizontal: ${if (lib.columnsLandscape == 0) "Auto" else lib.columnsLandscape}")
+    Slider(lib.columnsLandscape.toFloat(), { v -> vm.setLibrary { it.copy(columnsLandscape = v.toInt()) } }, valueRange = 0f..8f, steps = 7)
+
+    HorizontalDivider()
+    SectionLabel("Gestos al deslizar un capítulo")
+    Text("Deslizar a la derecha", style = MaterialTheme.typography.bodyMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SwipeAction.entries.forEach { a ->
+            FilterChip(app.chapterSwipeStart == a, { vm.setApp { it.copy(chapterSwipeStart = a) } }, label = { Text(a.label()) })
+        }
+    }
+    Text("Deslizar a la izquierda", style = MaterialTheme.typography.bodyMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SwipeAction.entries.forEach { a ->
+            FilterChip(app.chapterSwipeEnd == a, { vm.setApp { it.copy(chapterSwipeEnd = a) } }, label = { Text(a.label()) })
+        }
+    }
+
+    HorizontalDivider()
+    SectionLabel("Comprobación de capítulos nuevos")
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(0 to "Nunca", 6 to "6 h", 12 to "12 h", 24 to "Diario", 48 to "48 h", 168 to "Semanal").forEach { (hours, label) ->
+            FilterChip(state.updates.intervalHours == hours, {
+                vm.setUpdates { it.copy(intervalHours = hours) }
+                if (hours > 0 && Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }, label = { Text(label) })
+        }
+    }
+    if (state.updates.intervalHours > 0) {
+        SwitchOption("Solo con Wi-Fi", null, state.updates.onlyWifi) { v -> vm.setUpdates { it.copy(onlyWifi = v) } }
+        SwitchOption("Solo mientras carga", null, state.updates.onlyCharging) { v -> vm.setUpdates { it.copy(onlyCharging = v) } }
+        SwitchOption("Solo series ya empezadas", null, state.updates.onlyStarted) { v -> vm.setUpdates { it.copy(onlyStarted = v) } }
+        SwitchOption(
+            "Saltar series terminadas",
+            "Finalizadas en el servidor o marcadas como completadas/abandonadas",
+            state.updates.skipCompleted,
+        ) { v -> vm.setUpdates { it.copy(skipCompleted = v) } }
+        if (state.categories.isNotEmpty()) {
+            Text("Categorías a comprobar (ninguna = todas)", style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.categories.forEach { cat ->
+                    val included = cat.id in state.updates.includedCategoryIds
+                    FilterChip(
+                        selected = included,
+                        onClick = {
+                            vm.setUpdates {
+                                val next = if (included) it.includedCategoryIds - cat.id else it.includedCategoryIds + cat.id
+                                it.copy(includedCategoryIds = next)
+                            }
+                        },
+                        label = { Text(cat.name) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReaderSection(state: SettingsState, vm: SettingsViewModel) {
+    SectionLabel("Manga / Cómic")
+    SwitchOption("Recortar bordes blancos o negros", null, state.manga.cropBorders) { v -> vm.setManga { it.copy(cropBorders = v) } }
+    SwitchOption("Modo e-ink", "Sin animaciones y con fondo blanco", state.manga.eink) { v -> vm.setManga { it.copy(eink = v) } }
+    HorizontalDivider()
+    SectionLabel("Novela ligera (EPUB)")
+    SwitchOption("Respetar colores del libro", "Conserva colores de diálogos o nombres", state.book.keepBookColors) { v ->
+        vm.setBook { it.copy(keepBookColors = v) }
+    }
+    SwitchOption("Brillo por arrastre en el borde izquierdo", null, state.book.brightnessEdge) { v ->
+        vm.setBook { it.copy(brightnessEdge = v) }
+    }
+    Text(
+        "El resto de opciones (orientación, fondo, doble página, fuentes, márgenes, pie de página y diccionario) están disponibles en vivo desde el panel de ajustes de cada lector.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun ServersSection(state: SettingsState, vm: SettingsViewModel) {
+    val context = LocalContext.current
+    val f = state.form
+    SectionLabel("Kavita")
+    Field("URL", f.kavitaUrl, "https://kavita.example.com") { v -> vm.edit { it.copy(kavitaUrl = v) } }
+    Field("API key", f.kavitaApiKey, secret = true, autofill = ContentType.Password) { v -> vm.edit { it.copy(kavitaApiKey = v) } }
+
+    SectionLabel("Suwayomi-server")
+    Field("URL", f.suwayomiUrl, "https://suwayomi.example.com") { v -> vm.edit { it.copy(suwayomiUrl = v) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("LOGIN" to "Login (simple/UI)", "BASIC_AUTH" to "Basic Auth").forEach { (mode, label) ->
+            FilterChip(f.suwayomiAuth == mode, { vm.edit { it.copy(suwayomiAuth = mode) } }, label = { Text(label) })
+        }
+    }
+    Field("Usuario (vacío si no hay autenticación)", f.suwayomiUser, autofill = ContentType.Username) { v -> vm.edit { it.copy(suwayomiUser = v) } }
+    Field("Contraseña", f.suwayomiPassword, secret = true, autofill = ContentType.Password) { v -> vm.edit { it.copy(suwayomiPassword = v) } }
+
+    val autofill = LocalAutofillManager.current
+    Button(
+        onClick = { autofill?.commit(); vm.saveAndTest() },
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text("Guardar y probar conexión") }
+
+    HorizontalDivider()
+    SectionLabel("MyAnimeList")
+    when {
+        !state.malConfigured -> Text("Añade mal.clientId=… a local.properties y recompila para activar MAL.")
+        state.malLoggedIn -> OutlinedButton(onClick = { vm.malLogout() }) { Text("Cerrar sesión de MAL") }
+        else -> Button(onClick = {
+            CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(vm.malAuthUrl()))
+        }) { Text("Conectar con MyAnimeList") }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DownloadsSection(state: SettingsState, vm: SettingsViewModel) {
+    val context = LocalContext.current
+    val d = state.downloads
+    SwitchOption("Descargar solo con Wi-Fi", "Si lo desactivas, también con datos móviles", d.onlyWifi) { v ->
+        vm.setDownloads { it.copy(onlyWifi = v) }
+    }
+    SwitchOption("Descargar capítulos nuevos automáticamente", "Al encontrar novedades en segundo plano", d.autoDownloadNew) { v ->
+        vm.setDownloads { it.copy(autoDownloadNew = v) }
+    }
+    Text("Descarga anticipada al leer: ${if (d.downloadAhead == 0) "No" else "${d.downloadAhead} sig."}", style = MaterialTheme.typography.bodyMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(0, 2, 3, 5).forEach { n ->
+            FilterChip(d.downloadAhead == n, { vm.setDownloads { it.copy(downloadAhead = n) } }, label = { Text(if (n == 0) "No" else "+$n cap.") })
+        }
+    }
+    Text("Descargas simultáneas: ${d.maxConcurrent}", style = MaterialTheme.typography.bodyMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(1, 2, 3, 4).forEach { n ->
+            FilterChip(d.maxConcurrent == n, { vm.setDownloads { it.copy(maxConcurrent = n) } }, label = { Text("$n") })
+        }
+    }
+
+    HorizontalDivider()
+    SectionLabel("Limpieza automática")
+    SwitchOption("Borrar lo ya leído", "Libera espacio tras leer cada capítulo", d.deleteAfterRead) { v ->
+        vm.setDownloads { it.copy(deleteAfterRead = v) }
+    }
+    if (d.deleteAfterRead) {
+        Text("Conservar últimos capítulos leídos por serie: ${d.keepLastReadCount}", style = MaterialTheme.typography.bodyMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (1..5).forEach { n ->
+                FilterChip(d.keepLastReadCount == n, { vm.setDownloads { it.copy(keepLastReadCount = n) } }, label = { Text("$n") })
+            }
+        }
+        SwitchOption("Borrar también capítulos con marcador", null, d.deleteBookmarked) { v ->
+            vm.setDownloads { it.copy(deleteBookmarked = v) }
+        }
+    }
+    Text(
+        "Límite de espacio: ${if (d.maxCacheMb == 0) "Ilimitado" else formatBytes(d.maxCacheMb * 1024L * 1024L)}",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(0 to "Sin límite", 500 to "500 MB", 1024 to "1 GB", 2048 to "2 GB", 5120 to "5 GB").forEach { (mb, label) ->
+            FilterChip(d.maxCacheMb == mb, { vm.setDownloads { it.copy(maxCacheMb = mb) } }, label = { Text(label) })
+        }
+    }
+
+    HorizontalDivider()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Espacio usado: ${state.downloadsBytes?.let(::formatBytes) ?: "…"}", Modifier.weight(1f))
+        OutlinedButton(onClick = vm::deleteAllDownloads, enabled = (state.downloadsBytes ?: 0) > 0) { Text("Borrar todo") }
+    }
+    OutlinedButton(onClick = { vm.clearCache(context) }, modifier = Modifier.fillMaxWidth()) { Text("Limpiar caché de imágenes y libros") }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DataSection(state: SettingsState, vm: SettingsViewModel) {
+    val context = LocalContext.current
+    SectionLabel("Carpeta del móvil")
+    Text(
+        "Los EPUB, CBZ y PDF que pongas en ella se añaden solos. Una subcarpeta por serie agrupa sus capítulos; los CBZ con ComicInfo.xml usan sus datos.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::setFolder) }
+    state.folder?.let { Text("Vigilando: $it", style = MaterialTheme.typography.bodyMedium) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { pickFolder.launch(null) }, enabled = !state.busy) { Text(if (state.folder == null) "Elegir carpeta" else "Cambiar") }
+        if (state.folder != null) {
+            OutlinedButton(onClick = vm::scanFolder, enabled = !state.busy) { Text("Buscar ahora") }
+            OutlinedButton(onClick = { vm.setFolder(null) }, enabled = !state.busy) { Text("Quitar") }
+        }
+    }
+
+    HorizontalDivider()
+    SectionLabel("Copia de seguridad manual")
+    Text(
+        "Biblioteca, progreso, estados, categorías, citas, notas, marcadores, vínculos con MAL, estadísticas y ajustes. No incluye claves ni contraseñas.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> uri?.let(vm::exportBackup) }
+    val restoreBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::restoreBackup) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { exportBackup.launch(Backup.fileName()) }, enabled = !state.busy) { Text("Crear copia") }
+        OutlinedButton(onClick = { restoreBackup.launch(arrayOf("*/*")) }, enabled = !state.busy) { Text("Restaurar") }
+    }
+
+    HorizontalDivider()
+    SectionLabel("Copias automáticas programadas")
+    val ab = state.autoBackup
+    val pickBackupFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            vm.setAutoBackup { it.copy(folderUri = uri.toString()) }
+        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(0 to "No", 6 to "6 h", 12 to "12 h", 24 to "Diario", 48 to "48 h", 168 to "Semanal").forEach { (h, label) ->
+            FilterChip(ab.intervalHours == h, { vm.setAutoBackup { it.copy(intervalHours = h) } }, label = { Text(label) })
+        }
+    }
+    if (ab.intervalHours > 0) {
+        state.autoBackupFolderName?.let { Text("Carpeta: $it", style = MaterialTheme.typography.bodyMedium) }
+        OutlinedButton(onClick = { pickBackupFolder.launch(null) }) {
+            Text(if (ab.folderUri == null) "Elegir carpeta de copias" else "Cambiar carpeta")
+        }
+        Text("Conservar últimas copias: ${ab.maxBackups}", style = MaterialTheme.typography.bodyMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(2, 5, 10, 20).forEach { n ->
+                FilterChip(ab.maxBackups == n, { vm.setAutoBackup { it.copy(maxBackups = n) } }, label = { Text("$n") })
+            }
+        }
+        ab.lastBackupEpochMs?.let { ts ->
+            Text("Última copia: ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(ts))}", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SecuritySection(state: SettingsState, vm: SettingsViewModel) {
+    val context = LocalContext.current
+    val activity = context as FragmentActivity
+    SwitchOption(
+        "Pedir huella o PIN al abrir",
+        "Usa el desbloqueo del móvil (huella, cara o PIN)",
+        state.security.lock,
+    ) { on ->
+        when {
+            !on -> authenticate(activity, "Quitar el bloqueo") { e -> if (e == null) vm.setSecurity { it.copy(lock = false) } }
+            !canLock(activity) -> Toast.makeText(context, "Configura una huella o un PIN en el móvil primero", Toast.LENGTH_LONG).show()
+            else -> authenticate(activity, "Activar el bloqueo") { e ->
+                if (e == null) { AppLock.unlocked(); vm.setSecurity { it.copy(lock = true) } }
+            }
+        }
+    }
+    if (state.security.lock) {
+        Text("Volver a pedirlo tras", style = MaterialTheme.typography.bodyMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "Siempre", 60 to "1 min", 300 to "5 min", 1800 to "30 min").forEach { (seconds, label) ->
+                FilterChip(state.security.lockAfterSeconds == seconds, { vm.setSecurity { it.copy(lockAfterSeconds = seconds) } }, label = { Text(label) })
+            }
+        }
+        SwitchOption("Ocultar en apps recientes y bloquear capturas", null, state.security.hideInRecents) { v ->
+            vm.setSecurity { it.copy(hideInRecents = v) }
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun SwitchOption(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 
@@ -229,12 +540,19 @@ private fun Field(
         label = { Text(label) },
         placeholder = placeholder?.let { { Text(it) } },
         singleLine = true,
-        visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
         modifier = Modifier.fillMaxWidth().then(
             if (autofill != null) Modifier.semantics { contentType = autofill } else Modifier,
         ),
     )
+}
+
+private fun SwipeAction.label() = when (this) {
+    SwipeAction.OFF -> "Desactivar"
+    SwipeAction.BOOKMARK -> "Marcador"
+    SwipeAction.MARK_READ -> "Leído"
+    SwipeAction.DOWNLOAD -> "Descargar"
 }
 
 private fun formatBytes(bytes: Long): String = when {
