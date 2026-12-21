@@ -1,0 +1,157 @@
+package dev.hondana.tracker.mal
+
+import dev.hondana.core.network.HondanaJson
+import dev.hondana.tracker.api.Tracker
+import dev.hondana.tracker.api.TrackEntry
+import dev.hondana.tracker.api.TrackSearchResult
+import dev.hondana.tracker.api.TrackStatus
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import retrofit2.HttpException
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+
+class MalTracker(
+    private val oauth: MalOAuth,
+    private val tokenStore: MalTokenStore,
+    baseClient: OkHttpClient,
+    baseUrl: String = MalApi.BASE_URL,
+) : Tracker {
+
+    override val id: String = "mal"
+    override val name: String = "MyAnimeList"
+
+    private val refreshMutex = Mutex()
+
+    private val api: MalApi = Retrofit.Builder()
+        .baseUrl(baseUrl)
+        .client(baseClient.newBuilder().addInterceptor(AuthInterceptor()).build())
+        .addConverterFactory(HondanaJson.asConverterFactory("application/json".toMediaType()))
+        .build()
+        .create(MalApi::class.java)
+
+    /** Completa el login tras recibir `hondana://mal-auth?code=…`. */
+    suspend fun completeLogin(code: String, codeVerifier: String) {
+        tokenStore.save(oauth.exchangeCode(code, codeVerifier))
+    }
+
+    override suspend fun isLoggedIn(): Boolean = tokenStore.load() != null
+
+    override suspend fun logout() = tokenStore.save(null)
+
+    override suspend fun search(query: String): List<TrackSearchResult> =
+        api.search(query.take(MAX_QUERY)).data.map { (m) ->
+            TrackSearchResult(
+                remoteId = m.id,
+                title = m.title,
+                mediaType = m.mediaType,
+                coverUrl = m.mainPicture?.medium,
+                totalChapters = m.numChapters?.takeIf { it > 0 },
+                totalVolumes = m.numVolumes?.takeIf { it > 0 },
+                startYear = m.startDate?.take(4)?.toIntOrNull(),
+            )
+        }
+
+    override suspend fun getEntry(remoteId: Long): TrackEntry {
+        val m = api.manga(remoteId)
+        val s = m.myListStatus
+        return TrackEntry(
+            remoteId = m.id,
+            title = m.title,
+            status = s?.status.toTrackStatus(),
+            chaptersRead = s?.chaptersRead ?: 0,
+            volumesRead = s?.volumesRead ?: 0,
+            score = s?.score ?: 0,
+            totalChapters = m.numChapters?.takeIf { it > 0 },
+            totalVolumes = m.numVolumes?.takeIf { it > 0 },
+            startDate = s?.startDate,
+            finishDate = s?.finishDate,
+        )
+    }
+
+    override suspend fun update(entry: TrackEntry, force: Boolean): TrackEntry {
+        val toSend = if (force) entry else {
+            val remote = getEntry(entry.remoteId)
+            entry.copy(
+                chaptersRead = maxOf(entry.chaptersRead, remote.chaptersRead),
+                volumesRead = maxOf(entry.volumesRead, remote.volumesRead),
+            )
+        }
+        val status = requireNotNull(toSend.status.toMal()) { "Usa logout/delete para quitar de la lista" }
+        val result = api.updateStatus(
+            id = toSend.remoteId,
+            status = status,
+            chaptersRead = toSend.chaptersRead,
+            volumesRead = toSend.volumesRead,
+            score = toSend.score,
+            startDate = toSend.startDate,
+            finishDate = toSend.finishDate,
+        )
+        return toSend.copy(
+            status = result.status.toTrackStatus(),
+            chaptersRead = result.chaptersRead,
+            volumesRead = result.volumesRead,
+            score = result.score,
+        )
+    }
+
+    private suspend fun validAccessToken(forceRefresh: Boolean): String? = refreshMutex.withLock {
+        val tokens = tokenStore.load() ?: return null
+        val expiringSoon = tokens.expiresAtEpochMs - System.currentTimeMillis() < REFRESH_MARGIN_MS
+        if (!forceRefresh && !expiringSoon) return tokens.accessToken
+        val refreshed = runCatching { oauth.refresh(tokens.refreshToken) }.getOrElse {
+            if (it is HttpException || it is java.io.IOException) {
+                tokenStore.save(null)
+                return null
+            }
+            throw it
+        }
+        tokenStore.save(refreshed)
+        refreshed.accessToken
+    }
+
+    private inner class AuthInterceptor : Interceptor {
+        override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
+            val token = runBlocking { validAccessToken(forceRefresh = false) }
+                ?: throw MalNotLoggedInException()
+            val response = chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $token").build())
+            if (response.code != 401) return response
+            response.close()
+            val refreshed = runBlocking { validAccessToken(forceRefresh = true) } ?: throw MalNotLoggedInException()
+            return chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $refreshed").build())
+        }
+    }
+
+    companion object {
+        private const val MAX_QUERY = 64
+        private const val REFRESH_MARGIN_MS = 24 * 60 * 60 * 1000L
+    }
+}
+
+class MalNotLoggedInException : java.io.IOException("No has iniciado sesión en MyAnimeList")
+
+internal fun String?.toTrackStatus(): TrackStatus = when (this) {
+    "reading" -> TrackStatus.READING
+    "completed" -> TrackStatus.COMPLETED
+    "on_hold" -> TrackStatus.ON_HOLD
+    "dropped" -> TrackStatus.DROPPED
+    "plan_to_read" -> TrackStatus.PLAN_TO_READ
+    else -> TrackStatus.NOT_IN_LIST
+}
+
+internal fun TrackStatus.toMal(): String? = when (this) {
+    TrackStatus.READING -> "reading"
+    TrackStatus.COMPLETED -> "completed"
+    TrackStatus.ON_HOLD -> "on_hold"
+    TrackStatus.DROPPED -> "dropped"
+    TrackStatus.PLAN_TO_READ -> "plan_to_read"
+    TrackStatus.NOT_IN_LIST -> null
+}
+
+/** Extrae el id de MAL de una URL tipo https://myanimelist.net/manga/12345/Titulo. */
+fun malIdFromUrl(url: String): Long? =
+    Regex("""myanimelist\.net/manga/(\d+)""").find(url)?.groupValues?.get(1)?.toLongOrNull()

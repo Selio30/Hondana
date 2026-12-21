@@ -1,0 +1,70 @@
+package dev.hondana.tracker.api
+
+/** Contrato común de servicios de seguimiento (MyAnimeList, AniList…). */
+interface Tracker {
+    val id: String
+    val name: String
+
+    suspend fun isLoggedIn(): Boolean
+
+    suspend fun search(query: String): List<TrackSearchResult>
+
+    suspend fun getEntry(remoteId: Long): TrackEntry?
+
+    /** Actualiza la entrada. Las implementaciones nunca deben reducir el progreso salvo que [force]. */
+    suspend fun update(entry: TrackEntry, force: Boolean = false): TrackEntry
+
+    suspend fun logout()
+}
+
+data class TrackSearchResult(
+    val remoteId: Long,
+    val title: String,
+    val mediaType: String?,
+    val coverUrl: String?,
+    val totalChapters: Int?,
+    val totalVolumes: Int?,
+    val startYear: Int?,
+)
+
+data class TrackEntry(
+    val remoteId: Long,
+    val title: String,
+    val status: TrackStatus,
+    val chaptersRead: Int,
+    val volumesRead: Int,
+    val score: Int,
+    val totalChapters: Int?,
+    val totalVolumes: Int?,
+    val startDate: String? = null,
+    val finishDate: String? = null,
+)
+
+enum class TrackStatus { READING, COMPLETED, ON_HOLD, DROPPED, PLAN_TO_READ, NOT_IN_LIST }
+
+/**
+ * Regla de sincronización: el tracker solo avanza.
+ * Devuelve la entrada a enviar, o null si no hay nada que actualizar.
+ */
+fun TrackEntry.advancedBy(chaptersRead: Int, volumesRead: Int, today: String): TrackEntry? {
+    val newChapters = maxOf(this.chaptersRead, chaptersRead)
+    val newVolumes = maxOf(this.volumesRead, volumesRead)
+    if (newChapters == this.chaptersRead && newVolumes == this.volumesRead) return null
+
+    val finished = (totalChapters != null && totalChapters > 0 && newChapters >= totalChapters) ||
+        (totalVolumes != null && totalVolumes > 0 && newVolumes >= totalVolumes)
+
+    val newStatus = when {
+        finished -> TrackStatus.COMPLETED
+        status == TrackStatus.PLAN_TO_READ || status == TrackStatus.NOT_IN_LIST || status == TrackStatus.ON_HOLD ->
+            TrackStatus.READING
+        else -> status
+    }
+    return copy(
+        chaptersRead = newChapters,
+        volumesRead = newVolumes,
+        status = newStatus,
+        startDate = startDate ?: today,
+        finishDate = if (newStatus == TrackStatus.COMPLETED) finishDate ?: today else finishDate,
+    )
+}
