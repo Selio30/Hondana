@@ -27,6 +27,12 @@ data class BookSettings(
     val brightnessEdge: Boolean = true,
     /** Tema al que vuelve el toque en la esquina superior derecha (día ↔ noche). */
     val previousTheme: BookTheme? = null,
+    /**
+     * Respeta los colores del propio libro (p. ej. nombres de personajes en colores). Readium los
+     * pisa en los temas sepia y oscuros; con esto se usa su tema base y solo se cambian fondo y color
+     * por defecto del texto.
+     */
+    val keepBookColors: Boolean = true,
 ) {
     /** Cambio rápido día/noche: de un tema claro a oscuro y vuelta al anterior. */
     fun toggleNight(): BookSettings {

@@ -8,8 +8,11 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import dev.hondana.app.data.Quotes
 import dev.hondana.core.database.AnnotationEntity
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import org.readium.r2.navigator.DecorableNavigator
+import org.readium.r2.navigator.epub.css.Color as CssColor
+import org.readium.r2.navigator.epub.css.RsProperties
 import org.readium.r2.navigator.HyperlinkNavigator
 import org.readium.r2.shared.publication.Locator
 import android.content.Context
@@ -64,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -245,6 +249,9 @@ fun BookReaderScreen(
                 sheet = null
                 showUi = false
                 scope.launch {
+                    // Se espera a que se cierren la hoja y el teclado: si no, Readium vuelve a paginar
+                    // después del salto y el resultado queda en la página anterior.
+                    delay(KEYBOARD_SETTLE_MS)
                     navigator?.go(locator)
                     navigator?.applyDecorations(listOf(Decoration("hit", locator, Decoration.Style.Highlight(tint = SEARCH_TINT))), SEARCH_GROUP)
                 }
@@ -266,6 +273,7 @@ fun BookReaderScreen(
 private enum class BookSheet { Toc, Settings, Notes, Search }
 
 private const val SEARCH_GROUP = "search"
+private const val KEYBOARD_SETTLE_MS = 400L
 private const val ANNOTATION_GROUP = "annotations"
 private val SEARCH_TINT = 0xFFFF9800.toInt()
 
@@ -297,9 +305,12 @@ private fun BookNavigator(
     var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
 
     // El fragmento de Readium se crea con la fábrica del libro abierto (ver BookFragmentFactory).
-    remember(factory) {
+    // Los colores base van en la configuración del fragmento: al cambiar de tema se recrea en la
+    // misma posición.
+    val colorKey = state.settings.colorKey()
+    remember(factory, colorKey) {
         BookFragmentFactory.delegate = factory.createFragmentFactory(
-            initialLocator = state.initialLocator,
+            initialLocator = vm.currentLocator.value ?: state.initialLocator,
             initialPreferences = state.settings.toEpubPreferences(),
             listener = object : EpubNavigatorFragment.Listener {
                 override fun onExternalLinkActivated(url: AbsoluteUrl) = openExternal(context, url)
@@ -312,6 +323,7 @@ private fun BookNavigator(
                 }
             },
             configuration = EpubNavigatorFragment.Configuration().apply {
+                readiumCssRsProperties = state.settings.rsProperties()
                 selectionActionModeCallback = dictionaryCallback(
                     scope, { navigator }, { state.publication?.metadata?.language?.code },
                     onHighlight = { selection, withNote ->
@@ -347,12 +359,14 @@ private fun BookNavigator(
         }
     }
 
-    AndroidFragment<EpubNavigatorFragment>(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) { fragment ->
-        if (navigator !== fragment) {
-            navigator?.removeInputListener(tapListener)
-            navigator = fragment
-            fragment.addInputListener(tapListener)
-            onNavigator(fragment)
+    key(colorKey) {
+        AndroidFragment<EpubNavigatorFragment>(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) { fragment ->
+            if (navigator !== fragment) {
+                navigator?.removeInputListener(tapListener)
+                navigator = fragment
+                fragment.addInputListener(tapListener)
+                onNavigator(fragment)
+            }
         }
     }
 
@@ -682,6 +696,7 @@ private fun SettingsSheet(settings: BookSettings, onDismiss: () -> Unit, onChang
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SwitchRow("Texto justificado", settings.justify) { v -> onChange { it.copy(justify = v) } }
             SwitchRow("Desplazamiento continuo (sin páginas)", settings.scroll) { v -> onChange { it.copy(scroll = v) } }
+            SwitchRow("Respetar los colores del libro (p. ej. nombres de personajes)", settings.keepBookColors) { v -> onChange { it.copy(keepBookColors = v) } }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Label(settings.brightness?.let { "Brillo: ${(it * 100).toInt()} %" } ?: "Brillo: el del sistema")
@@ -741,14 +756,19 @@ private fun BookTheme.palette(): Palette = when (this) {
 /** Traduce los ajustes de la app a las preferencias de Readium. */
 internal fun BookSettings.toEpubPreferences(): EpubPreferences {
     val palette = theme.palette()
+    val dark = theme == BookTheme.DARK || theme == BookTheme.BLACK
     return EpubPreferences(
-        theme = when (theme) {
-            BookTheme.LIGHT -> Theme.LIGHT
-            BookTheme.SEPIA -> Theme.SEPIA
-            BookTheme.DARK, BookTheme.BLACK -> Theme.DARK
+        // Los temas sepia y noche de Readium CSS ponen "color: inherit !important" a todo y borran
+        // los colores del libro. Respetándolos, se usa el tema base: el fondo va como preferencia
+        // (solo afecta al fondo) y el color del texto como propiedad base, sin forzar (ver rsProperties).
+        theme = when {
+            keepBookColors -> Theme.LIGHT
+            theme == BookTheme.LIGHT -> Theme.LIGHT
+            theme == BookTheme.SEPIA -> Theme.SEPIA
+            else -> Theme.DARK
         },
-        backgroundColor = if (theme == BookTheme.DARK || theme == BookTheme.BLACK) ReadiumColor(palette.background.toArgbInt()) else null,
-        textColor = if (theme == BookTheme.DARK || theme == BookTheme.BLACK) ReadiumColor(palette.content.toArgbInt()) else null,
+        backgroundColor = if (keepBookColors || dark) ReadiumColor(palette.background.toArgbInt()) else null,
+        textColor = if (!keepBookColors && dark) ReadiumColor(palette.content.toArgbInt()) else null,
         fontSize = fontSize,
         fontFamily = when (font) {
             BookFont.ORIGINAL -> null
@@ -764,6 +784,21 @@ internal fun BookSettings.toEpubPreferences(): EpubPreferences {
         scroll = scroll,
     )
 }
+
+/** Colores base del texto y de los enlaces, sin "!important": el libro puede cambiarlos. */
+internal fun BookSettings.rsProperties(): RsProperties {
+    val palette = theme.palette()
+    val dark = theme == BookTheme.DARK || theme == BookTheme.BLACK
+    return RsProperties(
+        textColor = CssColor.Int(palette.content.toArgbInt()),
+        backgroundColor = CssColor.Int(palette.background.toArgbInt()),
+        linkColor = CssColor.Int(if (dark) 0xFF63CAFF.toInt() else 0xFF0000EE.toInt()),
+        visitedColor = CssColor.Int(if (dark) 0xFF0099E5.toInt() else 0xFF551A8B.toInt()),
+    )
+}
+
+/** Cambia cuando hay que recrear el lector para aplicar los colores base (no se pueden cambiar en vivo). */
+internal fun BookSettings.colorKey(): String = if (keepBookColors) "book-${theme.name}" else "forced"
 
 private fun Color.toArgbInt(): Int =
     ((alpha * 255).toInt() shl 24) or ((red * 255).toInt() shl 16) or ((green * 255).toInt() shl 8) or (blue * 255).toInt()

@@ -61,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -163,6 +164,7 @@ internal fun AnnotationDialog(annotation: AnnotationEntity, onDismiss: () -> Uni
 @Composable
 internal fun SearchSheet(search: SearchUi, onQuery: (String) -> Unit, onDismiss: () -> Unit, onOpen: (Locator) -> Unit) {
     var query by remember { mutableStateOf(search.query) }
+    val keyboard = LocalSoftwareKeyboardController.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             OutlinedTextField(
@@ -187,7 +189,7 @@ internal fun SearchSheet(search: SearchUi, onQuery: (String) -> Unit, onDismiss:
                     ListItem(
                         overlineContent = { locator.title?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
                         headlineContent = { Text(snippet(locator), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) },
-                        modifier = Modifier.clickable { onOpen(locator) },
+                        modifier = Modifier.clickable { keyboard?.hide(); onOpen(locator) },
                     )
                 }
             }
