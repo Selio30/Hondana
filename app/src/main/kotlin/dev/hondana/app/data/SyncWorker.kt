@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.core.database.SyncQueueEntity
 import dev.hondana.core.model.ReadingProgress
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -31,16 +32,44 @@ class SyncScheduler(private val context: Context) {
     }
 }
 
-/** Envía al servidor el progreso pendiente de la cola persistente. */
+/** Envía el progreso pendiente de la cola persistente: primero al servidor y después a MAL. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
 
     private val db: HondanaDatabase by inject()
     private val sources: SourceManager by inject()
+    private val tracks: TrackRepository by inject()
 
     override suspend fun doWork(): Result {
+        val pending = db.syncQueueDao().pending()
+        val failures = sendToServer(pending.filter { it.target == ProgressRepository.TARGET_SERVER }) +
+            sendToMal(pending.filter { it.target == TrackRepository.MAL })
+        return if (failures == 0) Result.success() else Result.retry()
+    }
+
+    /** MAL guarda el progreso por serie: se agrupan los avisos y se envía una vez por serie. */
+    private suspend fun sendToMal(items: List<SyncQueueEntity>): Int {
+        if (items.isEmpty()) return 0
+        if (!tracks.isLoggedIn()) {
+            items.forEach { db.syncQueueDao().remove(it.id) } // sin sesión no hay a quién enviar
+            return 0
+        }
         var failures = 0
-        for (item in db.syncQueueDao().pending()) {
-            if (item.target != ProgressRepository.TARGET_SERVER) continue // trackers: fase 3
+        val bySeries = items.groupBy { db.chapterDao().get(it.chapterId)?.seriesId }
+        for ((seriesId, group) in bySeries) {
+            val ok = seriesId == null || runCatching { tracks.sync(seriesId) }.isSuccess
+            if (ok) {
+                group.forEach { db.syncQueueDao().remove(it.id) }
+            } else {
+                failures++
+                group.forEach { db.syncQueueDao().markAttempt(it.id) }
+            }
+        }
+        return failures
+    }
+
+    private suspend fun sendToServer(items: List<SyncQueueEntity>): Int {
+        var failures = 0
+        for (item in items) {
             val chapter = db.chapterDao().get(item.chapterId)
             val series = chapter?.let { db.seriesDao().get(it.seriesId) }
             val source = series?.let { sources.await(it.sourceId) }
@@ -62,6 +91,6 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 db.syncQueueDao().markAttempt(item.id)
             }
         }
-        return if (failures == 0) Result.success() else Result.retry()
+        return failures
     }
 }

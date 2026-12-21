@@ -8,6 +8,7 @@ import dev.hondana.app.data.LibraryRepository
 import dev.hondana.app.data.ProgressRepository
 import dev.hondana.app.data.SeriesRepository
 import dev.hondana.app.data.SyncScheduler
+import dev.hondana.app.data.TrackRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -50,10 +51,11 @@ val appModule = module {
     single { MalOAuth(BuildConfig.MAL_CLIENT_ID, MAL_REDIRECT_URI, get()) }
     single { MalTracker(get(), get(), get()) }
     single { MalLoginCoordinator(get(), get()) }
+    single { TrackRepository(get(), get()) }
 
     viewModelOf(::LibraryViewModel)
     // Parámetros de ruta explícitos: varios String no se pueden resolver por tipo.
-    viewModel { (seriesId: Long) -> SeriesViewModel(seriesId, get()) }
+    viewModel { (seriesId: Long) -> SeriesViewModel(seriesId, get(), get()) }
     viewModel { (seriesId: Long, chapterId: Long) ->
         ReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get())
     }

@@ -100,15 +100,17 @@ class ProgressRepository(private val db: HondanaDatabase, private val scheduler:
     }
 
     suspend fun enqueue(chapterId: Long, pagesRead: Int, completed: Boolean) {
+        val now = System.currentTimeMillis()
         db.syncQueueDao().enqueue(
-            SyncQueueEntity(
-                chapterId = chapterId,
-                target = TARGET_SERVER,
-                page = pagesRead,
-                completed = completed,
-                createdAtEpochMs = System.currentTimeMillis(),
-            ),
+            SyncQueueEntity(chapterId = chapterId, target = TARGET_SERVER, page = pagesRead, completed = completed, createdAtEpochMs = now),
         )
+        // Al terminar un capítulo o volumen, avisa también a los trackers (MAL solo avanza, así que
+        // desmarcar no se envía). El worker descarta el aviso si la serie no está vinculada.
+        if (completed) {
+            db.syncQueueDao().enqueue(
+                SyncQueueEntity(chapterId = chapterId, target = TrackRepository.MAL, page = pagesRead, completed = true, createdAtEpochMs = now),
+            )
+        }
         scheduler.schedule()
     }
 
