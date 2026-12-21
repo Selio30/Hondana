@@ -1,0 +1,65 @@
+package dev.hondana.core.database
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.hondana.core.model.MediaKind
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class SeriesDaoTest {
+
+    private lateinit var db: HondanaDatabase
+    private val dao get() = db.seriesDao()
+
+    @Before fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), HondanaDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+    }
+
+    @After fun tearDown() = db.close()
+
+    private fun series(source: String, remote: String, title: String) =
+        SeriesEntity(sourceId = source, remoteId = remote, title = title, kind = MediaKind.MANGA, coverUrl = null)
+
+    @Test fun `syncSource conserva datos locales y saca lo que ya no esta`() = runTest {
+        dao.syncSource("kavita", listOf(series("kavita", "1", "Frieren"), series("kavita", "2", "Mashle")))
+        val frieren = dao.find("kavita", "1")!!
+        dao.update(frieren.copy(favorite = true, notes = "Me gusta"))
+
+        dao.syncSource("kavita", listOf(series("kavita", "1", "Frieren (nuevo título)")))
+
+        val updated = dao.find("kavita", "1")!!
+        assertEquals("Frieren (nuevo título)", updated.title)
+        assertTrue(updated.favorite)
+        assertEquals("Me gusta", updated.notes)
+        assertFalse(dao.find("kavita", "2")!!.inLibrary)
+        assertEquals(listOf("Frieren (nuevo título)"), dao.observeLibrary().first().map { it.series.title })
+    }
+
+    @Test fun `lo que sale de la biblioteca no aparece en seguir leyendo`() = runTest {
+        dao.syncSource("kavita", listOf(series("kavita", "1", "Frieren")))
+        dao.syncSource("suwayomi", listOf(series("suwayomi", "9", "Frieren")))
+        val k = dao.find("kavita", "1")!!.id
+        val s = dao.find("suwayomi", "9")!!.id
+        dao.touchRead(k, 1_000)
+        dao.touchRead(s, 2_000)
+        assertEquals(listOf(s, k), dao.observeContinueReading().first().map { it.id })
+
+        dao.setInLibrary(listOf(s), false)
+
+        assertEquals(listOf(k), dao.observeContinueReading().first().map { it.id })
+        assertEquals(listOf(k), dao.observeLibrary().first().map { it.series.id })
+    }
+}
