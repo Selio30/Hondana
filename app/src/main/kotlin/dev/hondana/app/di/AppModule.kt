@@ -2,6 +2,7 @@ package dev.hondana.app.di
 
 import androidx.room.Room
 import dev.hondana.app.BuildConfig
+import dev.hondana.app.data.BookRepository
 import dev.hondana.app.data.DataStoreMalTokenStore
 import dev.hondana.app.data.LibraryRepository
 import dev.hondana.app.data.ProgressRepository
@@ -14,6 +15,7 @@ import dev.hondana.app.data.MalLoginCoordinator
 import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.SourceManager
 import dev.hondana.app.ui.library.LibraryViewModel
+import dev.hondana.app.ui.reader.BookReaderViewModel
 import dev.hondana.app.ui.reader.ReaderViewModel
 import dev.hondana.app.ui.series.SeriesViewModel
 import dev.hondana.app.ui.settings.SettingsViewModel
@@ -42,6 +44,7 @@ val appModule = module {
     single { ProgressRepository(get(), get()) }
     single { LibraryRepository(get(), get()) }
     single { SeriesRepository(get(), get(), get()) }
+    single { BookRepository(androidContext(), get(), get()) }
 
     single<MalTokenStore> { DataStoreMalTokenStore(androidContext()) }
     single { MalOAuth(BuildConfig.MAL_CLIENT_ID, MAL_REDIRECT_URI, get()) }
@@ -53,6 +56,9 @@ val appModule = module {
     viewModel { (seriesId: Long) -> SeriesViewModel(seriesId, get()) }
     viewModel { (seriesId: Long, chapterId: Long) ->
         ReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get())
+    }
+    viewModel { (seriesId: Long, chapterId: Long) ->
+        BookReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get())
     }
     viewModelOf(::SettingsViewModel)
 }

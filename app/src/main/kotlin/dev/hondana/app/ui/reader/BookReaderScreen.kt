@@ -1,0 +1,469 @@
+@file:OptIn(ExperimentalReadiumApi::class, ExperimentalMaterial3Api::class)
+
+package dev.hondana.app.ui.reader
+
+import android.content.Context
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.fragment.compose.AndroidFragment
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.hondana.app.data.BookFont
+import dev.hondana.app.data.BookSettings
+import dev.hondana.app.data.BookTheme
+import kotlinx.coroutines.launch
+import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
+import org.readium.r2.navigator.epub.EpubNavigatorFragment
+import org.readium.r2.navigator.epub.EpubPreferences
+import org.readium.r2.navigator.input.InputListener
+import org.readium.r2.navigator.input.TapEvent
+import org.readium.r2.navigator.preferences.FontFamily
+import org.readium.r2.navigator.preferences.TextAlign
+import org.readium.r2.navigator.preferences.Theme
+import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Link
+import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.publication.services.locateProgression
+import org.readium.r2.shared.util.AbsoluteUrl
+import org.readium.r2.navigator.preferences.Color as ReadiumColor
+
+@Composable
+fun BookReaderScreen(
+    seriesId: Long,
+    chapterId: Long,
+    onBack: () -> Unit,
+    onOpenChapter: (Long) -> Unit,
+) {
+    val vm: BookReaderViewModel = koinViewModel(key = "book-$chapterId") { parametersOf(seriesId, chapterId) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    var showUi by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<BookSheet?>(null) }
+    var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
+    val scope = rememberCoroutineScope()
+    val palette = state.settings.theme.palette()
+
+    ImmersiveMode(hideBars = !showUi)
+
+    Box(Modifier.fillMaxSize().background(palette.background)) {
+        val publication = state.publication
+        when {
+            state.error != null -> ErrorState(state.error!!, palette, onRetry = { vm.retry() }, onRedownload = { vm.retry(redownload = true) }, onBack = onBack)
+            publication == null -> LoadingState(state.status, palette)
+            else -> BookNavigator(
+                vm = vm,
+                state = state,
+                onNavigator = { navigator = it },
+                onToggleUi = { showUi = !showUi },
+            )
+        }
+
+        AnimatedVisibility(showUi && publication != null, enter = fadeIn() + slideInVertically(), exit = fadeOut() + slideOutVertically()) {
+            TopBar(
+                title = state.series?.title.orEmpty(),
+                subtitle = state.chapter?.title.orEmpty(),
+                onBack = onBack,
+                onToc = { sheet = BookSheet.Toc },
+                onSettings = { sheet = BookSheet.Settings },
+            )
+        }
+        AnimatedVisibility(
+            showUi && publication != null,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = fadeIn() + slideInVertically { it },
+            exit = fadeOut() + slideOutVertically { it },
+        ) {
+            BottomBar(
+                state = state,
+                onSeek = { value ->
+                    scope.launch { publication?.locateProgression(value)?.let { navigator?.go(it) } }
+                },
+                onOpenChapter = onOpenChapter,
+            )
+        }
+        if (!showUi && state.finished && state.next != null) {
+            NextVolumeCard(
+                next = state.next!!.title,
+                palette = palette,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                onClick = { onOpenChapter(state.next!!.id) },
+            )
+        }
+    }
+
+    when (sheet) {
+        BookSheet.Toc -> state.publication?.let { publication ->
+            TocSheet(publication, current = state.sectionTitle, onDismiss = { sheet = null }) { link ->
+                sheet = null
+                showUi = false
+                navigator?.go(link)
+            }
+        }
+        BookSheet.Settings -> SettingsSheet(state.settings, onDismiss = { sheet = null }, onChange = vm::updateSettings)
+        null -> Unit
+    }
+}
+
+private enum class BookSheet { Toc, Settings }
+
+@Composable
+private fun BookNavigator(
+    vm: BookReaderViewModel,
+    state: BookUi,
+    onNavigator: (EpubNavigatorFragment?) -> Unit,
+    onToggleUi: () -> Unit,
+) {
+    val context = LocalContext.current
+    val factory = vm.navigatorFactory ?: return
+    val toggleUi by rememberUpdatedState(onToggleUi)
+    val scroll by rememberUpdatedState(state.settings.scroll)
+    var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
+
+    // El fragmento de Readium se crea con la fábrica del libro abierto (ver BookFragmentFactory).
+    remember(factory) {
+        BookFragmentFactory.delegate = factory.createFragmentFactory(
+            initialLocator = state.initialLocator,
+            initialPreferences = state.settings.toEpubPreferences(),
+            listener = object : EpubNavigatorFragment.Listener {
+                override fun onExternalLinkActivated(url: AbsoluteUrl) = openExternal(context, url)
+            },
+        )
+        true
+    }
+    DisposableEffect(factory) { onDispose { BookFragmentFactory.delegate = null } }
+
+    val tapListener = remember {
+        object : InputListener {
+            override fun onTap(event: TapEvent): Boolean {
+                val nav = navigator ?: return false
+                val width = nav.view?.width?.takeIf { it > 0 } ?: return false
+                val x = event.point.x / width
+                when {
+                    scroll || x in 0.3f..0.7f -> toggleUi()
+                    x < 0.3f -> nav.goBackward(animated = true)
+                    else -> if (!nav.goForward(animated = true)) vm.onReachedEnd()
+                }
+                return true
+            }
+        }
+    }
+
+    AndroidFragment<EpubNavigatorFragment>(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) { fragment ->
+        if (navigator !== fragment) {
+            navigator?.removeInputListener(tapListener)
+            navigator = fragment
+            fragment.addInputListener(tapListener)
+            onNavigator(fragment)
+        }
+    }
+
+    LaunchedEffect(navigator) { navigator?.currentLocator?.collect(vm::onLocator) }
+    LaunchedEffect(navigator, state.settings) { navigator?.submitPreferences(state.settings.toEpubPreferences()) }
+    VolumeKeyHandler { direction ->
+        val nav = navigator ?: return@VolumeKeyHandler
+        if (direction > 0) {
+            if (!nav.goForward(animated = true)) vm.onReachedEnd()
+        } else {
+            nav.goBackward(animated = true)
+        }
+    }
+    DisposableEffect(Unit) { onDispose { onNavigator(null) } }
+}
+
+private fun openExternal(context: Context, url: AbsoluteUrl) {
+    runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url.toString())) }
+}
+
+@Composable
+private fun TopBar(title: String, subtitle: String, onBack: () -> Unit, onToc: () -> Unit, onSettings: () -> Unit) {
+    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver") }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = onToc) { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Índice") }
+            IconButton(onClick = onSettings) { Icon(Icons.Filled.TextFields, contentDescription = "Ajustes de lectura") }
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(state: BookUi, onSeek: (Double) -> Unit, onOpenChapter: (Long) -> Unit) {
+    var dragging by remember { mutableStateOf(false) }
+    var value by remember { mutableFloatStateOf(0f) }
+    val shown = if (dragging) value else state.progression.toFloat()
+    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    state.sectionTitle ?: state.chapter?.title.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("${(shown * 100).toInt()} %", style = MaterialTheme.typography.labelLarge)
+            }
+            Slider(
+                value = shown.coerceIn(0f, 1f),
+                onValueChange = { dragging = true; value = it },
+                onValueChangeFinished = { dragging = false; onSeek(value.toDouble()) },
+            )
+            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = { state.previous?.let { onOpenChapter(it.id) } }, enabled = state.previous != null) {
+                    Text("Volumen anterior")
+                }
+                TextButton(onClick = { state.next?.let { onOpenChapter(it.id) } }, enabled = state.next != null) {
+                    Text("Siguiente volumen")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NextVolumeCard(next: String, palette: Palette, modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        color = palette.background,
+        contentColor = palette.content,
+        tonalElevation = 6.dp,
+        shadowElevation = 6.dp,
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier.navigationBarsPadding().padding(16.dp),
+    ) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Volumen terminado", style = MaterialTheme.typography.labelMedium)
+                Text(next, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = onClick) { Text("Seguir") }
+        }
+    }
+}
+
+@Composable
+private fun LoadingState(status: String, palette: Palette) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        CircularProgressIndicator(color = palette.content)
+        Spacer(Modifier.height(16.dp))
+        Text(status, color = palette.content)
+    }
+}
+
+@Composable
+private fun ErrorState(message: String, palette: Palette, onRetry: () -> Unit, onRedownload: () -> Unit, onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(message, color = palette.content, style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onRetry) { Text("Reintentar") }
+        OutlinedButton(onClick = onRedownload) { Text("Volver a descargar") }
+        TextButton(onClick = onBack) { Text("Volver") }
+    }
+}
+
+@Composable
+private fun TocSheet(publication: Publication, current: String?, onDismiss: () -> Unit, onSelect: (Link) -> Unit) {
+    val entries = remember(publication) {
+        publication.tableOfContents.flattenWithDepth().ifEmpty { publication.readingOrder.map { it to 0 } }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text("Índice", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+        LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            items(entries) { (link, depth) ->
+                val selected = link.title != null && link.title == current
+                Text(
+                    link.title ?: link.href.toString(),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(link) }
+                        .padding(start = (24 + depth * 16).dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun List<Link>.flattenWithDepth(depth: Int = 0): List<Pair<Link, Int>> =
+    flatMap { listOf(it to depth) + it.children.flattenWithDepth(depth + 1) }
+
+@Composable
+private fun SettingsSheet(settings: BookSettings, onDismiss: () -> Unit, onChange: ((BookSettings) -> BookSettings) -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+            Label("Tema")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BookTheme.entries.forEach { theme ->
+                    FilterChip(selected = settings.theme == theme, onClick = { onChange { it.copy(theme = theme) } }, label = { Text(theme.label()) })
+                }
+            }
+
+            Label("Tamaño del texto: ${(settings.fontSize * 100).toInt()} %")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { onChange { it.withFontSize(it.fontSize - BookSettings.FONT_STEP) } }) { Text("A−") }
+                Slider(
+                    value = settings.fontSize.toFloat(),
+                    onValueChange = { v -> onChange { it.withFontSize(v.toDouble()) } },
+                    valueRange = BookSettings.MIN_FONT.toFloat()..BookSettings.MAX_FONT.toFloat(),
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
+                OutlinedButton(onClick = { onChange { it.withFontSize(it.fontSize + BookSettings.FONT_STEP) } }) { Text("A+") }
+            }
+
+            Label("Fuente")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BookFont.entries.forEach { font ->
+                    FilterChip(selected = settings.font == font, onClick = { onChange { it.copy(font = font) } }, label = { Text(font.label()) })
+                }
+            }
+
+            Label("Interlineado: ${"%.1f".format(settings.lineHeight)}")
+            Slider(
+                value = settings.lineHeight.toFloat(),
+                onValueChange = { v -> onChange { it.withLineHeight(v.toDouble()) } },
+                valueRange = 1.0f..2.2f,
+            )
+
+            Label("Márgenes: ${"%.1f".format(settings.margins)}")
+            Slider(
+                value = settings.margins.toFloat(),
+                onValueChange = { v -> onChange { it.withMargins(v.toDouble()) } },
+                valueRange = 0f..3f,
+            )
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            SwitchRow("Texto justificado", settings.justify) { v -> onChange { it.copy(justify = v) } }
+            SwitchRow("Desplazamiento continuo (sin páginas)", settings.scroll) { v -> onChange { it.copy(scroll = v) } }
+        }
+    }
+}
+
+@Composable
+private fun Label(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+}
+
+@Composable
+private fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+private fun BookTheme.label() = when (this) {
+    BookTheme.LIGHT -> "Claro"
+    BookTheme.SEPIA -> "Sepia"
+    BookTheme.DARK -> "Oscuro"
+    BookTheme.BLACK -> "Negro"
+}
+
+private fun BookFont.label() = when (this) {
+    BookFont.ORIGINAL -> "Del libro"
+    BookFont.SERIF -> "Serif"
+    BookFont.SANS -> "Sans"
+}
+
+private data class Palette(val background: Color, val content: Color)
+
+private fun BookTheme.palette(): Palette = when (this) {
+    BookTheme.LIGHT -> Palette(Color(0xFFFFFFFF), Color(0xFF121212))
+    BookTheme.SEPIA -> Palette(Color(0xFFFAF4E8), Color(0xFF121212))
+    BookTheme.DARK -> Palette(Color(0xFF1C1B1F), Color(0xFFE6E1E5))
+    BookTheme.BLACK -> Palette(Color(0xFF000000), Color(0xFFBDBDBD))
+}
+
+/** Traduce los ajustes de la app a las preferencias de Readium. */
+internal fun BookSettings.toEpubPreferences(): EpubPreferences {
+    val palette = theme.palette()
+    return EpubPreferences(
+        theme = when (theme) {
+            BookTheme.LIGHT -> Theme.LIGHT
+            BookTheme.SEPIA -> Theme.SEPIA
+            BookTheme.DARK, BookTheme.BLACK -> Theme.DARK
+        },
+        backgroundColor = if (theme == BookTheme.DARK || theme == BookTheme.BLACK) ReadiumColor(palette.background.toArgbInt()) else null,
+        textColor = if (theme == BookTheme.DARK || theme == BookTheme.BLACK) ReadiumColor(palette.content.toArgbInt()) else null,
+        fontSize = fontSize,
+        fontFamily = when (font) {
+            BookFont.ORIGINAL -> null
+            BookFont.SERIF -> FontFamily.SERIF
+            BookFont.SANS -> FontFamily.SANS_SERIF
+        },
+        // Sin desactivar los estilos del editor, Readium ignora interlineado, márgenes y alineación.
+        publisherStyles = false,
+        lineHeight = lineHeight,
+        pageMargins = margins,
+        textAlign = if (justify) TextAlign.JUSTIFY else TextAlign.START,
+        hyphens = justify,
+        scroll = scroll,
+    )
+}
+
+private fun Color.toArgbInt(): Int =
+    ((alpha * 255).toInt() shl 24) or ((red * 255).toInt() shl 16) or ((green * 255).toInt() shl 8) or (blue * 255).toInt()

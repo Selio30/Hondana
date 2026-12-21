@@ -3,22 +3,26 @@ package dev.hondana.app
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import dev.hondana.app.data.MalLoginCoordinator
 import dev.hondana.app.ui.HondanaNavHost
+import dev.hondana.app.ui.reader.BookFragmentFactory
 import dev.hondana.app.ui.reader.VolumeKeys
 import dev.hondana.app.ui.theme.HondanaTheme
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
-class MainActivity : ComponentActivity() {
+/** FragmentActivity: el lector EPUB (Readium) es un Fragment incrustado en Compose. */
+class MainActivity : FragmentActivity() {
 
     private val malLogin: MalLoginCoordinator by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Antes de super.onCreate: Android recrea aquí los fragmentos guardados.
+        supportFragmentManager.fragmentFactory = BookFragmentFactory
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleIntent(intent)

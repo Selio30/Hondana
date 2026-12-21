@@ -99,7 +99,8 @@ class ReaderViewModel(
         }
         _state.update { it.copy(series = series, chapters = chapters, mode = series.effectiveReadingMode()) }
         if (chapter.format == ChapterFormat.EPUB) {
-            _state.update { it.copy(loading = false, message = "El lector EPUB (Readium) llega en la fase 2.") }
+            // ReaderHost abre los EPUB en el lector de novela; aquí solo llegaría por error.
+            _state.update { it.copy(loading = false, message = "Este volumen es un EPUB: ábrelo desde la ficha de la serie.") }
             return
         }
         runCatching { pagesFor(series, chapter) }

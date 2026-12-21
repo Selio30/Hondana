@@ -1,0 +1,27 @@
+package dev.hondana.app.ui.reader
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.core.model.ChapterFormat
+import org.koin.compose.koinInject
+
+/** Abre el lector adecuado según el formato del capítulo: imágenes (manga) o EPUB (novela ligera). */
+@Composable
+fun ReaderHost(seriesId: Long, chapterId: Long, onBack: () -> Unit, onOpenChapter: (Long) -> Unit) {
+    val db: HondanaDatabase = koinInject()
+    val format by produceState<ChapterFormat?>(null, chapterId) {
+        value = db.chapterDao().get(chapterId)?.format ?: ChapterFormat.IMAGES
+    }
+    when (format) {
+        null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        ChapterFormat.EPUB -> BookReaderScreen(seriesId, chapterId, onBack, onOpenChapter)
+        else -> ReaderScreen(seriesId = seriesId, chapterId = chapterId, onBack = onBack, onOpenChapter = onOpenChapter)
+    }
+}

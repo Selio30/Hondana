@@ -6,7 +6,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import dev.hondana.app.ui.library.LibraryScreen
-import dev.hondana.app.ui.reader.ReaderScreen
+import dev.hondana.app.ui.reader.ReaderHost
 import dev.hondana.app.ui.series.SeriesScreen
 import dev.hondana.app.ui.settings.SettingsScreen
 import kotlinx.serialization.Serializable
@@ -38,7 +38,7 @@ fun HondanaNavHost() {
         }
         composable<ReaderRoute> { entry ->
             val route = entry.toRoute<ReaderRoute>()
-            ReaderScreen(
+            ReaderHost(
                 seriesId = route.seriesId,
                 chapterId = route.chapterId,
                 onBack = nav::popBackStack,

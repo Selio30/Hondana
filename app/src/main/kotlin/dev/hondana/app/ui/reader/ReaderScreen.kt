@@ -389,7 +389,7 @@ private suspend fun PagerState.go(direction: Int) {
 private fun LazyListState.viewportHeight(): Float = layoutInfo.viewportSize.height.toFloat()
 
 @Composable
-private fun VolumeKeyHandler(onKey: (Int) -> Unit) {
+internal fun VolumeKeyHandler(onKey: (Int) -> Unit) {
     DisposableEffect(Unit) {
         VolumeKeys.enabled = true
         onDispose { VolumeKeys.enabled = false }
@@ -399,7 +399,7 @@ private fun VolumeKeyHandler(onKey: (Int) -> Unit) {
 
 /** Pantalla completa mientras el menú está oculto, y pantalla siempre encendida al leer. */
 @Composable
-private fun ImmersiveMode(hideBars: Boolean) {
+internal fun ImmersiveMode(hideBars: Boolean) {
     val view = LocalView.current
     DisposableEffect(hideBars) {
         val window = (view.context as? Activity)?.window
