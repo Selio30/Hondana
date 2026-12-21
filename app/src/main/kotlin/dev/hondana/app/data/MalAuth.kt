@@ -15,16 +15,21 @@ import kotlinx.coroutines.flow.first
 
 private val Context.malStore by preferencesDataStore("mal")
 
-/** TODO fase 4: cifrar con Android Keystore. */
-class DataStoreMalTokenStore(private val context: Context) : MalTokenStore {
+/** Tokens OAuth de MyAnimeList, cifrados con [SecretCipher] (Android Keystore). */
+class DataStoreMalTokenStore(private val context: Context, private val cipher: SecretCipher) : MalTokenStore {
     private val key = stringPreferencesKey("tokens")
 
-    override suspend fun load(): MalTokens? =
-        context.malStore.data.first()[key]?.let { HondanaJson.decodeFromString(MalTokens.serializer(), it) }
+    override suspend fun load(): MalTokens? {
+        val stored = context.malStore.data.first()[key] ?: return null
+        val json = cipher.decrypt(stored) ?: return null // sin clave (otro móvil): hay que volver a iniciar sesión
+        val tokens = runCatching { HondanaJson.decodeFromString(MalTokens.serializer(), json) }.getOrNull() ?: return null
+        if (!cipher.isEncrypted(stored)) save(tokens) // guardado en claro por una versión anterior
+        return tokens
+    }
 
     override suspend fun save(tokens: MalTokens?) {
         context.malStore.edit { p ->
-            if (tokens == null) p.remove(key) else p[key] = HondanaJson.encodeToString(MalTokens.serializer(), tokens)
+            if (tokens == null) p.remove(key) else p[key] = cipher.encrypt(HondanaJson.encodeToString(MalTokens.serializer(), tokens))
         }
     }
 }
@@ -50,7 +55,7 @@ class MalLoginCoordinator(private val oauth: MalOAuth, private val tracker: MalT
             return
         }
         _message.value = runCatching { tracker.completeLogin(code, request.codeVerifier) }
-            .fold({ "Sesión de MyAnimeList iniciada" }, { "Error al iniciar sesión en MAL: ${it.message}" })
+            .fold({ "Sesión de MyAnimeList iniciada" }, { "Error al iniciar sesión en MAL: ${it.userMessage()}" })
         pending = null
     }
 }

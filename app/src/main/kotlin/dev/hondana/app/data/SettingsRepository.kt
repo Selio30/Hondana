@@ -2,6 +2,7 @@ package dev.hondana.app.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -23,18 +24,18 @@ data class ServerSettings(
 )
 
 /**
- * Configuración de servidores.
- * TODO fase 4: cifrar API key y contraseña con Android Keystore (Tink) en lugar de DataStore plano.
+ * Configuración de servidores y preferencias. La API key de Kavita y la contraseña de Suwayomi se
+ * guardan cifradas con [SecretCipher] (Android Keystore); el resto va en claro.
  */
-class SettingsRepository(private val context: Context) {
+class SettingsRepository(private val context: Context, private val cipher: SecretCipher) {
 
     val servers: Flow<ServerSettings> = context.settingsStore.data.map { p ->
         ServerSettings(
             kavitaUrl = p[KAVITA_URL].orEmpty(),
-            kavitaApiKey = p[KAVITA_KEY].orEmpty(),
+            kavitaApiKey = p[KAVITA_KEY]?.let(cipher::decrypt).orEmpty(),
             suwayomiUrl = p[SUWA_URL].orEmpty(),
             suwayomiUser = p[SUWA_USER].orEmpty(),
-            suwayomiPassword = p[SUWA_PASS].orEmpty(),
+            suwayomiPassword = p[SUWA_PASS]?.let(cipher::decrypt).orEmpty(),
             suwayomiAuth = p[SUWA_AUTH] ?: "LOGIN",
         )
     }
@@ -53,12 +54,36 @@ class SettingsRepository(private val context: Context) {
     suspend fun save(s: ServerSettings) {
         context.settingsStore.edit { p ->
             p.putOrRemove(KAVITA_URL, s.kavitaUrl)
-            p.putOrRemove(KAVITA_KEY, s.kavitaApiKey)
+            p.putSecretOrRemove(KAVITA_KEY, s.kavitaApiKey)
             p.putOrRemove(SUWA_URL, s.suwayomiUrl)
             p.putOrRemove(SUWA_USER, s.suwayomiUser)
-            p.putOrRemove(SUWA_PASS, s.suwayomiPassword)
+            p.putSecretOrRemove(SUWA_PASS, s.suwayomiPassword)
             p.putOrRemove(SUWA_AUTH, s.suwayomiAuth)
         }
+    }
+
+    /** Descargas: solo con Wi-Fi (por defecto) o con cualquier red. */
+    val downloadOnlyWifi: Flow<Boolean> = context.settingsStore.data.map { it[DOWNLOAD_WIFI] ?: true }
+
+    suspend fun setDownloadOnlyWifi(value: Boolean) {
+        context.settingsStore.edit { it[DOWNLOAD_WIFI] = value }
+    }
+
+    /** Cifra los secretos que una versión anterior guardó en claro. Se llama al arrancar la app. */
+    suspend fun encryptLegacySecrets() {
+        context.settingsStore.edit { p ->
+            for (key in listOf(KAVITA_KEY, SUWA_PASS)) {
+                val value = p[key] ?: continue
+                if (!cipher.isEncrypted(value)) p[key] = cipher.encrypt(value)
+            }
+        }
+    }
+
+    private fun androidx.datastore.preferences.core.MutablePreferences.putSecretOrRemove(
+        key: Preferences.Key<String>,
+        value: String,
+    ) {
+        if (value.isBlank()) remove(key) else this[key] = cipher.encrypt(value.trim())
     }
 
     private fun androidx.datastore.preferences.core.MutablePreferences.putOrRemove(
@@ -76,6 +101,7 @@ class SettingsRepository(private val context: Context) {
         val SUWA_PASS = stringPreferencesKey("suwayomi_password")
         val SUWA_AUTH = stringPreferencesKey("suwayomi_auth")
         val BOOK = stringPreferencesKey("book_reader")
+        val DOWNLOAD_WIFI = booleanPreferencesKey("download_only_wifi")
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }
 }
