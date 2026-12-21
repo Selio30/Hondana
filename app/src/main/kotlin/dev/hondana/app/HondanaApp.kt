@@ -5,6 +5,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.SourceManager
 import dev.hondana.app.di.appModule
@@ -24,7 +25,8 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
             modules(appModule)
         }
         // Versiones anteriores guardaban API key y contraseña en claro: se cifran una sola vez.
-        get<CoroutineScope>().launch { runCatching { get<SettingsRepository>().encryptLegacySecrets() } }
+        get<CoroutineScope>().launch { runCatching { get<SettingsRepository>().encryptLegacySecrets() }
+            runCatching { get<DownloadRepository>().deleteReadIfEnabled() } }
     }
 
     /** Coil usa el mismo OkHttp y añade la autenticación de la fuente a la que pertenece cada imagen. */

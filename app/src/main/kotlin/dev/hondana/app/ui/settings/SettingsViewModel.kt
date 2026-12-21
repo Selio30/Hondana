@@ -22,6 +22,7 @@ data class SettingsState(
     val malLoggedIn: Boolean = false,
     val malConfigured: Boolean = BuildConfig.MAL_CLIENT_ID.isNotBlank(),
     val downloadOnlyWifi: Boolean = true,
+    val deleteAfterRead: Boolean = false,
     /** Espacio ocupado por las descargas, en bytes; null mientras se calcula. */
     val downloadsBytes: Long? = null,
 )
@@ -43,6 +44,9 @@ class SettingsViewModel(
         }
         viewModelScope.launch {
             settings.downloadOnlyWifi.collect { v -> _state.update { it.copy(downloadOnlyWifi = v) } }
+        }
+        viewModelScope.launch {
+            settings.deleteAfterRead.collect { v -> _state.update { it.copy(deleteAfterRead = v) } }
         }
         refreshDownloadsSize()
         viewModelScope.launch {
@@ -70,6 +74,14 @@ class SettingsViewModel(
     }
 
     fun setDownloadOnlyWifi(value: Boolean) = viewModelScope.launch { settings.setDownloadOnlyWifi(value) }
+
+    fun setDeleteAfterRead(value: Boolean) = viewModelScope.launch {
+        settings.setDeleteAfterRead(value)
+        if (value) {
+            downloads.deleteReadIfEnabled()
+            refreshDownloadsSize()
+        }
+    }
 
     fun deleteAllDownloads() = viewModelScope.launch {
         downloads.deleteAll()

@@ -119,6 +119,18 @@ class DownloadRepository(
         DownloadState.Failed -> 2
     }
 
+    /**
+     * Si está activado en Ajustes, borra las descargas de lo ya leído. Se conserva lo último leído
+     * de cada serie, que puede seguir abierto en el lector.
+     */
+    suspend fun deleteReadIfEnabled() {
+        if (!settings.deleteAfterRead.first()) return
+        val downloaded = db.chapterDao().downloaded()
+        val read = downloaded.map { it.seriesId }.distinct().flatMap { db.chapterDao().forSeries(it).filter { c -> c.isRead } }
+        val stale = staleDownloads(downloaded, read)
+        if (stale.isNotEmpty()) delete(stale)
+    }
+
     /** Borra todas las descargas de todas las series. */
     suspend fun deleteAll() {
         workManager.cancelAllWorkByTag(TAG)
@@ -173,6 +185,16 @@ class DownloadRepository(
     }
 
     companion object {
+        /**
+         * Descargas que sobran: capítulos leídos que no son el último leído de su serie.
+         * [read] son todos los capítulos leídos de esas series, descargados o no.
+         */
+        fun staleDownloads(downloaded: List<ChapterEntity>, read: List<ChapterEntity>): List<ChapterEntity> {
+            val latest = read.groupBy { it.seriesId }
+                .mapValues { (_, chapters) -> chapters.maxWithOrNull(compareBy<ChapterEntity>({ it.readAtEpochMs ?: 0L }, { it.number }))?.id }
+            return downloaded.filter { it.isRead && it.id != latest[it.seriesId] }
+        }
+
         const val TAG = "download"
         const val KEY_CHAPTER = "chapterId"
         const val KEY_PROGRESS = "progress"

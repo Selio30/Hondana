@@ -98,6 +98,13 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
                 Switch(checked = state.downloadOnlyWifi, onCheckedChange = vm::setDownloadOnlyWifi)
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Borrar lo ya leído")
+                    Text("Libera espacio al terminar; se conserva lo último leído de cada serie", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = state.deleteAfterRead, onCheckedChange = vm::setDeleteAfterRead)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Espacio usado: ${state.downloadsBytes?.let(::formatBytes) ?: "…"}", Modifier.weight(1f))
                 OutlinedButton(onClick = vm::deleteAllDownloads, enabled = (state.downloadsBytes ?: 0) > 0) { Text("Borrar todo") }
             }

@@ -38,11 +38,14 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     private val db: HondanaDatabase by inject()
     private val sources: SourceManager by inject()
     private val tracks: TrackRepository by inject()
+    private val downloads: DownloadRepository by inject()
 
     override suspend fun doWork(): Result {
         val pending = db.syncQueueDao().pending()
         val failures = sendToServer(pending.filter { it.target == ProgressRepository.TARGET_SERVER }) +
             sendToMal(pending.filter { it.target == TrackRepository.MAL })
+        // El progreso acaba de cambiar: buen momento para liberar lo ya leído.
+        runCatching { downloads.deleteReadIfEnabled() }
         return if (failures == 0) Result.success() else Result.retry()
     }
 
