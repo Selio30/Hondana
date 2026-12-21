@@ -54,21 +54,37 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.hondana.app.data.trackStatus
+import dev.hondana.app.data.TrackRepository
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import dev.hondana.core.database.TrackLinkEntity
 import dev.hondana.tracker.api.TrackSearchResult
 import dev.hondana.tracker.api.TrackStatus
 
-/** Tarjeta de MyAnimeList en la ficha de serie: vincular, ver y cambiar estado, nota y progreso. */
+/** Tarjeta del tracker (MyAnimeList o AniList) en la ficha de serie: vincular, ver y cambiar estado, nota y progreso. */
 @Composable
 fun TrackSection(link: TrackLinkEntity?, ui: TrackUi, onLink: () -> Unit, vm: SeriesViewModel) {
     if (!ui.loggedIn) return
+    val name = ui.available.firstOrNull { it.first == ui.selected }?.second ?: ui.selected
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        if (ui.available.size > 1) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                ui.available.forEachIndexed { i, (id, label) ->
+                    SegmentedButton(
+                        selected = id == ui.selected,
+                        onClick = { vm.selectTracker(id) },
+                        shape = SegmentedButtonDefaults.itemShape(i, ui.available.size),
+                    ) { Text(label) }
+                }
+            }
+        }
         if (link == null) {
             OutlinedButton(onClick = onLink, enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.vincular_con_myanimelist))
+                Text(stringResource(R.string.vincular_con, name))
             }
         } else {
-            LinkedCard(link, ui, vm)
+            LinkedCard(link, name, ui, vm)
         }
         ui.message?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp).clickable { vm.clearTrackMessage() })
@@ -77,13 +93,13 @@ fun TrackSection(link: TrackLinkEntity?, ui: TrackUi, onLink: () -> Unit, vm: Se
 }
 
 @Composable
-private fun LinkedCard(link: TrackLinkEntity, ui: TrackUi, vm: SeriesViewModel) {
+private fun LinkedCard(link: TrackLinkEntity, name: String, ui: TrackUi, vm: SeriesViewModel) {
     val context = LocalContext.current
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.myanimelist), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Text(link.title.ifBlank { "#${link.remoteId}" }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (ui.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -98,8 +114,8 @@ private fun LinkedCard(link: TrackLinkEntity, ui: TrackUi, vm: SeriesViewModel) 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = vm::syncTrack, enabled = !ui.busy) { Text(stringResource(R.string.sincronizar)) }
                 TextButton(onClick = {
-                    runCatchingCancellable { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse("https://myanimelist.net/manga/${link.remoteId}")) }
-                }) { Text(stringResource(R.string.ver_en_mal)) }
+                    runCatchingCancellable { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(webUrl(link))) }
+                }) { Text(stringResource(R.string.ver_en, name)) }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = vm::unlink, enabled = !ui.busy) { Text(stringResource(R.string.desvincular), maxLines = 1, softWrap = false) }
             }
@@ -107,12 +123,17 @@ private fun LinkedCard(link: TrackLinkEntity, ui: TrackUi, vm: SeriesViewModel) 
     }
 }
 
+private fun webUrl(link: TrackLinkEntity): String = when (link.tracker) {
+    TrackRepository.ANILIST -> "https://anilist.co/manga/${link.remoteId}"
+    else -> "https://myanimelist.net/manga/${link.remoteId}"
+}
+
 private fun progressLabel(link: TrackLinkEntity): String {
     val parts = buildList {
         if (link.volumesRead > 0 || (link.totalVolumes ?: 0) > 0) add("Vol. ${link.volumesRead}/${link.totalVolumes ?: "?"}")
         if (link.chaptersRead > 0 || (link.totalChapters ?: 0) > 0) add("Cap. ${link.chaptersRead}/${link.totalChapters ?: "?"}")
     }
-    return parts.joinToString(" · ").ifEmpty { "Sin progreso en MAL" }
+    return parts.joinToString(" · ").ifEmpty { "Sin progreso" }
 }
 
 @Composable
@@ -156,7 +177,7 @@ fun TrackSearchSheet(ui: TrackUi, onSearch: (String) -> Unit, onSelect: (TrackSe
     var query by remember { mutableStateOf(ui.query) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp)) {
-            Text(stringResource(R.string.buscar_en_myanimelist), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.buscar_en, ui.available.firstOrNull { it.first == ui.selected }?.second ?: ui.selected), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = query,

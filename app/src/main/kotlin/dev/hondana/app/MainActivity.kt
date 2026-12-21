@@ -31,6 +31,7 @@ import dev.hondana.app.ui.OpenRequests
 import dev.hondana.app.widget.ContinueWidget
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.app.data.MalLoginCoordinator
+import dev.hondana.app.data.AniListLoginCoordinator
 import dev.hondana.app.data.userMessage
 import dev.hondana.app.ui.HondanaNavHost
 import dev.hondana.app.ui.reader.BookFragmentFactory
@@ -43,6 +44,7 @@ import org.koin.android.ext.android.inject
 class MainActivity : FragmentActivity() {
 
     private val malLogin: MalLoginCoordinator by inject()
+    private val aniListLogin: AniListLoginCoordinator by inject()
     private val local: LocalLibrary by inject()
     private val db: HondanaDatabase by inject()
     private val settings: SettingsRepository by inject()
@@ -158,6 +160,10 @@ class MainActivity : FragmentActivity() {
             val code = uri.getQueryParameter("code") ?: return
             val state = uri.getQueryParameter("state")
             lifecycleScope.launch { malLogin.complete(code, state) }
+        }
+        if (uri.scheme == "hondana" && uri.host == "anilist-auth") {
+            intent.data = null
+            lifecycleScope.launch { aniListLogin.complete(uri) }
         }
     }
 }

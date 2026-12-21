@@ -23,6 +23,10 @@ import dev.hondana.app.data.ProgressRepository
 import dev.hondana.app.data.SeriesRepository
 import dev.hondana.app.data.SyncScheduler
 import dev.hondana.app.data.TrackRepository
+import dev.hondana.app.data.AniListLoginCoordinator
+import dev.hondana.app.data.DataStoreAniListTokenStore
+import dev.hondana.tracker.anilist.AniListTokenStore
+import dev.hondana.tracker.anilist.AniListTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -75,7 +79,10 @@ val appModule = module {
     single { MalOAuth(BuildConfig.MAL_CLIENT_ID, MAL_REDIRECT_URI, get()) }
     single { MalTracker(get(), get(), get()) }
     single { MalLoginCoordinator(get(), get()) }
-    single { TrackRepository(get(), get()) }
+    single<AniListTokenStore> { DataStoreAniListTokenStore(androidContext(), get()) }
+    single { AniListTracker(get(), get()) }
+    single { AniListLoginCoordinator(get()) }
+    single { TrackRepository(get(), listOf(get<MalTracker>(), get<AniListTracker>())) }
 
     viewModelOf(::LibraryViewModel)
     viewModelOf(::UpdatesViewModel)

@@ -1,62 +1,82 @@
 package dev.hondana.app.data
 
-import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.TrackLinkEntity
+import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.tracker.api.TrackEntry
 import dev.hondana.tracker.api.TrackSearchResult
 import dev.hondana.tracker.api.TrackStatus
+import dev.hondana.tracker.api.Tracker
 import dev.hondana.tracker.api.advancedBy
-import dev.hondana.tracker.mal.MalTracker
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
 /**
- * Vincula series con su entrada de MyAnimeList y le envía el progreso.
+ * Vincula series con su entrada en los trackers (MyAnimeList y AniList) y les envía el progreso.
  *
- * Regla de oro: MAL solo avanza. Se compara lo leído en local con lo que dice MAL y se envía el
- * máximo; nunca se baja el número de capítulos o volúmenes aunque en local se desmarque algo.
+ * Regla de oro: el tracker solo avanza. Se compara lo leído en local con lo que dice el tracker y se
+ * envía el máximo; nunca se baja el número de capítulos o volúmenes aunque en local se desmarque algo.
  */
-class TrackRepository(private val db: HondanaDatabase, private val mal: MalTracker) {
+class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) {
 
-    suspend fun isLoggedIn(): Boolean = mal.isLoggedIn()
+    private val byId = trackers.associateBy { it.id }
 
-    fun observeLink(seriesId: Long): Flow<TrackLinkEntity?> = db.trackLinkDao().observe(seriesId, MAL)
+    /** Trackers disponibles, en el orden en que se muestran. */
+    val all: List<Tracker> = trackers
 
-    suspend fun search(query: String): List<TrackSearchResult> = mal.search(query)
+    fun tracker(id: String): Tracker = requireNotNull(byId[id]) { "Tracker desconocido: $id" }
 
-    /** Ficha de MAL de un id concreto, para proponerlo como sugerencia (p. ej. el enlace de Kavita). */
-    suspend fun lookup(remoteId: Long): TrackSearchResult? = runCatchingCancellable { mal.getEntry(remoteId) }.getOrNull()?.let {
-        TrackSearchResult(it.remoteId, it.title, null, null, it.totalChapters, it.totalVolumes, null)
+    fun nameOf(id: String): String = byId[id]?.name ?: id
+
+    /** Ids de los trackers con sesión iniciada. */
+    suspend fun loggedIn(): List<String> = all.filter { it.isLoggedIn() }.map { it.id }
+
+    suspend fun isLoggedIn(): Boolean = loggedIn().isNotEmpty()
+
+    fun observeLink(seriesId: Long, tracker: String): Flow<TrackLinkEntity?> = db.trackLinkDao().observe(seriesId, tracker)
+
+    suspend fun search(tracker: String, query: String): List<TrackSearchResult> = tracker(tracker).search(query)
+
+    /** Ficha de un id concreto, para proponerlo como sugerencia (p. ej. el enlace de Kavita). */
+    suspend fun lookup(tracker: String, remoteId: Long): TrackSearchResult? =
+        runCatchingCancellable { tracker(tracker).getEntry(remoteId) }.getOrNull()?.let {
+            TrackSearchResult(it.remoteId, it.title, null, null, it.totalChapters, it.totalVolumes, null)
+        }
+
+    /** Vincula la serie y sube lo que se haya leído en local si va por delante del tracker. */
+    suspend fun link(tracker: String, seriesId: Long, remoteId: Long): TrackLinkEntity {
+        save(tracker, seriesId, tracker(tracker).entry(remoteId))
+        return sync(tracker, seriesId) ?: requireNotNull(db.trackLinkDao().get(seriesId, tracker))
     }
 
-    /** Vincula la serie y sube lo que se haya leído en local si va por delante de MAL. */
-    suspend fun link(seriesId: Long, remoteId: Long): TrackLinkEntity {
-        save(seriesId, mal.getEntry(remoteId))
-        return sync(seriesId) ?: requireNotNull(db.trackLinkDao().get(seriesId, MAL))
-    }
+    suspend fun unlink(tracker: String, seriesId: Long) = db.trackLinkDao().delete(seriesId, tracker)
 
-    suspend fun unlink(seriesId: Long) = db.trackLinkDao().delete(seriesId, MAL)
-
-    /** Trae de MAL el estado actual (por si se cambió desde la web o desde otra app). */
-    suspend fun refresh(seriesId: Long): TrackLinkEntity? {
-        val link = db.trackLinkDao().get(seriesId, MAL) ?: return null
-        return save(seriesId, mal.getEntry(link.remoteId))
+    /** Trae el estado actual (por si se cambió desde la web o desde otra app). */
+    suspend fun refresh(tracker: String, seriesId: Long): TrackLinkEntity? {
+        val link = db.trackLinkDao().get(seriesId, tracker) ?: return null
+        return save(tracker, seriesId, tracker(tracker).entry(link.remoteId))
     }
 
     /**
-     * Envía el progreso local de la serie. Devuelve el enlace actualizado, o null si la serie no
-     * está vinculada. Si MAL ya va igual o por delante no se envía nada, solo se refresca el enlace.
+     * Envía el progreso local de la serie a un tracker. Devuelve el enlace actualizado, o null si la
+     * serie no está vinculada. Si el tracker ya va igual o por delante no se envía nada.
      */
-    suspend fun sync(seriesId: Long): TrackLinkEntity? {
-        val link = db.trackLinkDao().get(seriesId, MAL) ?: return null
-        val remote = mal.getEntry(link.remoteId)
+    suspend fun sync(tracker: String, seriesId: Long): TrackLinkEntity? {
+        val link = db.trackLinkDao().get(seriesId, tracker) ?: return null
+        val t = tracker(tracker)
+        val remote = t.entry(link.remoteId)
         val read = TrackProgress.from(db.chapterDao().forSeries(seriesId))
-        val updated = remote.advancedBy(read.chapters, read.volumes, today())?.let { mal.update(it, force = true) }
-        return save(seriesId, updated ?: remote)
+        val updated = remote.advancedBy(read.chapters, read.volumes, today())?.let { t.update(it, force = true) }
+        return save(tracker, seriesId, updated ?: remote)
     }
 
-    suspend fun setStatus(seriesId: Long, status: TrackStatus) = edit(seriesId) { entry ->
+    /** Envía el progreso a todos los trackers vinculados y con sesión. Falla si falla alguno (se reintenta). */
+    suspend fun syncAll(seriesId: Long) {
+        val errors = loggedIn().mapNotNull { id -> runCatchingCancellable { sync(id, seriesId) }.exceptionOrNull() }
+        errors.firstOrNull()?.let { throw it }
+    }
+
+    suspend fun setStatus(tracker: String, seriesId: Long, status: TrackStatus) = edit(tracker, seriesId) { entry ->
         entry.copy(
             status = status,
             startDate = entry.startDate ?: today().takeIf { status == TrackStatus.READING },
@@ -64,20 +84,21 @@ class TrackRepository(private val db: HondanaDatabase, private val mal: MalTrack
         )
     }
 
-    suspend fun setScore(seriesId: Long, score: Int) = edit(seriesId) { it.copy(score = score.coerceIn(0, 10)) }
+    suspend fun setScore(tracker: String, seriesId: Long, score: Int) = edit(tracker, seriesId) { it.copy(score = score.coerceIn(0, 10)) }
 
-    private suspend fun edit(seriesId: Long, transform: (TrackEntry) -> TrackEntry): TrackLinkEntity? {
-        val link = db.trackLinkDao().get(seriesId, MAL) ?: return null
-        var entry = mal.getEntry(link.remoteId)
+    private suspend fun edit(tracker: String, seriesId: Long, transform: (TrackEntry) -> TrackEntry): TrackLinkEntity? {
+        val link = db.trackLinkDao().get(seriesId, tracker) ?: return null
+        val t = tracker(tracker)
+        var entry = t.entry(link.remoteId)
         // Si aún no está en la lista, se añade como "leyendo" para poder puntuarla.
         if (entry.status == TrackStatus.NOT_IN_LIST) entry = entry.copy(status = TrackStatus.READING)
-        return save(seriesId, mal.update(transform(entry), force = true))
+        return save(tracker, seriesId, t.update(transform(entry), force = true))
     }
 
-    private suspend fun save(seriesId: Long, entry: TrackEntry): TrackLinkEntity {
+    private suspend fun save(tracker: String, seriesId: Long, entry: TrackEntry): TrackLinkEntity {
         val link = TrackLinkEntity(
             seriesId = seriesId,
-            tracker = MAL,
+            tracker = tracker,
             remoteId = entry.remoteId,
             status = entry.status.name,
             chaptersRead = entry.chaptersRead,
@@ -92,8 +113,12 @@ class TrackRepository(private val db: HondanaDatabase, private val mal: MalTrack
         return link
     }
 
+    private suspend fun Tracker.entry(remoteId: Long): TrackEntry =
+        getEntry(remoteId) ?: throw java.io.IOException("$name no encuentra la entrada #$remoteId")
+
     companion object {
         const val MAL = "mal"
+        const val ANILIST = "anilist"
         private fun today(): String = LocalDate.now().toString()
     }
 }

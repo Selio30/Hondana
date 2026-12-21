@@ -26,6 +26,9 @@ import dev.hondana.core.model.ReadingStatus
 import dev.hondana.tracker.api.TrackSearchResult
 import dev.hondana.tracker.api.TrackStatus
 import dev.hondana.tracker.mal.malIdFromUrl
+import dev.hondana.app.data.AniListLoginCoordinator
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -54,20 +57,25 @@ data class SeriesUi(
 ) {
     val next: ChapterEntity? get() = chapters.nextToRead()
     val malId: Long? get() = series?.externalLinks?.lines()?.firstNotNullOfOrNull(::malIdFromUrl)
+    val aniListId: Long? get() = series?.externalLinks?.lines()?.firstNotNullOfOrNull(AniListLoginCoordinator::idFromUrl)
     val readCount: Int get() = chapters.count { it.isRead }
     val descending: Boolean get() = chapterPrefs.descending
     val genres: List<String> get() = series?.genres?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
 }
 
-/** Estado de la vinculación con MyAnimeList y de su buscador. */
+/** Estado de la vinculación con los trackers (MyAnimeList, AniList) y de su buscador. */
 data class TrackUi(
     val loggedIn: Boolean = false,
+    /** Trackers con sesión iniciada: id → nombre. */
+    val available: List<Pair<String, String>> = emptyList(),
+    /** Tracker que se muestra en la ficha. */
+    val selected: String = TrackRepository.MAL,
     val busy: Boolean = false,
     val message: String? = null,
     val searching: Boolean = false,
     val query: String = "",
     val results: List<TrackSearchResult> = emptyList(),
-    /** Id de MAL que trae la propia fuente (enlace externo de Kavita), si lo hay. */
+    /** Id en el tracker que trae la propia fuente (enlace externo de Kavita), si lo hay. */
     val suggestedId: Long? = null,
 )
 
@@ -112,12 +120,14 @@ class SeriesViewModel(
     }
 
     private val status = MutableStateFlow(Pair(true, null as String?))
+    private val selectedTracker = MutableStateFlow(TrackRepository.MAL)
     private val chapterQuery = MutableStateFlow("")
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val baseData = combine(
         repo.observeSeries(seriesId),
         repo.observeChapters(seriesId),
-        tracks.observeLink(seriesId),
+        selectedTracker.flatMapLatest { tracks.observeLink(seriesId, it) },
         downloads.observeStates(),
         settings.app,
     ) { series, chapters, track, downloadStates, appPrefs ->
@@ -180,10 +190,14 @@ class SeriesViewModel(
             if (e.isOffline()) "Sin conexión: se muestran los datos guardados" else e.userMessage()
         }
         status.value = false to error
-        val loggedIn = tracks.isLoggedIn()
-        _track.update { it.copy(loggedIn = loggedIn) }
-        // Trae el estado de MAL por si se cambió desde la web; sin red se queda el guardado.
-        if (loggedIn) runCatchingCancellable { tracks.refresh(seriesId) }
+        val loggedIn = tracks.loggedIn()
+        val selected = selectedTracker.value.takeIf { it in loggedIn } ?: loggedIn.firstOrNull() ?: TrackRepository.MAL
+        selectedTracker.value = selected
+        _track.update {
+            it.copy(loggedIn = loggedIn.isNotEmpty(), available = loggedIn.map { id -> id to tracks.nameOf(id) }, selected = selected)
+        }
+        // Trae el estado de cada tracker por si se cambió desde la web; sin red se queda el guardado.
+        loggedIn.forEach { id -> runCatchingCancellable { tracks.refresh(id, seriesId) } }
     }
 
     // --- Descargas ---
@@ -212,43 +226,53 @@ class SeriesViewModel(
         downloads.delete(state.value.chapters.filter { it.downloadedPath != null || it.id in state.value.downloads })
     }
 
-    // --- MyAnimeList ---
+    // --- Trackers (MyAnimeList, AniList) ---
+
+    private val trackerId get() = selectedTracker.value
+    private val trackerName get() = tracks.nameOf(trackerId)
+
+    fun selectTracker(id: String) {
+        selectedTracker.value = id
+        _track.update { it.copy(selected = id, message = null) }
+    }
 
     fun openTrackSearch() {
         val series = state.value.series ?: return
-        _track.update { it.copy(query = series.title, results = emptyList(), suggestedId = state.value.malId, message = null) }
+        val suggested = if (trackerId == TrackRepository.ANILIST) state.value.aniListId else state.value.malId
+        _track.update { it.copy(query = series.title, results = emptyList(), suggestedId = suggested, message = null) }
         searchTrack(series.title)
     }
 
     fun searchTrack(query: String) = viewModelScope.launch {
         _track.update { it.copy(query = query, searching = true, message = null) }
         runCatchingCancellable {
-            val found = tracks.search(query)
-            val suggested = _track.value.suggestedId?.takeIf { id -> found.none { it.remoteId == id } }?.let { tracks.lookup(it) }
+            val found = tracks.search(trackerId, query)
+            val suggested = _track.value.suggestedId?.takeIf { id -> found.none { it.remoteId == id } }?.let { tracks.lookup(trackerId, it) }
             listOfNotNull(suggested) + found
         }.onSuccess { results ->
             _track.update { it.copy(searching = false, results = results) }
         }.onFailure { e ->
-            _track.update { it.copy(searching = false, message = e.userMessage("No se pudo buscar en MyAnimeList")) }
+            _track.update { it.copy(searching = false, message = e.userMessage("No se pudo buscar en $trackerName")) }
         }
     }
 
-    fun link(result: TrackSearchResult) = trackAction("Vinculada con ${result.title}") { tracks.link(seriesId, result.remoteId) }
+    fun link(result: TrackSearchResult) = trackAction("Vinculada con ${result.title}") { tracks.link(trackerId, seriesId, result.remoteId) }
 
-    fun unlink() = trackAction("Vinculación con MyAnimeList eliminada") { tracks.unlink(seriesId) }
+    fun unlink() = trackAction("Vinculación con $trackerName eliminada") { tracks.unlink(trackerId, seriesId) }
 
-    fun syncTrack() = trackAction("Progreso sincronizado con MyAnimeList") { tracks.sync(seriesId) }
+    fun syncTrack() = trackAction("Progreso sincronizado con $trackerName") { tracks.sync(trackerId, seriesId) }
 
-    fun setTrackStatus(value: TrackStatus) = trackAction(null) { tracks.setStatus(seriesId, value) }
+    fun setTrackStatus(value: TrackStatus) = trackAction(null) { tracks.setStatus(trackerId, seriesId, value) }
 
-    fun setTrackScore(value: Int) = trackAction(null) { tracks.setScore(seriesId, value) }
+    fun setTrackScore(value: Int) = trackAction(null) { tracks.setScore(trackerId, seriesId, value) }
 
     fun clearTrackMessage() = _track.update { it.copy(message = null) }
 
     private fun trackAction(success: String?, block: suspend () -> Unit) = viewModelScope.launch {
+        val name = trackerName
         _track.update { it.copy(busy = true, message = null) }
         val error = runCatchingCancellable { block() }.exceptionOrNull()
-        _track.update { it.copy(busy = false, message = error?.let { e -> "MyAnimeList: ${e.userMessage()}" } ?: success) }
+        _track.update { it.copy(busy = false, message = error?.let { e -> "$name: ${e.userMessage()}" } ?: success) }
     }
 
     fun toggleOrder() = updateChapterPrefs { it.copy(descending = !it.descending) }

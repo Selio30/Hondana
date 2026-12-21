@@ -151,12 +151,9 @@
     <string name="borrar_descargas">Borrar descargas</string>
     <string name="leidos">%1$s/%2$s leídos</string>
     <string name="capitulos">%1$s capítulos</string>
-    <string name="vincular_con_myanimelist">Vincular con MyAnimeList</string>
     <string name="myanimelist">MyAnimeList</string>
     <string name="sincronizar">Sincronizar</string>
-    <string name="ver_en_mal">Ver en MAL</string>
     <string name="desvincular">Desvincular</string>
-    <string name="buscar_en_myanimelist">Buscar en MyAnimeList</string>
     <string name="enlace_de_la_fuente">Enlace de la fuente</string>
     <string name="buscar_ajuste">Buscar ajuste…</string>
     <string name="no_hay_ajustes_que_coincidan_con">No hay ajustes que coincidan con «%1$s».</string>
@@ -406,4 +403,11 @@
     <string name="t_5_min">5 min</string>
     <string name="t_30_min">30 min</string>
     <string name="serie_quitada">Serie quitada</string>
+    <string name="vincular_con">Vincular con %1$s</string>
+    <string name="ver_en">Ver en %1$s</string>
+    <string name="buscar_en">Buscar en %1$s</string>
+    <string name="anilist">AniList</string>
+    <string name="conectar_con_anilist">Conectar con AniList</string>
+    <string name="cerrar_sesion_de_anilist">Cerrar sesión de AniList</string>
+    <string name="anade_anilist_clientid_a_local_properties">Añade anilist.clientId=… a local.properties y recompila para activar AniList (redirección: hondana://anilist-auth).</string>
 </resources>

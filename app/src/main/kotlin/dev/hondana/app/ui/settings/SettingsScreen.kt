@@ -91,7 +91,7 @@ private enum class SettingsSection(
     APPEARANCE("Apariencia", "Tema, AMOLED puro, paleta y color de portada", Icons.Default.Palette, "tema oscuro claro amoled negro color paleta portada"),
     LIBRARY("Biblioteca", "Columnas, pestañas, gestos swipe, inicio y novedades", Icons.Default.CollectionsBookmark, "biblioteca columnas pestanas swipe gesto inicio novedades wifi suwayomi kavita duplicados"),
     READER("Lector", "Preferencias globales de manga y novela ligera", Icons.AutoMirrored.Filled.MenuBook, "lector manga novela epub fuente e-ink diccionario orientacion brillo"),
-    SERVERS("Servidores y MyAnimeList", "Kavita, Suwayomi y cuenta MAL", Icons.Default.Cloud, "kavita suwayomi servidor url api key mal myanimelist login"),
+    SERVERS("Servidores y seguimiento", "Kavita, Suwayomi, MyAnimeList y AniList", Icons.Default.Cloud, "kavita suwayomi servidor url api key mal myanimelist anilist login"),
     DOWNLOADS("Descargas", "Wi-Fi, auto-descarga, adelantar, retención y espacio", Icons.Default.Download, "descargas wifi borrar espacio cache limite concurrencia"),
     DATA("Datos y copias", "Carpeta vigilada y copias automáticas", Icons.Default.Storage, "copia backup restaurar carpeta local pdf cbz epub"),
     SECURITY("Seguridad", "Bloqueo con huella/PIN y pantalla segura", Icons.Default.Security, "seguridad bloqueo huella pin recientes capturas"),
@@ -365,6 +365,16 @@ private fun ServersSection(state: SettingsState, vm: SettingsViewModel) {
         else -> Button(onClick = {
             CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(vm.malAuthUrl()))
         }) { Text(stringResource(R.string.conectar_con_myanimelist)) }
+    }
+
+    HorizontalDivider()
+    SectionLabel(stringResource(R.string.anilist))
+    when {
+        !state.aniListConfigured -> Text(stringResource(R.string.anade_anilist_clientid_a_local_properties))
+        state.aniListLoggedIn -> OutlinedButton(onClick = { vm.aniListLogout() }) { Text(stringResource(R.string.cerrar_sesion_de_anilist)) }
+        else -> Button(onClick = {
+            CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(vm.aniListAuthUrl()))
+        }) { Text(stringResource(R.string.conectar_con_anilist)) }
     }
 }
 

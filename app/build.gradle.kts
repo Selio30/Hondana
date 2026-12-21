@@ -29,6 +29,7 @@ android {
         versionCode = (System.getenv("HONDANA_VERSION_CODE") ?: "1").toInt()
         versionName = "0.6.0"
         buildConfigField("String", "MAL_CLIENT_ID", "\"${localProps.getProperty("mal.clientId", "")}\"")
+        buildConfigField("String", "ANILIST_CLIENT_ID", "\"${localProps.getProperty("anilist.clientId", "")}\"")
         manifestPlaceholders["malRedirectScheme"] = "hondana"
     }
 
@@ -85,6 +86,7 @@ dependencies {
     implementation(project(":source:suwayomi"))
     implementation(project(":tracker:api"))
     implementation(project(":tracker:mal"))
+    implementation(project(":tracker:anilist"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

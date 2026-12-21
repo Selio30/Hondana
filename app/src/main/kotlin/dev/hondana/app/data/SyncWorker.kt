@@ -50,7 +50,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         return if (failures == 0) Result.success() else Result.retry()
     }
 
-    /** MAL guarda el progreso por serie: se agrupan los avisos y se envía una vez por serie. */
+    /** Los trackers (MAL, AniList) guardan el progreso por serie: se agrupan los avisos y se envía una vez por serie. */
     private suspend fun sendToMal(items: List<SyncQueueEntity>): Int {
         if (items.isEmpty()) return 0
         if (!tracks.isLoggedIn()) {
@@ -60,7 +60,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         var failures = 0
         val bySeries = items.groupBy { db.chapterDao().get(it.chapterId)?.seriesId }
         for ((seriesId, group) in bySeries) {
-            val ok = seriesId == null || runCatchingCancellable { tracks.sync(seriesId) }.isSuccess
+            val ok = seriesId == null || runCatchingCancellable { tracks.syncAll(seriesId) }.isSuccess
             if (ok) {
                 group.forEach { db.syncQueueDao().remove(it.id) }
             } else {

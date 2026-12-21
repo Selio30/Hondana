@@ -31,9 +31,11 @@ jobs:
       - name: Configurar local.properties
         env:
           MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
+          ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           if [ -n "$MAL_CLIENT_ID" ]; then echo "mal.clientId=$MAL_CLIENT_ID" >> local.properties; fi
+          if [ -n "$ANILIST_CLIENT_ID" ]; then echo "anilist.clientId=$ANILIST_CLIENT_ID" >> local.properties; fi
 
       - name: Clave de firma
         id: signing

@@ -15,6 +15,8 @@ import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.LibraryPrefs
 import dev.hondana.app.data.LocalFolder
 import dev.hondana.app.data.MalLoginCoordinator
+import dev.hondana.app.data.AniListLoginCoordinator
+import dev.hondana.tracker.anilist.AniListTracker
 import dev.hondana.app.data.MangaSettings
 import dev.hondana.app.data.SecurityPrefs
 import dev.hondana.app.data.ServerSettings
@@ -36,6 +38,8 @@ data class SettingsState(
     val status: String? = null,
     val malLoggedIn: Boolean = false,
     val malConfigured: Boolean = BuildConfig.MAL_CLIENT_ID.isNotBlank(),
+    val aniListLoggedIn: Boolean = false,
+    val aniListConfigured: Boolean = BuildConfig.ANILIST_CLIENT_ID.isNotBlank(),
     val app: AppPrefs = AppPrefs(),
     val library: LibraryPrefs = LibraryPrefs(),
     val manga: MangaSettings = MangaSettings(),
@@ -58,6 +62,8 @@ class SettingsViewModel(
     private val sources: SourceManager,
     private val mal: MalTracker,
     private val malLogin: MalLoginCoordinator,
+    private val aniList: AniListTracker,
+    private val aniListLogin: AniListLoginCoordinator,
     private val downloads: DownloadRepository,
     private val backup: Backup,
     private val localFolder: LocalFolder,
@@ -69,7 +75,7 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
-            _state.update { it.copy(form = settings.current(), malLoggedIn = mal.isLoggedIn()) }
+            _state.update { it.copy(form = settings.current(), malLoggedIn = mal.isLoggedIn(), aniListLoggedIn = aniList.isLoggedIn()) }
         }
         viewModelScope.launch { settings.app.collect { v -> _state.update { it.copy(app = v) } } }
         viewModelScope.launch { settings.library.collect { v -> _state.update { it.copy(library = v) } } }
@@ -93,6 +99,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             malLogin.message.collect { msg ->
                 if (msg != null) _state.update { it.copy(status = msg, malLoggedIn = mal.isLoggedIn()) }
+            }
+        }
+        viewModelScope.launch {
+            aniListLogin.message.collect { msg ->
+                if (msg != null) _state.update { it.copy(status = msg, aniListLoggedIn = aniList.isLoggedIn()) }
             }
         }
     }
@@ -204,6 +215,13 @@ class SettingsViewModel(
     }
 
     fun malAuthUrl(): String = malLogin.start()
+
+    fun aniListAuthUrl(): String = aniListLogin.start()
+
+    fun aniListLogout() = viewModelScope.launch {
+        aniList.logout()
+        _state.update { it.copy(aniListLoggedIn = false, status = "Sesión de AniList cerrada") }
+    }
 
     fun malLogout() = viewModelScope.launch {
         mal.logout()

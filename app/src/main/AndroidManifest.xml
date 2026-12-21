@@ -37,6 +37,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="${malRedirectScheme}" android:host="mal-auth" />
             </intent-filter>
+            <!-- Redirección de AniList (concesión implícita): hondana://anilist-auth#access_token=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="hondana" android:host="anilist-auth" />
+            </intent-filter>
             <!-- "Abrir con Hondana" desde el gestor de archivos: EPUB, CBZ y PDF. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
