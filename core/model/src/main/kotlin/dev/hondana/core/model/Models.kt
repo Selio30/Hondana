@@ -1,0 +1,73 @@
+package dev.hondana.core.model
+
+/** Tipo de servidor/fuente del que procede el contenido. */
+enum class SourceType { KAVITA, SUWAYOMI, LOCAL }
+
+/** Cómo se lee el contenido: imágenes (manga/manhwa) o texto reflowable (novela ligera). */
+enum class MediaKind { MANGA, LIGHT_NOVEL }
+
+/** Modo del lector de imágenes. */
+enum class ReadingMode { PAGED_RTL, PAGED_LTR, VERTICAL, WEBTOON }
+
+/** Identifica de forma única un elemento remoto: fuente + id dentro de esa fuente. */
+data class RemoteKey(val sourceId: String, val remoteId: String)
+
+data class Library(
+    val key: RemoteKey,
+    val name: String,
+    val kind: MediaKind,
+)
+
+data class Series(
+    val key: RemoteKey,
+    val title: String,
+    val kind: MediaKind,
+    val coverUrl: String?,
+    val summary: String? = null,
+    val authors: List<String> = emptyList(),
+    val genres: List<String> = emptyList(),
+    val status: PublicationStatus = PublicationStatus.UNKNOWN,
+    val unreadCount: Int? = null,
+    /** Enlaces externos conocidos (p. ej. https://myanimelist.net/manga/123). */
+    val externalLinks: List<String> = emptyList(),
+)
+
+enum class PublicationStatus { ONGOING, COMPLETED, HIATUS, CANCELLED, UNKNOWN }
+
+data class Chapter(
+    val key: RemoteKey,
+    val seriesKey: RemoteKey,
+    val title: String,
+    /** Número de capítulo; para volúmenes de LN puede ser 0 y usarse [volume]. */
+    val number: Float,
+    val volume: Float? = null,
+    val pageCount: Int? = null,
+    val isRead: Boolean = false,
+    /** Páginas leídas, base 1: 0 = sin empezar, N = leída hasta la página N. Igual en todas las fuentes. */
+    val lastPageRead: Int = 0,
+    val uploadedAtEpochMs: Long? = null,
+    /** Formato del archivo cuando se puede leer completo (EPUB, CBZ…). */
+    val format: ChapterFormat = ChapterFormat.IMAGES,
+)
+
+enum class ChapterFormat { IMAGES, EPUB, PDF }
+
+/** Una página de imagen lista para cargar con Coil (URL + cabeceras de autenticación). */
+data class PageRef(
+    val index: Int,
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
+)
+
+data class ReadingProgress(
+    val chapterKey: RemoteKey,
+    /** Páginas leídas, base 1 (misma convención que [Chapter.lastPageRead]). */
+    val page: Int,
+    val completed: Boolean,
+    /** Posición fina dentro del libro (CFI de EPUB/Readium locator), si aplica. */
+    val locator: String? = null,
+    val updatedAtEpochMs: Long = System.currentTimeMillis(),
+)
+
+/** Página de resultados genérica. */
+data class Paged<T>(val items: List<T>, val hasNextPage: Boolean)
