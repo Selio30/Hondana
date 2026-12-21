@@ -291,13 +291,23 @@ class BookReaderViewModel(
     fun onReachedEnd() {
         val firstTime = _state.value.volumeEnd == null && !endShown
         _state.update { it.copy(finished = true) }
-        viewModelScope.launch {
-            locator.value?.let { save(it, forceCompleted = true) }
-            if (firstTime) showVolumeEnd()
+        viewModelScope.launch { locator.value?.let { save(it, forceCompleted = true) } }
+        if (firstTime) viewModelScope.launch {
+            runCatchingCancellable { showVolumeEnd() }
+                .onFailure { android.util.Log.w("HondanaFin", "resumen de fin de volumen", it) }
         }
     }
 
     private var endShown = false
+
+    /** Tras pasar página: si no se ha movido y está en el último recurso del libro, es el final. */
+    fun onForwardSettled(before: Locator, after: Locator) {
+        val publication = _state.value.publication ?: return
+        val samePlace = after.href == before.href &&
+            kotlin.math.abs((after.locations.progression ?: 0.0) - (before.locations.progression ?: 0.0)) < 1e-4
+        val lastResource = publication.readingOrderIndex(after) == publication.readingOrder.lastIndex
+        if (samePlace && lastResource) onReachedEnd()
+    }
 
     /** Resumen al pasar de la última página: progreso en la serie, tiempo, citas y trackers. */
     private suspend fun showVolumeEnd() {

@@ -1,6 +1,10 @@
 package dev.hondana.app.ui.series
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.animateColorAsState
 import dev.hondana.app.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.hondana.core.model.runCatchingCancellable
 import androidx.activity.compose.BackHandler
@@ -200,6 +204,10 @@ fun SeriesScreen(
             )
         }
 
+        val listState = rememberLazyListState()
+        val headerScrolled by remember {
+            derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 200 }
+        }
         Scaffold(
             topBar = {
                 if (selecting) {
@@ -226,8 +234,13 @@ fun SeriesScreen(
                         },
                     )
                 } else {
+                    // Transparente sobre la portada difuminada; opaca en cuanto se desplaza la lista.
+                    val barColor by animateColorAsState(
+                        if (headerScrolled) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
+                        label = "barra",
+                    )
                     TopAppBar(
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor),
                         title = {
                             if (searchingChapters) {
                                 OutlinedTextField(
@@ -339,7 +352,7 @@ fun SeriesScreen(
                 onRefresh = { vm.refresh() },
                 modifier = Modifier.fillMaxSize(),
             ) {
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize(), state = listState) {
                     // Cabecera estilo Mihon con fondo difuminado de portada
                     item {
                         Box(Modifier.fillMaxWidth()) {
@@ -534,7 +547,7 @@ fun SeriesScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                stringResource(R.string.capitulos, state.shown.size),
+                                pluralStringResource(R.plurals.capitulos, state.shown.size, state.shown.size),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f),

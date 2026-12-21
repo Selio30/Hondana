@@ -1,5 +1,6 @@
 package dev.hondana.app.ui
 
+import androidx.navigation.NavDestination.Companion.hasRoute
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
@@ -222,6 +223,12 @@ fun HondanaNavHost() {
                     nav.navigate(ReaderRoute(route.seriesId, chapterId)) {
                         popUpTo<ReaderRoute> { inclusive = true }
                     }
+                },
+                onOpenSeries = {
+                    // Si se llegó desde la ficha, se vuelve a ella; si no (Seguir leyendo, widget…), se abre.
+                    val fromSeries = nav.previousBackStackEntry?.destination?.hasRoute<SeriesRoute>() == true
+                    if (fromSeries) nav.popBackStack()
+                    else nav.navigate(SeriesRoute(route.seriesId)) { popUpTo<ReaderRoute> { inclusive = true } }
                 },
             )
         }

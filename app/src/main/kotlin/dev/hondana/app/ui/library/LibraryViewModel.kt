@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
@@ -153,7 +154,12 @@ class LibraryViewModel(
         val noSources = sources.awaitSources().isEmpty()
         status.value = Triple(!noSources, noSources, emptyList())
         if (noSources) return@launch
-        val errors = library.refresh()
+        var errors = library.refresh()
+        // Un fallo puntual (red aún despertando, app recién actualizada) se reintenta una vez antes de mostrarlo.
+        if (errors.isNotEmpty()) {
+            delay(RETRY_DELAY_MS)
+            errors = library.refresh()
+        }
         status.value = Triple(false, false, errors)
     }
 
@@ -250,3 +256,5 @@ class LibraryViewModel(
         }
     }
 }
+
+private const val RETRY_DELAY_MS = 3_000L

@@ -74,6 +74,7 @@ fun BookReaderScreen(
     onBack: () -> Unit,
     onOpenChapter: (Long) -> Unit,
     autoSpeak: Boolean = false,
+    onOpenSeries: () -> Unit = onBack,
 ) {
     val vm: BookReaderViewModel = koinViewModel(key = "book-$chapterId") { parametersOf(seriesId, chapterId) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -208,7 +209,7 @@ fun BookReaderScreen(
                 end = end,
                 next = state.next?.title,
                 onNext = { vm.dismissVolumeEnd(); state.next?.let { onOpenChapter(it.id) } },
-                onSeries = { vm.dismissVolumeEnd(); onBack() },
+                onSeries = { vm.dismissVolumeEnd(); onOpenSeries() },
                 onDismiss = vm::dismissVolumeEnd,
             )
         }
@@ -363,6 +364,22 @@ internal fun BookNavigator(
     }
     DisposableEffect(factory) { onDispose { BookFragmentFactory.delegate = null } }
 
+    /**
+     * Pasa página y detecta el final del libro. goForward de Readium devuelve true aunque no haya
+     * más páginas (el paso es asíncrono), así que se mira si la posición sigue igual poco después.
+     */
+    fun forwardOrEnd(nav: EpubNavigatorFragment, animated: Boolean) {
+        val before = nav.currentLocator.value
+        if (!nav.goForward(animated = animated)) {
+            vm.onReachedEnd()
+            return
+        }
+        scope.launch {
+            delay(if (animated) 600 else 300)
+            vm.onForwardSettled(before, nav.currentLocator.value)
+        }
+    }
+
     val tapListener = remember {
         object : InputListener {
             override fun onTap(event: TapEvent): Boolean {
@@ -381,7 +398,7 @@ internal fun BookNavigator(
                     else -> when (TapZones.actionAt(s.tapLayout, dev.hondana.app.data.TapInvert.NONE, x, y, rtl = false, vertical = false)) {
                         TapAction.MENU -> toggleUi()
                         TapAction.PREV -> nav.goBackward(animated = s.pageTurnAnimation)
-                        TapAction.NEXT -> if (!nav.goForward(animated = s.pageTurnAnimation)) vm.onReachedEnd()
+                        TapAction.NEXT -> forwardOrEnd(nav, s.pageTurnAnimation)
                     }
                 }
                 return true
@@ -439,7 +456,7 @@ internal fun BookNavigator(
     VolumeKeyHandler { direction ->
         val nav = navigator ?: return@VolumeKeyHandler
         if (direction > 0) {
-            if (!nav.goForward(animated = settings.pageTurnAnimation)) vm.onReachedEnd()
+            forwardOrEnd(nav, settings.pageTurnAnimation)
         } else {
             nav.goBackward(animated = settings.pageTurnAnimation)
         }

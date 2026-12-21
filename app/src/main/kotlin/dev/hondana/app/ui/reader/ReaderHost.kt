@@ -20,6 +20,7 @@ fun ReaderHost(
     autoSpeak: Boolean = false,
     onBack: () -> Unit,
     onOpenChapter: (Long) -> Unit,
+    onOpenSeries: () -> Unit = onBack,
 ) {
     val db: HondanaDatabase = koinInject()
     val format by produceState<ChapterFormat?>(null, chapterId) {
@@ -27,7 +28,7 @@ fun ReaderHost(
     }
     when (format) {
         null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        ChapterFormat.EPUB -> BookReaderScreen(seriesId, chapterId, onBack, onOpenChapter, autoSpeak = autoSpeak)
+        ChapterFormat.EPUB -> BookReaderScreen(seriesId, chapterId, onBack, onOpenChapter, autoSpeak = autoSpeak, onOpenSeries = onOpenSeries)
         else -> ReaderScreen(seriesId = seriesId, chapterId = chapterId, onBack = onBack, onOpenChapter = onOpenChapter)
     }
 }
