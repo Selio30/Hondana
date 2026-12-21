@@ -3,6 +3,7 @@ package dev.hondana.app.ui.series
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.data.DownloadRepository
+import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.isOffline
 import dev.hondana.app.data.userMessage
 import dev.hondana.app.data.DownloadState
@@ -58,6 +59,7 @@ class SeriesViewModel(
     private val repo: SeriesRepository,
     private val tracks: TrackRepository,
     private val downloads: DownloadRepository,
+    private val local: LocalLibrary,
 ) : ViewModel() {
 
     private val status = MutableStateFlow(Triple(true, null as String?, true))
@@ -101,6 +103,12 @@ class SeriesViewModel(
     fun cancelDownload(chapter: ChapterEntity) = downloads.cancel(chapter)
 
     fun deleteDownload(chapter: ChapterEntity) = viewModelScope.launch { downloads.delete(listOf(chapter)) }
+
+    /** Quita de la biblioteca un libro importado del móvil y borra su copia. */
+    fun removeLocal(onDone: () -> Unit) = viewModelScope.launch {
+        local.remove(seriesId)
+        onDone()
+    }
 
     fun deleteAllDownloads() = viewModelScope.launch {
         downloads.delete(state.value.chapters.filter { it.downloadedPath != null || it.id in state.value.downloads })

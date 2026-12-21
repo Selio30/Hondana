@@ -136,6 +136,9 @@ abstract class SeriesDao {
     @Update
     abstract suspend fun update(series: SeriesEntity)
 
+    @Query("DELETE FROM series WHERE id = :id")
+    abstract suspend fun delete(id: Long)
+
     @Query("UPDATE series SET readingMode = :mode WHERE id = :id")
     abstract suspend fun setReadingMode(id: Long, mode: ReadingMode?)
 

@@ -54,6 +54,7 @@ class SeriesRepository(
     /** Refresca ficha y capítulos desde el servidor, fusionando con el progreso local. */
     suspend fun refresh(seriesId: Long) {
         val series = db.seriesDao().get(seriesId) ?: error("Serie no encontrada")
+        if (series.sourceId == LocalLibrary.SOURCE_ID) return // archivo del móvil: no hay nada que refrescar
         val source = sources.await(series.sourceId) ?: error("Fuente ${series.sourceId} no configurada")
         val detail = source.getSeriesDetail(series.key)
         val remoteChapters = source.getChapters(series.key).map { it.toEntity(seriesId) }

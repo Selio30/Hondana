@@ -3,6 +3,8 @@ package dev.hondana.app.ui.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.data.LibraryRepository
+import dev.hondana.app.data.LocalLibrary
+import dev.hondana.app.data.userMessage
 import dev.hondana.app.data.SourceManager
 import dev.hondana.app.data.nextToRead
 import dev.hondana.core.database.ChapterEntity
@@ -34,6 +36,7 @@ class LibraryViewModel(
     private val library: LibraryRepository,
     private val sources: SourceManager,
     private val db: HondanaDatabase,
+    private val local: LocalLibrary,
 ) : ViewModel() {
 
     private val filter = MutableStateFlow<MediaKind?>(null)
@@ -75,6 +78,25 @@ class LibraryViewModel(
         if (noSources) return@launch
         val errors = library.refresh()
         status.value = Triple(false, false, errors)
+    }
+
+    /**
+     * Añade a la biblioteca archivos EPUB o CBZ del móvil. Devuelve un mensaje para el usuario y,
+     * si se importó un único archivo, el id de su serie para abrirla.
+     */
+    suspend fun import(uris: List<android.net.Uri>): Pair<String, Long?> {
+        val ids = ArrayList<Long>()
+        val errors = ArrayList<String>()
+        for (uri in uris) {
+            runCatching { local.import(uri) }.onSuccess(ids::add).onFailure { errors += it.userMessage("No se pudo importar") }
+        }
+        val message = when {
+            errors.isEmpty() && ids.size == 1 -> "Añadido a la biblioteca"
+            errors.isEmpty() -> "${ids.size} archivos añadidos a la biblioteca"
+            ids.isEmpty() -> errors.first()
+            else -> "${ids.size} añadidos; ${errors.size} no se pudieron importar: ${errors.first()}"
+        }
+        return message to ids.singleOrNull()
     }
 
     /** Capítulo por el que continuar una serie de "Seguir leyendo". */

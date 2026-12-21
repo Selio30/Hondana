@@ -7,7 +7,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import android.widget.Toast
+import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.MalLoginCoordinator
+import dev.hondana.app.data.userMessage
 import dev.hondana.app.ui.HondanaNavHost
 import dev.hondana.app.ui.reader.BookFragmentFactory
 import dev.hondana.app.ui.reader.VolumeKeys
@@ -19,6 +22,7 @@ import org.koin.android.ext.android.inject
 class MainActivity : FragmentActivity() {
 
     private val malLogin: MalLoginCoordinator by inject()
+    private val local: LocalLibrary by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Antes de super.onCreate: Android recrea aquí los fragmentos guardados.
@@ -53,6 +57,16 @@ class MainActivity : FragmentActivity() {
     /** Recoge la redirección OAuth hondana://mal-auth?code=…&state=… */
     private fun handleIntent(intent: Intent?) {
         val uri = intent?.data ?: return
+        if (intent.action == Intent.ACTION_VIEW && uri.scheme == "content") {
+            // "Abrir con Hondana": se añade a la biblioteca.
+            intent.data = null
+            lifecycleScope.launch {
+                val message = runCatching { local.import(uri) }
+                    .fold({ "Añadido a la biblioteca" }, { it.userMessage("No se pudo importar") })
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         if (uri.scheme == "hondana" && uri.host == "mal-auth") {
             val code = uri.getQueryParameter("code") ?: return
             val state = uri.getQueryParameter("state")

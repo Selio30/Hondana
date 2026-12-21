@@ -65,7 +65,9 @@ class DownloadRepository(
     }
 
     /** Pone en cola los capítulos que aún no están descargados. */
-    suspend fun enqueue(chapters: List<ChapterEntity>) {
+    suspend fun enqueue(all: List<ChapterEntity>) {
+        val chapters = all.filter { it.sourceId != LocalLibrary.SOURCE_ID } // ya están en el móvil
+        if (chapters.isEmpty()) return
         val wifiOnly = settings.downloadOnlyWifi.first()
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
@@ -87,7 +89,8 @@ class DownloadRepository(
 
     /** Borra la copia local; el capítulo se seguirá pudiendo leer en línea. */
     suspend fun delete(chapters: List<ChapterEntity>) = withContext(Dispatchers.IO) {
-        chapters.forEach { chapter ->
+        // Los archivos importados del móvil no son descargas: nunca se borran desde aquí.
+        chapters.filter { it.sourceId != LocalLibrary.SOURCE_ID }.forEach { chapter ->
             cancel(chapter)
             chapter.downloadedPath?.let { path -> File(path).let { if (it.isDirectory) it.deleteRecursively() else it.delete() } }
             db.chapterDao().setDownloadedPath(chapter.id, null)
@@ -192,7 +195,7 @@ class DownloadRepository(
         fun staleDownloads(downloaded: List<ChapterEntity>, read: List<ChapterEntity>): List<ChapterEntity> {
             val latest = read.groupBy { it.seriesId }
                 .mapValues { (_, chapters) -> chapters.maxWithOrNull(compareBy<ChapterEntity>({ it.readAtEpochMs ?: 0L }, { it.number }))?.id }
-            return downloaded.filter { it.isRead && it.id != latest[it.seriesId] }
+            return downloaded.filter { it.isRead && it.id != latest[it.seriesId] && it.sourceId != LocalLibrary.SOURCE_ID }
         }
 
         const val TAG = "download"

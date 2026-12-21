@@ -1,5 +1,10 @@
 package dev.hondana.app.ui.library
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +66,16 @@ fun LibraryScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var searching by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val openFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            Toast.makeText(context, "Importando…", Toast.LENGTH_SHORT).show()
+            val (message, seriesId) = vm.import(uris)
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            seriesId?.let(onOpenSeries)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -83,6 +98,9 @@ fun LibraryScreen(
                         searching = !searching
                         if (!searching) vm.setQuery("")
                     }) { Icon(Icons.Default.Search, "Buscar") }
+                    IconButton(onClick = { openFiles.launch(LOCAL_FILE_TYPES) }) {
+                        Icon(Icons.Outlined.FileOpen, "Abrir archivo del móvil (EPUB o CBZ)")
+                    }
                     IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Ajustes") }
                 },
             )
@@ -95,7 +113,7 @@ fun LibraryScreen(
         ) {
             if (state.noSources) {
                 Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
-                    Text("Configura Kavita o Suwayomi en Ajustes para empezar.")
+                    Text("Configura Kavita o Suwayomi en Ajustes, o abre un EPUB o CBZ del móvil con el botón de archivo.")
                 }
                 return@PullToRefreshBox
             }
@@ -178,3 +196,12 @@ private fun Cover(title: String, coverUrl: String?, badge: Int?, modifier: Modif
         )
     }
 }
+
+/** Tipos que ofrece el selector de archivos. Muchos gestores dan los CBZ como octet-stream. */
+private val LOCAL_FILE_TYPES = arrayOf(
+    "application/epub+zip",
+    "application/zip",
+    "application/x-cbz",
+    "application/vnd.comicbook+zip",
+    "application/octet-stream",
+)

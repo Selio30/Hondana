@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.hondana.app.data.DownloadState
+import dev.hondana.app.data.LocalLibrary
+import androidx.compose.material.icons.outlined.Delete
 import dev.hondana.app.data.TrackProgress
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.model.PublicationStatus
@@ -88,12 +90,25 @@ fun SeriesScreen(
                 actions = {
                     IconButton(onClick = vm::toggleOrder) { Icon(Icons.Default.SwapVert, "Invertir orden") }
                     var downloadMenu by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton(onClick = { downloadMenu = true }) { Icon(Icons.Outlined.Download, "Descargas") }
-                        DropdownMenu(expanded = downloadMenu, onDismissRequest = { downloadMenu = false }) {
-                            DropdownMenuItem(text = { Text("Descargar no leídos") }, onClick = { downloadMenu = false; vm.downloadUnread() })
-                            DropdownMenuItem(text = { Text("Descargar todo") }, onClick = { downloadMenu = false; vm.downloadAll() })
-                            DropdownMenuItem(text = { Text("Borrar descargas de esta serie") }, onClick = { downloadMenu = false; vm.deleteAllDownloads() })
+                    if (series?.sourceId == LocalLibrary.SOURCE_ID) {
+                        // Archivo del móvil: ya está descargado; solo se puede quitar de la biblioteca.
+                        Box {
+                            IconButton(onClick = { downloadMenu = true }) { Icon(Icons.Outlined.Delete, "Quitar de la biblioteca") }
+                            DropdownMenu(expanded = downloadMenu, onDismissRequest = { downloadMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Quitar de la biblioteca y borrar la copia") },
+                                    onClick = { downloadMenu = false; vm.removeLocal(onBack) },
+                                )
+                            }
+                        }
+                    } else {
+                        Box {
+                            IconButton(onClick = { downloadMenu = true }) { Icon(Icons.Outlined.Download, "Descargas") }
+                            DropdownMenu(expanded = downloadMenu, onDismissRequest = { downloadMenu = false }) {
+                                DropdownMenuItem(text = { Text("Descargar no leídos") }, onClick = { downloadMenu = false; vm.downloadUnread() })
+                                DropdownMenuItem(text = { Text("Descargar todo") }, onClick = { downloadMenu = false; vm.downloadAll() })
+                                DropdownMenuItem(text = { Text("Borrar descargas de esta serie") }, onClick = { downloadMenu = false; vm.deleteAllDownloads() })
+                            }
                         }
                     }
                 },
@@ -204,7 +219,9 @@ private fun ChapterRow(
             },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    DownloadButton(chapter.downloadedPath != null, download, onDownload, onCancelDownload, onDeleteDownload)
+                    if (chapter.sourceId != LocalLibrary.SOURCE_ID) {
+                        DownloadButton(chapter.downloadedPath != null, download, onDownload, onCancelDownload, onDeleteDownload)
+                    }
                     IconButton(onClick = onToggleRead) {
                         Icon(
                             if (chapter.isRead) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
@@ -224,7 +241,9 @@ private fun ChapterRow(
                 text = { Text(if (chapter.isRead) "Marcar como no leído" else "Marcar como leído") },
                 onClick = { menu = false; onToggleRead() },
             )
-            if (chapter.downloadedPath != null) {
+            if (chapter.sourceId == LocalLibrary.SOURCE_ID) {
+                // Archivo del móvil: no hay descarga que gestionar.
+            } else if (chapter.downloadedPath != null) {
                 DropdownMenuItem(text = { Text("Borrar descarga") }, onClick = { menu = false; onDeleteDownload() })
             } else if (download == null || download == DownloadState.Failed) {
                 DropdownMenuItem(text = { Text("Descargar") }, onClick = { menu = false; onDownload() })

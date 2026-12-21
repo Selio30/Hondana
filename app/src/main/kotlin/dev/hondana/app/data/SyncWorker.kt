@@ -76,8 +76,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val chapter = db.chapterDao().get(item.chapterId)
             val series = chapter?.let { db.seriesDao().get(it.seriesId) }
             val source = series?.let { sources.await(it.sourceId) }
-            if (chapter == null || series == null) {
-                db.syncQueueDao().remove(item.id) // el capítulo ya no existe
+            if (chapter == null || series == null || series.sourceId == LocalLibrary.SOURCE_ID) {
+                db.syncQueueDao().remove(item.id) // ya no existe, o es un archivo del móvil: no hay servidor
                 continue
             }
             if (source == null) {
