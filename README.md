@@ -10,15 +10,24 @@ Lector Android de **manga** y **novela ligera** para un homelab con **Kavita** y
 
 Para publicar una versión: `git tag v0.2.0 && git push origin v0.2.0`. El workflow adjunta el APK firmado a la Release y escribe las notas con los cambios desde la versión anterior.
 
+## Funciones
+
+- **Biblioteca unificada** de Kavita y Suwayomi: "Seguir leyendo", búsqueda y filtro manga / novela ligera.
+- **Lector de manga**: RTL, LTR, vertical y webtoon (recordado por serie), zoom, teclas de volumen y capítulos encadenados.
+- **Lector de novela ligera** (Readium): temas Claro/Sepia/Oscuro/Negro, tipografía, márgenes, índice y modo scroll.
+- **Progreso** enviado al servidor y a **MyAnimeList** (vincular serie, estado, nota y capítulos/volúmenes leídos). Si no hay red, se guarda y se envía después.
+- **Descargas offline**: capítulos y volúmenes desde la ficha (uno a uno, no leídos o todos), con progreso y reintentos. Se leen sin conexión. En Ajustes: solo Wi-Fi, espacio usado y borrar todo.
+- **Credenciales cifradas** con Android Keystore (API key de Kavita, contraseña de Suwayomi y sesión de MAL). Compatible con autorrelleno de Bitwarden.
+
 ## Estado
 
 | Fase | Contenido | Estado |
 |------|-----------|--------|
 | 0 | Esqueleto, clientes Kavita/Suwayomi/MAL | ✅ |
 | 1 | Room offline-first, ficha de serie, lector de manga completo, progreso al servidor | ✅ |
-| 2 | Novela ligera: EPUB de Kavita con Readium | ⏳ |
-| 3 | Sincronización automática con MyAnimeList | ⏳ |
-| 4 | Descargas offline | ⏳ |
+| 2 | Novela ligera: EPUB de Kavita con Readium | ✅ |
+| 3 | Sincronización automática con MyAnimeList | ✅ |
+| 4 | Descargas offline y credenciales cifradas | ✅ |
 | 5 | Pulido (doble página, recorte, e-ink, TTS…) | ⏳ |
 
 Diseño completo en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
@@ -45,7 +54,7 @@ Opcional, para MyAnimeList: crear un cliente en <https://myanimelist.net/apiconf
 ## Módulos
 
 ```
-app             UI Compose, navegación, DI, repositorios, WorkManager
+app             UI Compose, navegación, DI, repositorios, descargas y sincronización (WorkManager), cifrado
 core/model      modelos de dominio
 core/network    OkHttp + kotlinx.serialization
 core/database   Room

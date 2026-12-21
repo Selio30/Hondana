@@ -173,14 +173,19 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 
 ## 5. Descargas offline
 
-- WorkManager con cola persistente; restricciones configurables (solo Wi-Fi, con batería).
-- Manga: páginas guardadas como **CBZ** por capítulo. LN: el **EPUB** original de Kavita.
-- Ruta: `Android/data/<app>/files/downloads/{servidor}/{serie}/{capítulo}` (o carpeta elegida por SAF).
-- Borrado automático opcional de capítulos leídos; límite de espacio.
+- Un trabajo único de WorkManager por capítulo (`download-{id}`), como mucho 2 a la vez, reintentos exponenciales. Red: solo Wi-Fi (por defecto) o cualquiera, según Ajustes; además exige almacenamiento suficiente.
+- Manga: las páginas se guardan como **imágenes sueltas** (`0001.webp`, `0002.jpg`…) en la carpeta del capítulo. Se descargan primero en `{capítulo}.part` y se renombra al terminar, así una descarga interrumpida se reanuda sin repetir páginas y nunca queda un capítulo a medias marcado como descargado. Se prefirió a CBZ porque el lector las abre directamente sin descomprimir.
+- LN: el **EPUB** original de Kavita (`book.epub`).
+- Ruta: `Android/data/dev.hondana.app/files/downloads/{servidor}/{serie}/{capítulo}`; se borra al desinstalar.
+- El lector usa la copia local si existe (`downloadedPath`), con o sin red; el progreso hecho offline va a `sync_queue` como siempre.
+- Ficha: icono por capítulo (descargar / progreso, toca para cancelar / descargado, toca para borrar / error, toca para reintentar) y menú "Descargar no leídos", "Descargar todo", "Borrar descargas de esta serie". Ajustes: solo Wi-Fi, espacio usado y "Borrar todo".
+- Pendiente: borrado automático de lo leído y límite de espacio.
 
 ## 6. Seguridad
 
-- API keys, contraseñas y tokens cifrados con Android Keystore (Tink o `EncryptedFile`), nunca en texto plano ni en logs.
+- La API key de Kavita, la contraseña de Suwayomi y los tokens de MAL se guardan cifrados con **AES-256-GCM** usando una clave del **Android Keystore** (`hondana_secrets`, no exportable). Formato `enc1:` + Base64(IV + texto cifrado), en DataStore.
+- Los valores antiguos en texto plano se cifran solos al arrancar la app (`encryptLegacySecrets`). Si la clave se pierde (p. ej. restaurar en otro móvil), el valor se descarta y se pide de nuevo, sin fallar.
+- Nunca se escriben secretos en logs.
 - El `client_id` de MAL y cualquier secreto van en `local.properties` (ignorado por git).
 
 ## 7. Hoja de ruta
