@@ -157,8 +157,10 @@ class LibraryUpdates(
 class LibraryUpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
 
     private val updates: LibraryUpdates by inject()
+    private val folder: LocalFolder by inject()
 
     override suspend fun doWork(): Result {
+        runCatching { folder.scan() }
         val outcome = updates.check()
         updates.notify(outcome)
         return Result.success()

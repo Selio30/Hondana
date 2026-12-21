@@ -8,6 +8,7 @@ import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.LibraryUpdates
+import dev.hondana.app.data.LocalFolder
 import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.SourceManager
 import dev.hondana.app.di.appModule
@@ -37,6 +38,8 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
         get<CoroutineScope>().launch {
             get<SettingsRepository>().updates.distinctUntilChanged().collect { get<LibraryUpdates>().schedule(it) }
         }
+        // Carpeta vigilada: importa lo nuevo al abrir la app.
+        get<CoroutineScope>().launch { runCatching { get<LocalFolder>().scan() } }
         // El widget "Seguir leyendo" se repinta cada vez que cambia lo último leído.
         get<CoroutineScope>().launch {
             get<HondanaDatabase>().seriesDao().observeContinueReading(limit = 3)

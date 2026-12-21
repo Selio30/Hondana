@@ -9,6 +9,7 @@ import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.ChapterFormat
 import dev.hondana.core.model.MediaKind
+import dev.hondana.core.model.ReadingMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.readium.r2.shared.publication.services.cover
@@ -29,8 +30,12 @@ class LocalLibrary(
 ) {
     private val root = File(context.filesDir, "local")
 
-    /** Importa un archivo elegido por el usuario. Devuelve el id de la serie creada. */
-    suspend fun import(uri: Uri): Long = withContext(Dispatchers.IO) {
+    /**
+     * Importa un archivo elegido por el usuario. Devuelve el id de la serie. Si el archivo dice a qué
+     * serie pertenece (ComicInfo.xml, metadatos del EPUB) o viene de una carpeta con nombre de serie
+     * ([seriesHint]), se añade como capítulo/volumen a la serie local con ese título.
+     */
+    suspend fun import(uri: Uri, seriesHint: String? = null): Long = withContext(Dispatchers.IO) {
         val name = displayName(uri) ?: "Archivo"
         val type = typeOf(name, context.contentResolver.getType(uri))
             ?: throw IOException("Formato no compatible: solo EPUB y CBZ")
@@ -38,8 +43,8 @@ class LocalLibrary(
         val dir = File(root, id).apply { mkdirs() }
         try {
             when (type) {
-                Type.EPUB -> importEpub(uri, name, id, dir)
-                Type.CBZ -> importCbz(uri, name, id, dir)
+                Type.EPUB -> importEpub(uri, name, id, dir, seriesHint)
+                Type.CBZ -> importCbz(uri, name, id, dir, seriesHint)
             }
         } catch (e: Throwable) {
             dir.deleteRecursively()
@@ -47,7 +52,7 @@ class LocalLibrary(
         }
     }
 
-    private suspend fun importEpub(uri: Uri, name: String, id: String, dir: File): Long {
+    private suspend fun importEpub(uri: Uri, name: String, id: String, dir: File, seriesHint: String?): Long {
         val file = File(dir, "book.epub")
         copy(uri, file)
         val publication = books.open(file)
@@ -55,21 +60,28 @@ class LocalLibrary(
         val title: String
         val authors: String
         val summary: String?
+        val group: String?
+        val position: Float?
         try {
             publication.cover()?.let { bitmap -> coverFile.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
             title = publication.metadata.title?.takeIf { it.isNotBlank() } ?: titleFrom(name)
             authors = publication.metadata.authors.joinToString(", ") { it.name }
             summary = publication.metadata.description
+            val collection = publication.metadata.belongsToSeries.firstOrNull()
+            group = collection?.name?.takeIf { it.isNotBlank() } ?: seriesHint
+            position = collection?.position?.toFloat() ?: if (group != null) ComicInfo.numberFromName(name) else null
         } finally {
             publication.close()
         }
         return insert(
             id, title, MediaKind.LIGHT_NOVEL, ChapterFormat.EPUB, file,
             cover = coverFile.takeIf { it.exists() }, authors = authors, summary = summary, pages = null,
+            group = group, number = position,
         )
     }
 
-    private suspend fun importCbz(uri: Uri, name: String, id: String, dir: File): Long {
+    private suspend fun importCbz(uri: Uri, name: String, id: String, dir: File, seriesHint: String?): Long {
+        var info: ComicInfo? = null
         val pages = File(dir, "pages").apply { mkdirs() }
         val entries = ArrayList<String>()
         // Primero se extraen con su nombre original; luego se renumeran en orden natural.
@@ -79,7 +91,9 @@ class LocalLibrary(
                 var entry = zip.nextEntry
                 while (entry != null) {
                     val entryName = entry.name
-                    if (!entry.isDirectory && isImage(entryName) && !entryName.startsWith("__MACOSX")) {
+                    if (!entry.isDirectory && entryName.substringAfterLast('/').equals(ComicInfo.FILE_NAME, ignoreCase = true)) {
+                        info = ComicInfo.parse(zip.readBytes().inputStream())
+                    } else if (!entry.isDirectory && isImage(entryName) && !entryName.startsWith("__MACOSX")) {
                         val target = File(extracted, entries.size.toString())
                         target.outputStream().use { zip.copyTo(it) }
                         entries += entryName
@@ -96,8 +110,20 @@ class LocalLibrary(
         }
         extracted.deleteRecursively()
         val first = DownloadRepository.localPages(pages).firstOrNull()
-        return insert(id, titleFrom(name), MediaKind.MANGA, ChapterFormat.IMAGES, pages, cover = first, authors = "", summary = null, pages = entries.size)
+        val meta = info
+        val group = meta?.series ?: seriesHint
+        val number = meta?.number ?: ComicInfo.numberFromName(name)
+        val title = meta?.title?.let { t -> number?.let { "${chapterLabel(it)}: $t" } ?: t }
+            ?: if (group != null && number != null) chapterLabel(number) else titleFrom(name)
+        return insert(
+            id, title, MediaKind.MANGA, ChapterFormat.IMAGES, pages, cover = first,
+            authors = meta?.writer.orEmpty(), summary = meta?.summary, pages = entries.size,
+            group = group, number = number, volume = meta?.volume, genres = meta?.genres.orEmpty(),
+            readingMode = if (meta?.rightToLeft == true) ReadingMode.PAGED_RTL else null,
+        )
     }
+
+    private fun chapterLabel(number: Float) = "Capítulo " + if (number % 1f == 0f) number.toInt().toString() else number.toString()
 
     private suspend fun insert(
         id: String,
@@ -109,17 +135,29 @@ class LocalLibrary(
         authors: String,
         summary: String?,
         pages: Int?,
+        group: String? = null,
+        number: Float? = null,
+        volume: Int? = null,
+        genres: List<String> = emptyList(),
+        readingMode: ReadingMode? = null,
     ): Long {
-        val seriesId = db.seriesDao().insert(
+        // Capítulo de una serie que ya está en el móvil: se añade a ella.
+        val existing = group?.let { g ->
+            db.seriesDao().all().firstOrNull { it.sourceId == SOURCE_ID && it.kind == kind && it.title.equals(g.trim(), ignoreCase = true) }
+        }
+        val seriesId = existing?.id ?: db.seriesDao().insert(
             SeriesEntity(
-                sourceId = SOURCE_ID, remoteId = id, title = title, kind = kind,
+                sourceId = SOURCE_ID, remoteId = id, title = group?.trim() ?: title, kind = kind,
                 coverUrl = cover?.toURI()?.toString(), summary = summary, authors = authors,
+                genres = genres.joinToString(", "), readingMode = readingMode,
+                addedAtEpochMs = System.currentTimeMillis(),
             ),
         )
+        val chapterNumber = number ?: ((db.chapterDao().forSeries(seriesId).maxOfOrNull { it.number } ?: 0f) + 1f)
         db.chapterDao().insertAll(
             listOf(
                 ChapterEntity(
-                    seriesId = seriesId, sourceId = SOURCE_ID, remoteId = id, title = title, number = 1f, volume = null,
+                    seriesId = seriesId, sourceId = SOURCE_ID, remoteId = id, title = title, number = chapterNumber, volume = volume?.toFloat(),
                     pageCount = pages, isRead = false, lastPageRead = 0, format = format,
                     uploadedAtEpochMs = System.currentTimeMillis(), downloadedPath = content.absolutePath,
                 ),
@@ -134,7 +172,8 @@ class LocalLibrary(
         val chapters = db.chapterDao().forSeries(seriesId)
         db.chapterDao().deleteAll(chapters.map { it.id })
         db.seriesDao().delete(seriesId)
-        File(root, series.remoteId).deleteRecursively()
+        // Cada capítulo importado tiene su carpeta (la del primero coincide con la de la serie).
+        (chapters.map { it.remoteId } + series.remoteId).distinct().forEach { File(root, it).deleteRecursively() }
     }
 
     private fun copy(uri: Uri, target: File) {
