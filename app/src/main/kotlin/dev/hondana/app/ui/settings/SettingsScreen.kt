@@ -24,7 +24,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -52,7 +58,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
         ) {
             Text("Kavita", style = MaterialTheme.typography.titleMedium)
             Field("URL", f.kavitaUrl, "https://kavita.example.com") { v -> vm.edit { it.copy(kavitaUrl = v) } }
-            Field("API key", f.kavitaApiKey, secret = true) { v -> vm.edit { it.copy(kavitaApiKey = v) } }
+            // La API key se marca como contraseña para que Bitwarden (u otro gestor) la rellene y guarde.
+            Field("API key", f.kavitaApiKey, secret = true, autofill = ContentType.Password) { v -> vm.edit { it.copy(kavitaApiKey = v) } }
 
             Text("Suwayomi-server", style = MaterialTheme.typography.titleMedium)
             Field("URL", f.suwayomiUrl, "https://suwayomi.example.com") { v -> vm.edit { it.copy(suwayomiUrl = v) } }
@@ -61,10 +68,15 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
                     FilterChip(f.suwayomiAuth == mode, { vm.edit { it.copy(suwayomiAuth = mode) } }, label = { Text(label) })
                 }
             }
-            Field("Usuario (vacío si no hay autenticación)", f.suwayomiUser) { v -> vm.edit { it.copy(suwayomiUser = v) } }
-            Field("Contraseña", f.suwayomiPassword, secret = true) { v -> vm.edit { it.copy(suwayomiPassword = v) } }
+            Field("Usuario (vacío si no hay autenticación)", f.suwayomiUser, autofill = ContentType.Username) { v -> vm.edit { it.copy(suwayomiUser = v) } }
+            Field("Contraseña", f.suwayomiPassword, secret = true, autofill = ContentType.Password) { v -> vm.edit { it.copy(suwayomiPassword = v) } }
 
-            Button(onClick = { vm.saveAndTest() }, modifier = Modifier.fillMaxWidth()) { Text("Guardar y probar conexión") }
+            val autofill = LocalAutofillManager.current
+            Button(onClick = {
+                // Avisa al servicio de autorrelleno de que el formulario se ha enviado: Bitwarden ofrece guardar.
+                autofill?.commit()
+                vm.saveAndTest()
+            }, modifier = Modifier.fillMaxWidth()) { Text("Guardar y probar conexión") }
 
             Text("MyAnimeList", style = MaterialTheme.typography.titleMedium)
             when {
@@ -81,7 +93,14 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
 }
 
 @Composable
-private fun Field(label: String, value: String, placeholder: String? = null, secret: Boolean = false, onChange: (String) -> Unit) {
+private fun Field(
+    label: String,
+    value: String,
+    placeholder: String? = null,
+    secret: Boolean = false,
+    autofill: ContentType? = null,
+    onChange: (String) -> Unit,
+) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -89,6 +108,9 @@ private fun Field(label: String, value: String, placeholder: String? = null, sec
         placeholder = placeholder?.let { { Text(it) } },
         singleLine = true,
         visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        modifier = Modifier.fillMaxWidth(),
+        keyboardOptions = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
+        modifier = Modifier.fillMaxWidth().then(
+            if (autofill != null) Modifier.semantics { contentType = autofill } else Modifier,
+        ),
     )
 }
