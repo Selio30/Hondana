@@ -204,6 +204,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 | **4 · Offline** | Descargas WorkManager, cola de sincronización, gestión de espacio | Lectura sin conexión |
 | **5 · Pulido** | Doble página, recorte de bordes, perfiles por serie, e-ink, TTS, diccionario, widgets, archivos locales | Experiencia superior a ambas apps |
 | **6 · Lo mejor de Mihon y ReadEra** ✅ | Zonas de toque, páginas apaisadas, categorías y estados, novedades, historial, citas, búsqueda, estadísticas, copia, carpeta vigilada, bloqueo | Todo lo que se echaba de menos de ambas |
+| **7 · Paridad completa** ✅ | AMOLED puro, ficha renovada, filtros/marcadores/swipe/lotes, perfiles/orientación/auto-scroll, fuentes y pie EPUB, ilustraciones, PDF nativo, cola de descargas y copias automáticas | Sustituto completo de Mihon + ReadEra |
 
 ## 8. Estado de la fase 1
 
@@ -251,7 +252,18 @@ Revisión de Mihon (Apache-2.0) y ReadEra para traer lo que aporta. Las ideas y 
 - **Carpeta vigilada** (`LocalFolder`): carpeta elegida con el selector del sistema (permiso persistente de solo lectura). Al abrir la app, al pulsar «Buscar ahora» y en cada búsqueda de novedades importa los EPUB y CBZ nuevos. La subcarpeta da el nombre de la serie; el `ComicInfo.xml` de un CBZ (serie, título, número, volumen, autor, géneros, sentido de lectura) y la colección del EPUB mandan sobre ella. El XML se lee sin DOCTYPE para evitar entidades externas.
 - **Bloqueo**: `androidx.biometric` con huella/cara o PIN del móvil, al abrir o tras 1, 5 o 30 min en segundo plano; con `FLAG_SECURE` mientras está activo (sin vista previa en recientes ni capturas). Activarlo o quitarlo pide autenticarse.
 
-## 11. Cómo compilar
+## 11. Estado de la fase 7
+
+Revisión directa de Mihon y ReadEra en dispositivo físico para completar la paridad de funciones y UI:
+
+- **Base de datos v4** (`AutoMigration(3, 4)`): `notes`, `readerProfile` y `chapterPrefs` en `series`, `bookmarked` en `chapter`, y `trackScore`/`tracked` en `SeriesWithUnread`.
+- **Apariencia y privacidad**: tema Sistema/Claro/Oscuro, negro puro AMOLED, 6 paletas, color de acento extraído de la portada (`CoverColor`), modo incógnito, arranque directo al último libro y **Ajustes por secciones con buscador**.
+- **Biblioteca y ficha renovada**: pestañas deslizables de categorías con contador, distintivo y filtro por servidor (`kavita`/`suwayomi`/`local`), columnas configurables, vista Solo portada, vista Lista con progreso y acciones rápidas, exploración por autores/formatos/géneros, selección múltiple en lote, cabecera difuminada, 4 acciones rápidas (TTS directo en novelas), filtros/orden por serie, marcadores de capítulo, gestos swipe, notas y edición de metadatos locales.
+- **Lector de manga**: perfiles por serie (`SeriesReaderProfile`), bloqueo de orientación, *cutout*, fondo Negro/Gris/Blanco/Automático, ajustes en 3 pestañas, deslizador en píldora (invertido en RTL), barra rápida de 4 iconos, indicador de página persistente, auto-scroll, margen lateral y navegador vertical rápido en webtoon, invertir teclas de volumen, velocidad de zoom y *navigate pan*.
+- **Lector EPUB**: 5 fuentes Google Fonts incluidas en `assets/fonts/` (*Merriweather, Noto Serif, Alice, Comfortaa, Roboto*) + importación `.ttf/.otf`, grosor de fuente, alineación y guionado, sangría/espaciado, dos columnas en horizontal (`ColumnCount.TWO`), 8 temas con par rápido día/noche, pie de página persistente (progreso, marcas de capítulo, páginas, tiempo restante, reloj y batería), barra de brillo con Auto, panel flotante en vivo, visor de ilustraciones con zoom, marcador en esquina, Traducir + proveedor de diccionario configurable y temporizador de apagado en TTS.
+- **PDF nativo, descargas y copias**: `PdfPageFetcher` con `PdfRenderer` serializado por `Mutex` y re-vinculación de archivos locales desaparecidos; cola de descargas (`DownloadsScreen`) con pausa/reanudar, concurrencia configurable, descarga anticipada (*download ahead*), retención de últimos 1–5 leídos respetando marcadores, límite de espacio y auto-descarga de nuevos capítulos; copias `.hondana` v2 (retrocompatibles con v1) y `AutoBackup` periódico con retención.
+
+## 12. Cómo compilar
 
 1. Abrir la carpeta en Android Studio (o `./gradlew assembleDebug`).
 2. Opcional: añadir `mal.clientId=TU_CLIENT_ID` a `local.properties`.
