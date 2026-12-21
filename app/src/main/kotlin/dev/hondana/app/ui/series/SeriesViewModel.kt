@@ -2,6 +2,10 @@ package dev.hondana.app.ui.series
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.hondana.app.data.DownloadRepository
+import dev.hondana.app.data.isOffline
+import dev.hondana.app.data.userMessage
+import dev.hondana.app.data.DownloadState
 import dev.hondana.app.data.SeriesRepository
 import dev.hondana.app.data.TrackRepository
 import dev.hondana.app.data.nextToRead
@@ -28,6 +32,8 @@ data class SeriesUi(
     val refreshing: Boolean = false,
     val error: String? = null,
     val track: TrackLinkEntity? = null,
+    /** Descargas en cola o en curso de esta serie, por id de capítulo. */
+    val downloads: Map<Long, DownloadState> = emptyMap(),
 ) {
     val next: ChapterEntity? get() = chapters.nextToRead()
     val malId: Long? get() = series?.externalLinks?.lines()?.firstNotNullOfOrNull(::malIdFromUrl)
@@ -51,6 +57,7 @@ class SeriesViewModel(
     private val seriesId: Long,
     private val repo: SeriesRepository,
     private val tracks: TrackRepository,
+    private val downloads: DownloadRepository,
 ) : ViewModel() {
 
     private val status = MutableStateFlow(Triple(true, null as String?, true))
@@ -59,9 +66,11 @@ class SeriesViewModel(
         repo.observeSeries(seriesId),
         repo.observeChapters(seriesId),
         tracks.observeLink(seriesId),
+        downloads.observeStates(),
         status,
-    ) { series, chapters, track, (refreshing, error, descending) ->
-        SeriesUi(series, chapters, descending, refreshing, error, track)
+    ) { series, chapters, track, downloadStates, (refreshing, error, descending) ->
+        val ids = chapters.mapTo(HashSet()) { it.id }
+        SeriesUi(series, chapters, descending, refreshing, error, track, downloadStates.filterKeys { it in ids })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SeriesUi(refreshing = true))
 
     private val _track = MutableStateFlow(TrackUi())
@@ -71,12 +80,30 @@ class SeriesViewModel(
 
     fun refresh() = viewModelScope.launch {
         status.value = status.value.copy(first = true, second = null)
-        val error = runCatching { repo.refresh(seriesId) }.exceptionOrNull()?.message
+        val error = runCatching { repo.refresh(seriesId) }.exceptionOrNull()?.let { e ->
+            if (e.isOffline()) "Sin conexión: se muestran los datos guardados" else e.userMessage()
+        }
         status.value = status.value.copy(first = false, second = error)
         val loggedIn = tracks.isLoggedIn()
         _track.update { it.copy(loggedIn = loggedIn) }
         // Trae el estado de MAL por si se cambió desde la web; sin red se queda el guardado.
         if (loggedIn) runCatching { tracks.refresh(seriesId) }
+    }
+
+    // --- Descargas ---
+
+    fun download(chapter: ChapterEntity) = viewModelScope.launch { downloads.enqueue(listOf(chapter)) }
+
+    fun downloadUnread() = viewModelScope.launch { downloads.enqueue(state.value.chapters.filterNot { it.isRead }) }
+
+    fun downloadAll() = viewModelScope.launch { downloads.enqueue(state.value.chapters) }
+
+    fun cancelDownload(chapter: ChapterEntity) = downloads.cancel(chapter)
+
+    fun deleteDownload(chapter: ChapterEntity) = viewModelScope.launch { downloads.delete(listOf(chapter)) }
+
+    fun deleteAllDownloads() = viewModelScope.launch {
+        downloads.delete(state.value.chapters.filter { it.downloadedPath != null || it.id in state.value.downloads })
     }
 
     // --- MyAnimeList ---
@@ -97,7 +124,7 @@ class SeriesViewModel(
         }.onSuccess { results ->
             _track.update { it.copy(searching = false, results = results) }
         }.onFailure { e ->
-            _track.update { it.copy(searching = false, message = e.message ?: "No se pudo buscar en MyAnimeList") }
+            _track.update { it.copy(searching = false, message = e.userMessage("No se pudo buscar en MyAnimeList")) }
         }
     }
 
@@ -116,7 +143,7 @@ class SeriesViewModel(
     private fun trackAction(success: String?, block: suspend () -> Unit) = viewModelScope.launch {
         _track.update { it.copy(busy = true, message = null) }
         val error = runCatching { block() }.exceptionOrNull()
-        _track.update { it.copy(busy = false, message = error?.let { e -> "MyAnimeList: ${e.message}" } ?: success) }
+        _track.update { it.copy(busy = false, message = error?.let { e -> "MyAnimeList: ${e.userMessage()}" } ?: success) }
     }
 
     fun toggleOrder() { status.value = status.value.copy(third = !status.value.third) }

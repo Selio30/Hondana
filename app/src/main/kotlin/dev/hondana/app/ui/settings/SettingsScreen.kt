@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.settings
 
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Switch
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +89,19 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
                 }) { Text("Conectar con MyAnimeList") }
             }
 
+            Text("Descargas", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Descargar solo con Wi-Fi")
+                    Text("Si lo desactivas, también con datos móviles", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = state.downloadOnlyWifi, onCheckedChange = vm::setDownloadOnlyWifi)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Espacio usado: ${state.downloadsBytes?.let(::formatBytes) ?: "…"}", Modifier.weight(1f))
+                OutlinedButton(onClick = vm::deleteAllDownloads, enabled = (state.downloadsBytes ?: 0) > 0) { Text("Borrar todo") }
+            }
+
             state.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }
@@ -113,4 +128,11 @@ private fun Field(
             if (autofill != null) Modifier.semantics { contentType = autofill } else Modifier,
         ),
     )
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> "%.1f GB".format(bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> "%.0f MB".format(bytes / (1L shl 20).toDouble())
+    bytes >= 1L shl 10 -> "%.0f KB".format(bytes / (1L shl 10).toDouble())
+    else -> "$bytes B"
 }

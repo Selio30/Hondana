@@ -20,6 +20,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +51,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import dev.hondana.app.data.DownloadState
 import dev.hondana.app.data.TrackProgress
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.model.PublicationStatus
@@ -78,7 +85,18 @@ fun SeriesScreen(
             TopAppBar(
                 title = { Text(series?.title.orEmpty(), maxLines = 1) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás") } },
-                actions = { IconButton(onClick = vm::toggleOrder) { Icon(Icons.Default.SwapVert, "Invertir orden") } },
+                actions = {
+                    IconButton(onClick = vm::toggleOrder) { Icon(Icons.Default.SwapVert, "Invertir orden") }
+                    var downloadMenu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { downloadMenu = true }) { Icon(Icons.Outlined.Download, "Descargas") }
+                        DropdownMenu(expanded = downloadMenu, onDismissRequest = { downloadMenu = false }) {
+                            DropdownMenuItem(text = { Text("Descargar no leídos") }, onClick = { downloadMenu = false; vm.downloadUnread() })
+                            DropdownMenuItem(text = { Text("Descargar todo") }, onClick = { downloadMenu = false; vm.downloadAll() })
+                            DropdownMenuItem(text = { Text("Borrar descargas de esta serie") }, onClick = { downloadMenu = false; vm.deleteAllDownloads() })
+                        }
+                    }
+                },
             )
         },
         floatingActionButton = {
@@ -140,9 +158,13 @@ fun SeriesScreen(
                 items(state.shown, key = { it.id }) { ch ->
                     ChapterRow(
                         chapter = ch,
+                        download = state.downloads[ch.id],
                         onOpen = { onRead(ch.id) },
                         onToggleRead = { vm.toggleRead(ch) },
                         onMarkPrevious = { vm.markPreviousRead(ch) },
+                        onDownload = { vm.download(ch) },
+                        onCancelDownload = { vm.cancelDownload(ch) },
+                        onDeleteDownload = { vm.deleteDownload(ch) },
                     )
                 }
                 item { Spacer(Modifier.height(88.dp)) }
@@ -153,7 +175,16 @@ fun SeriesScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChapterRow(chapter: ChapterEntity, onOpen: () -> Unit, onToggleRead: () -> Unit, onMarkPrevious: () -> Unit) {
+private fun ChapterRow(
+    chapter: ChapterEntity,
+    download: DownloadState?,
+    onOpen: () -> Unit,
+    onToggleRead: () -> Unit,
+    onMarkPrevious: () -> Unit,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onDeleteDownload: () -> Unit,
+) {
     var menu by remember { mutableStateOf(false) }
     Box {
         ListItem(
@@ -172,11 +203,14 @@ private fun ChapterRow(chapter: ChapterEntity, onOpen: () -> Unit, onToggleRead:
                 Text("$vol$progress")
             },
             trailingContent = {
-                IconButton(onClick = onToggleRead) {
-                    Icon(
-                        if (chapter.isRead) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                        if (chapter.isRead) "Marcar como no leído" else "Marcar como leído",
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DownloadButton(chapter.downloadedPath != null, download, onDownload, onCancelDownload, onDeleteDownload)
+                    IconButton(onClick = onToggleRead) {
+                        Icon(
+                            if (chapter.isRead) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
+                            if (chapter.isRead) "Marcar como no leído" else "Marcar como leído",
+                        )
+                    }
                 }
             },
             modifier = Modifier
@@ -190,6 +224,43 @@ private fun ChapterRow(chapter: ChapterEntity, onOpen: () -> Unit, onToggleRead:
                 text = { Text(if (chapter.isRead) "Marcar como no leído" else "Marcar como leído") },
                 onClick = { menu = false; onToggleRead() },
             )
+            if (chapter.downloadedPath != null) {
+                DropdownMenuItem(text = { Text("Borrar descarga") }, onClick = { menu = false; onDeleteDownload() })
+            } else if (download == null || download == DownloadState.Failed) {
+                DropdownMenuItem(text = { Text("Descargar") }, onClick = { menu = false; onDownload() })
+            }
+        }
+    }
+}
+
+/** Icono de descarga del capítulo: descargar, progreso (toca para cancelar), descargado o error. */
+@Composable
+private fun DownloadButton(
+    downloaded: Boolean,
+    state: DownloadState?,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    Box {
+        when {
+            downloaded -> IconButton(onClick = { confirmDelete = true }) {
+                Icon(Icons.Filled.DownloadDone, "Descargado", tint = MaterialTheme.colorScheme.primary)
+            }
+            state is DownloadState.Running -> IconButton(onClick = onCancel) {
+                CircularProgressIndicator(progress = { state.progress }, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+            }
+            state == DownloadState.Queued -> IconButton(onClick = onCancel) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+            }
+            state == DownloadState.Failed -> IconButton(onClick = onDownload) {
+                Icon(Icons.Outlined.ErrorOutline, "Error al descargar. Reintentar", tint = MaterialTheme.colorScheme.error)
+            }
+            else -> IconButton(onClick = onDownload) { Icon(Icons.Outlined.Download, "Descargar") }
+        }
+        DropdownMenu(expanded = confirmDelete, onDismissRequest = { confirmDelete = false }) {
+            DropdownMenuItem(text = { Text("Borrar descarga") }, onClick = { confirmDelete = false; onDelete() })
         }
     }
 }

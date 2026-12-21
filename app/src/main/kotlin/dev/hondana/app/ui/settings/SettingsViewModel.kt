@@ -3,6 +3,8 @@ package dev.hondana.app.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.BuildConfig
+import dev.hondana.app.data.DownloadRepository
+import dev.hondana.app.data.userMessage
 import dev.hondana.app.data.MalLoginCoordinator
 import dev.hondana.app.data.ServerSettings
 import dev.hondana.app.data.SettingsRepository
@@ -19,6 +21,9 @@ data class SettingsState(
     val status: String? = null,
     val malLoggedIn: Boolean = false,
     val malConfigured: Boolean = BuildConfig.MAL_CLIENT_ID.isNotBlank(),
+    val downloadOnlyWifi: Boolean = true,
+    /** Espacio ocupado por las descargas, en bytes; null mientras se calcula. */
+    val downloadsBytes: Long? = null,
 )
 
 class SettingsViewModel(
@@ -26,6 +31,7 @@ class SettingsViewModel(
     private val sources: SourceManager,
     private val mal: MalTracker,
     private val malLogin: MalLoginCoordinator,
+    private val downloads: DownloadRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsState())
@@ -35,6 +41,10 @@ class SettingsViewModel(
         viewModelScope.launch {
             _state.update { it.copy(form = settings.current(), malLoggedIn = mal.isLoggedIn()) }
         }
+        viewModelScope.launch {
+            settings.downloadOnlyWifi.collect { v -> _state.update { it.copy(downloadOnlyWifi = v) } }
+        }
+        refreshDownloadsSize()
         viewModelScope.launch {
             malLogin.message.collect { msg ->
                 if (msg != null) _state.update { it.copy(status = msg, malLoggedIn = mal.isLoggedIn()) }
@@ -50,13 +60,25 @@ class SettingsViewModel(
         _state.update { it.copy(status = "Probando conexión…") }
         val active = sources.sources.first { list -> list.size == expectedSources() }
         val report = active.map { source ->
-            source.ping().fold({ "✓ ${source.name}: conectado" }, { "✗ ${source.name}: ${it.message}" })
+            source.ping().fold({ "✓ ${source.name}: conectado" }, { "✗ ${source.name}: ${it.userMessage()}" })
         }.joinToString("\n")
         _state.update { it.copy(status = report.ifEmpty { "No hay servidores configurados" }) }
     }
 
     private fun expectedSources(): Int = with(_state.value.form) {
         (if (kavitaUrl.isNotBlank() && kavitaApiKey.isNotBlank()) 1 else 0) + (if (suwayomiUrl.isNotBlank()) 1 else 0)
+    }
+
+    fun setDownloadOnlyWifi(value: Boolean) = viewModelScope.launch { settings.setDownloadOnlyWifi(value) }
+
+    fun deleteAllDownloads() = viewModelScope.launch {
+        downloads.deleteAll()
+        _state.update { it.copy(status = "Descargas borradas") }
+        refreshDownloadsSize()
+    }
+
+    private fun refreshDownloadsSize() = viewModelScope.launch {
+        _state.update { it.copy(downloadsBytes = downloads.usedBytes()) }
     }
 
     fun malAuthUrl(): String = malLogin.start()
