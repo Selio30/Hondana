@@ -32,7 +32,12 @@ class LibraryRepository(
                 // Con Suwayomi oculto no hace falta ni pedirle la biblioteca.
                 .filterNot { hideSuwayomi && it.id == SourceManager.SUWAYOMI_ID }
                 .map { source ->
-                    async { runCatchingCancellable { refreshSource(source) }.exceptionOrNull()?.let { "${source.name}: ${it.userMessage()}" } }
+                    async {
+                        runCatchingCancellable { refreshSource(source) }.exceptionOrNull()?.let {
+                            android.util.Log.w("HondanaRefresh", "Fallo al refrescar ${source.name}", it)
+                            "${source.name}: ${it.userMessage()}"
+                        }
+                    }
                 }.awaitAll().filterNotNull()
         }
         applySourceVisibility()

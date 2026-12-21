@@ -1,5 +1,8 @@
 package dev.hondana.app.ui.library
 
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
+import android.os.Build
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -101,6 +104,16 @@ fun LibraryScreen(
 
     BackHandler(enabled = selecting || state.exploreGroup != null) {
         if (selecting) selectedIds = emptySet() else vm.setExploreGroup(null)
+    }
+
+    // Android 17+: sin ACCESS_LOCAL_NETWORK el sistema descarta las conexiones a servidores de la red local.
+    val localNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) vm.refresh()
+    }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 37 &&
+            ContextCompat.checkSelfPermission(context, LOCAL_NETWORK_PERMISSION) != PackageManager.PERMISSION_GRANTED
+        ) localNetwork.launch(LOCAL_NETWORK_PERMISSION)
     }
 
     val openFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -373,3 +386,5 @@ internal val LOCAL_FILE_TYPES = arrayOf(
     "application/pdf",
     "application/octet-stream",
 )
+
+private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
