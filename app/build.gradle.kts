@@ -53,6 +53,13 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // Las builds del generador del Baseline Profile se firman como la release (si hay clave),
+        // para instalarse encima de la app del móvil sin desinstalarla ni perder datos.
+        configureEach {
+            if (name == "nonMinifiedRelease" || name == "benchmarkRelease") {
+                signingConfigs.findByName("release")?.let { signingConfig = it }
+            }
+        }
     }
     compileOptions {
         // Readium usa APIs de java.time y similares que necesitan desugaring en Android < 8.
@@ -71,6 +78,7 @@ android {
         checkDependencies = true
         disable += setOf("NewerVersionAvailable", "GradleDependency", "AndroidGradlePluginVersion")
         sarifReport = true
+        lintConfig = file("lint.xml")
     }
 }
 
