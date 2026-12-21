@@ -45,6 +45,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import dev.hondana.app.data.TrackProgress
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.model.PublicationStatus
 import org.koin.androidx.compose.koinViewModel
@@ -59,7 +60,18 @@ fun SeriesScreen(
     vm: SeriesViewModel = koinViewModel { parametersOf(seriesId) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val track by vm.track.collectAsStateWithLifecycle()
     val series = state.series
+    var searchingTrack by remember { mutableStateOf(false) }
+
+    if (searchingTrack) {
+        TrackSearchSheet(
+            ui = track,
+            onSearch = vm::searchTrack,
+            onSelect = { searchingTrack = false; vm.link(it) },
+            onDismiss = { searchingTrack = false },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -117,6 +129,12 @@ fun SeriesScreen(
                         )
                     }
                     state.error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
+                    TrackSection(
+                        link = state.track,
+                        ui = track,
+                        onLink = { vm.openTrackSearch(); searchingTrack = true },
+                        vm = vm,
+                    )
                     HorizontalDivider(Modifier.padding(top = 12.dp))
                 }
                 items(state.shown, key = { it.id }) { ch ->
@@ -141,7 +159,11 @@ private fun ChapterRow(chapter: ChapterEntity, onOpen: () -> Unit, onToggleRead:
         ListItem(
             headlineContent = { Text(chapter.title, maxLines = 2) },
             supportingContent = {
-                val vol = chapter.volume?.let { "Vol. ${it.toInt()} · " }.orEmpty()
+                val vol = when {
+                    TrackProgress.isRealVolume(chapter.volume) -> "Vol. ${chapter.volume!!.toInt()} · "
+                    chapter.volume != null -> "Extra · "
+                    else -> ""
+                }
                 val progress = when {
                     chapter.isRead -> "Leído"
                     chapter.lastPageRead > 0 -> "Página ${chapter.lastPageRead}" + (chapter.pageCount?.let { "/$it" } ?: "")

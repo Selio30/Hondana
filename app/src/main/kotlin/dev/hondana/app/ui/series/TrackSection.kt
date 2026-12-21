@@ -1,0 +1,215 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package dev.hondana.app.ui.series
+
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import dev.hondana.app.data.trackStatus
+import dev.hondana.core.database.TrackLinkEntity
+import dev.hondana.tracker.api.TrackSearchResult
+import dev.hondana.tracker.api.TrackStatus
+
+/** Tarjeta de MyAnimeList en la ficha de serie: vincular, ver y cambiar estado, nota y progreso. */
+@Composable
+fun TrackSection(link: TrackLinkEntity?, ui: TrackUi, onLink: () -> Unit, vm: SeriesViewModel) {
+    if (!ui.loggedIn) return
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        if (link == null) {
+            OutlinedButton(onClick = onLink, enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) {
+                Text("Vincular con MyAnimeList")
+            }
+        } else {
+            LinkedCard(link, ui, vm)
+        }
+        ui.message?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp).clickable { vm.clearTrackMessage() })
+        }
+    }
+}
+
+@Composable
+private fun LinkedCard(link: TrackLinkEntity, ui: TrackUi, vm: SeriesViewModel) {
+    val context = LocalContext.current
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("MyAnimeList", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(link.title.ifBlank { "#${link.remoteId}" }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (ui.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(progressLabel(link), style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusChip(link.trackStatus(), enabled = !ui.busy, onSelect = vm::setTrackStatus)
+                ScoreChip(link.score, enabled = !ui.busy, onSelect = vm::setTrackScore)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = vm::syncTrack, enabled = !ui.busy) { Text("Sincronizar") }
+                TextButton(onClick = {
+                    runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse("https://myanimelist.net/manga/${link.remoteId}")) }
+                }) { Text("Ver en MAL") }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = vm::unlink, enabled = !ui.busy) { Text("Desvincular", maxLines = 1, softWrap = false) }
+            }
+        }
+    }
+}
+
+private fun progressLabel(link: TrackLinkEntity): String {
+    val parts = buildList {
+        if (link.volumesRead > 0 || (link.totalVolumes ?: 0) > 0) add("Vol. ${link.volumesRead}/${link.totalVolumes ?: "?"}")
+        if (link.chaptersRead > 0 || (link.totalChapters ?: 0) > 0) add("Cap. ${link.chaptersRead}/${link.totalChapters ?: "?"}")
+    }
+    return parts.joinToString(" · ").ifEmpty { "Sin progreso en MAL" }
+}
+
+@Composable
+private fun StatusChip(status: TrackStatus, enabled: Boolean, onSelect: (TrackStatus) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        AssistChip(onClick = { open = true }, enabled = enabled, label = { Text(status.label()) })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            TrackStatus.entries.filter { it != TrackStatus.NOT_IN_LIST }.forEach { s ->
+                DropdownMenuItem(text = { Text(s.label()) }, onClick = { open = false; onSelect(s) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScoreChip(score: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        AssistChip(onClick = { open = true }, enabled = enabled, label = { Text(if (score > 0) "★ $score" else "Sin nota") })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            (10 downTo 0).forEach { s ->
+                DropdownMenuItem(text = { Text(if (s > 0) "★ $s" else "Sin nota") }, onClick = { open = false; onSelect(s) })
+            }
+        }
+    }
+}
+
+fun TrackStatus.label() = when (this) {
+    TrackStatus.READING -> "Leyendo"
+    TrackStatus.COMPLETED -> "Completado"
+    TrackStatus.ON_HOLD -> "En pausa"
+    TrackStatus.DROPPED -> "Abandonado"
+    TrackStatus.PLAN_TO_READ -> "Pendiente"
+    TrackStatus.NOT_IN_LIST -> "No está en tu lista"
+}
+
+/** Buscador de MAL para elegir la entrada que corresponde a la serie. */
+@Composable
+fun TrackSearchSheet(ui: TrackUi, onSearch: (String) -> Unit, onSelect: (TrackSearchResult) -> Unit, onDismiss: () -> Unit) {
+    var query by remember { mutableStateOf(ui.query) }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            Text("Buscar en MyAnimeList", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                trailingIcon = { IconButton(onClick = { onSearch(query) }) { Icon(Icons.Default.Search, "Buscar") } },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
+            )
+            if (ui.searching) {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
+            ui.message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) }
+        }
+        LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            items(ui.results, key = { it.remoteId }) { result ->
+                ResultRow(result, suggested = result.remoteId == ui.suggestedId, onClick = { onSelect(result) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultRow(result: TrackSearchResult, suggested: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            result.coverUrl,
+            null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.width(48.dp).height(72.dp).clip(RoundedCornerShape(4.dp)),
+        )
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            if (suggested) Text("Enlace de la fuente", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            Text(result.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val details = listOfNotNull(
+                result.mediaType?.mediaTypeLabel(),
+                result.startYear?.toString(),
+                result.totalVolumes?.let { "$it vol." },
+                result.totalChapters?.let { "$it cap." },
+            )
+            if (details.isNotEmpty()) Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+private fun String.mediaTypeLabel() = when (this) {
+    "manga" -> "Manga"
+    "light_novel" -> "Novela ligera"
+    "novel" -> "Novela"
+    "one_shot" -> "One shot"
+    "manhwa" -> "Manhwa"
+    "manhua" -> "Manhua"
+    "doujinshi" -> "Doujinshi"
+    else -> replace('_', ' ').replaceFirstChar { it.uppercase() }
+}
