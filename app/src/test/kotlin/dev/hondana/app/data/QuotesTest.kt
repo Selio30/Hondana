@@ -30,10 +30,13 @@ class QuotesTest {
     }
 
     @Test
-    fun `el cambio rápido de tema vuelve al anterior`() {
+    fun `el cambio rápido de tema alterna el par día-noche configurado`() {
         val night = BookSettings(theme = BookTheme.SEPIA).toggleNight()
         assertEquals(BookTheme.DARK, night.theme)
         assertEquals(BookTheme.SEPIA, night.toggleNight().theme)
-        assertEquals(BookTheme.BLACK, BookSettings(theme = BookTheme.LIGHT, previousTheme = BookTheme.BLACK).toggleNight().theme)
+        val custom = BookSettings(theme = BookTheme.LIGHT, dayTheme = BookTheme.LIGHT, nightTheme = BookTheme.BLACK)
+        assertEquals(BookTheme.BLACK, custom.toggleNight().theme)
+        assertEquals(BookTheme.LIGHT, custom.toggleNight().toggleNight().theme)
+        assertEquals(BookTheme.LIGHT, custom.toggleNight().previousTheme)
     }
 }

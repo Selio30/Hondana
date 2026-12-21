@@ -22,7 +22,8 @@ class DictionaryTest {
 
     @Test fun `soporta proveedores de diccionario y traduccion`() {
         assertEquals(
-            "https://translate.google.com/?sl=auto&tl=es&text=hello%20world&op=translate",
+            // Una frase conserva las mayúsculas; solo una palabra suelta se pasa a minúsculas.
+            "https://translate.google.com/?sl=auto&tl=es&text=Hello%20world&op=translate",
             Dictionary.urlFor("Hello world", "en", DictionaryProvider.GOOGLE_TRANSLATE),
         )
         assertEquals(
