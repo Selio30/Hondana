@@ -153,6 +153,10 @@ class LocalLibrary(
                 addedAtEpochMs = System.currentTimeMillis(),
             ),
         )
+        // El primer capítulo importado puede no traer el sentido de lectura: lo fija el primero que lo diga.
+        if (existing != null && existing.readingMode == null && readingMode != null) {
+            db.seriesDao().setReadingMode(existing.id, readingMode)
+        }
         val chapterNumber = number ?: ((db.chapterDao().forSeries(seriesId).maxOfOrNull { it.number } ?: 0f) + 1f)
         db.chapterDao().insertAll(
             listOf(
