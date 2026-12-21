@@ -3,6 +3,9 @@
 package dev.hondana.app.ui.reader
 
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedVisibility
@@ -293,19 +296,30 @@ private fun dictionaryCallback(
     bookLanguage: () -> String?,
 ) = object : ActionMode.Callback {
     override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
-        menu.add(Menu.NONE, DICTIONARY_ITEM, 0, "Diccionario")
+        // Con un menú propio, Readium no añade los del sistema: se ponen aquí Copiar y Compartir.
+        menu.add(Menu.NONE, COPY_ITEM, 0, "Copiar")
+        menu.add(Menu.NONE, SHARE_ITEM, 1, "Compartir")
+        menu.add(Menu.NONE, DICTIONARY_ITEM, 2, "Diccionario")
         return true
     }
 
     override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
 
     override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
-        if (item.itemId != DICTIONARY_ITEM) return false
+        if (item.itemId !in setOf(COPY_ITEM, SHARE_ITEM, DICTIONARY_ITEM)) return false
         val nav = navigator() ?: return false
         scope.launch {
-            val text = nav.currentSelection()?.locator?.text?.highlight.orEmpty()
-            Dictionary.urlFor(text, bookLanguage())?.let { url ->
-                CustomTabsIntent.Builder().build().launchUrl(nav.requireContext(), Uri.parse(url))
+            val text = nav.currentSelection()?.locator?.text?.highlight.orEmpty().trim()
+            val context = nav.requireContext()
+            when (item.itemId) {
+                COPY_ITEM -> context.getSystemService(ClipboardManager::class.java)
+                    ?.setPrimaryClip(ClipData.newPlainText("Hondana", text))
+                SHARE_ITEM -> context.startActivity(
+                    Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null),
+                )
+                else -> Dictionary.urlFor(text, bookLanguage())?.let { url ->
+                    CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url))
+                }
             }
             nav.clearSelection()
         }
@@ -317,6 +331,8 @@ private fun dictionaryCallback(
 }
 
 private const val DICTIONARY_ITEM = 0x48444943
+private const val COPY_ITEM = DICTIONARY_ITEM + 1
+private const val SHARE_ITEM = DICTIONARY_ITEM + 2
 
 private fun openExternal(context: Context, url: AbsoluteUrl) {
     runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url.toString())) }
