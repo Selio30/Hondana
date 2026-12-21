@@ -209,7 +209,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - **Ficha**: botón Continuar/Empezar, orden ascendente/descendente, marcar leído/no leído y "marcar anteriores como leídos" (pulsación larga).
 - **Lector**: capítulos encadenados con pantalla de transición y precarga del siguiente; RTL/LTR/vertical/webtoon recordado por serie (webtoon automático si el género es manhwa/webtoon); zonas de toque; teclas de volumen; zoom con doble toque y pellizco; barra de páginas; saltar a capítulo anterior/siguiente; pantalla completa y pantalla siempre encendida.
 
-## 9. Estado de la fase 5 (primer bloque)
+## 9. Estado de la fase 5
 
 - **Lector de manga**: panel de ajustes (icono de la barra superior) con el modo de lectura de la serie y ajustes globales guardados en DataStore (`MangaSettings`):
   - Ajuste de página: pantalla, ancho (desplazamiento vertical) o alto (desplazamiento horizontal).
@@ -217,9 +217,12 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
   - **Recorte de bordes** blancos o negros (`CropBorders` sobre una copia reducida de la imagen, aplicado como transformación de Coil).
   - Filtros: escala de grises, invertir colores y atenuar.
   - **Modo e-ink**: fondo blanco y paso de página sin animación.
-- **Novela ligera**: **lectura en voz alta** con Readium TTS y el motor de voz del sistema. Resalta la frase que se lee y pasa de página con ella; frase anterior/siguiente, pausa y velocidad (0,8× a 2×, se recuerda). Por ahora suena con la app abierta (sin servicio en segundo plano).
+- **Novela ligera**: **lectura en voz alta** con Readium TTS y el motor de voz del sistema. Resalta la frase que se lee y pasa de página con ella; frase anterior/siguiente, pausa y velocidad (0,8× a 2×, se recuerda). Suena también con la pantalla apagada o la app en segundo plano: `SpeechService` (media3 `MediaSessionService`) publica el navegador TTS como reproductor, con controles en la notificación y en la pantalla de bloqueo. Se para al cerrar la app desde recientes.
 - **Descargas**: borrado automático de lo ya leído (ver §5).
-- Pendiente: TTS en segundo plano con notificación, diccionario, perfiles por serie más allá del modo, widgets y archivos locales.
+- **Diccionario**: al seleccionar texto en una novela aparece «Diccionario» en el menú (junto a Copiar o Traducir). Abre la RAE si el libro está en español y Wiktionary en su idioma si no (`Dictionary`), en una pestaña del navegador.
+- **Archivos del móvil**: botón de archivo en la biblioteca y «Abrir con Hondana» desde el gestor de archivos, para EPUB y CBZ. `LocalLibrary` copia el archivo a `files/local/{uuid}/` (los CBZ se extraen a páginas numeradas en orden natural), saca título, autor, sinopsis y portada del EPUB, y crea una serie de la fuente `local` con un único capítulo ya "descargado". Esa fuente no se refresca ni envía progreso a ningún servidor (la cola lo descarta), sus archivos no los tocan el borrado de descargas ni el de lo ya leído, y se puede vincular con MyAnimeList como cualquier otra. Desde la ficha se quita de la biblioteca y se borra la copia.
+- **Widget «Seguir leyendo»** para la pantalla de inicio: las tres últimas series leídas con su portada (cargada con Coil y la autenticación de su servidor). Un toque abre el lector en el capítulo que toca (`OpenRequests`). Se repinta solo cuando cambia lo último leído.
+- Pendiente: perfiles de lector por serie más allá del modo y límite de espacio para descargas.
 
 ## 10. Cómo compilar
 
