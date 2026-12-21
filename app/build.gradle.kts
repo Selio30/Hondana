@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.baselineprofile)
 }
 
 val localProps = Properties().apply {
@@ -87,6 +88,8 @@ dependencies {
     implementation(project(":tracker:api"))
     implementation(project(":tracker:mal"))
     implementation(project(":tracker:anilist"))
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
