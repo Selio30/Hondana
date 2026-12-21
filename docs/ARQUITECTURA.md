@@ -102,7 +102,12 @@ series(id, serverId, remoteId, title, kind[MANGA|LIGHT_NOVEL], coverUrl, reading
 chapter(id, seriesId, remoteId, volume, number, title, pageCount, isRead, lastPageRead, downloaded, …)
 progress_sync_queue(id, chapterId, target[SERVER|MAL], payload, createdAt, attempts)
 track_link(seriesId, tracker, remoteId, status, score, chaptersRead, volumesRead, lastSynced)
+category(id, name, position) · series_category(seriesId, categoryId)
+annotation(id, chapterId, kind[bookmark|highlight], locator JSON, text, note, color, createdAt)
+reading_log(day, seriesId, durationMs, pages)
 ```
+
+Desde la versión 3 de la base de datos (migración automática 2→3), `series` guarda además la portada elegida por el usuario (`customCover`), el estado de lectura, favorito y la fecha en que se añadió; `chapter` guarda cuándo apareció en una comprobación de novedades (`fetchedAtEpochMs`).
 
 ### 3.5 Sincronización de progreso
 
@@ -198,6 +203,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 | **3 · MyAnimeList** | Login, emparejamiento, sincronización automática, edición de estado en ficha | Listas MAL siempre al día |
 | **4 · Offline** | Descargas WorkManager, cola de sincronización, gestión de espacio | Lectura sin conexión |
 | **5 · Pulido** | Doble página, recorte de bordes, perfiles por serie, e-ink, TTS, diccionario, widgets, archivos locales | Experiencia superior a ambas apps |
+| **6 · Lo mejor de Mihon y ReadEra** ✅ | Zonas de toque, páginas apaisadas, categorías y estados, novedades, historial, citas, búsqueda, estadísticas, copia, carpeta vigilada, bloqueo | Todo lo que se echaba de menos de ambas |
 
 ## 8. Estado de la fase 1
 
@@ -224,7 +230,28 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - **Widget «Seguir leyendo»** para la pantalla de inicio: las tres últimas series leídas con su portada (cargada con Coil y la autenticación de su servidor). Un toque abre el lector en el capítulo que toca (`OpenRequests`). Se repinta solo cuando cambia lo último leído.
 - Pendiente: perfiles de lector por serie más allá del modo y límite de espacio para descargas.
 
-## 10. Cómo compilar
+## 10. Estado de la fase 6
+
+Revisión de Mihon (Apache-2.0) y ReadEra para traer lo que aporta. Las ideas y algunos detalles (regiones de las zonas de toque, modos de mezcla del filtro de color, restricciones de la búsqueda de novedades, campos de `ComicInfo.xml`) siguen a Mihon; el código es propio.
+
+- **Lector de manga**:
+  - **Zonas de toque** (`TapZones`): Automático, En L, Kindle, Bordes, Lados o desactivadas, con inversión horizontal/vertical y vista previa 3×3 en los ajustes. En RTL se reflejan.
+  - **Páginas apaisadas** en modo de una página (`Spreads.single`): enteras, partidas en dos mitades (en RTL primero la derecha) o giradas 90°; se hace con una transformación de Coil (`PartTransformation`).
+  - **Pulsación larga** sobre una página: guardar en Imágenes/Hondana (MediaStore), compartir o copiar (FileProvider sobre `cache/shared`) y usar como portada de la serie (`Covers`, en `files/covers`; se restablece desde la ficha).
+  - **Filtro de color** con intensidad y modo de mezcla (normal, multiplicar, trama, superponer, aclarar, oscurecer) y **destello** negro o blanco cada N páginas para pantallas e-ink.
+  - **Transición de capítulo**: avisa si faltan capítulos entre los dos (`ChapterGaps`) y de si el siguiente está descargado.
+  - **Webtoon nítido**: en vertical se piden bitmaps de hasta 1440×16384 (Coil limita a 4096 por defecto y las tiras altas salían borrosas).
+- **Biblioteca**: estados de lectura, favoritos, categorías (desde la ficha: «Estado y categorías»), vistas, distintivos y orden (`LibraryPrefs`, `LibraryFilter`).
+- **Novedades**: `LibraryUpdates` refresca las series cada X horas con WorkManager (solo Wi-Fi y batería no baja, si se elige; salta las terminadas, abandonadas o completadas) y avisa con una notificación que abre la pestaña Novedades. Los capítulos nuevos se marcan con `fetchedAtEpochMs`.
+- **Historial**: último capítulo leído de cada serie, por día; se puede quitar una serie o borrar todo (solo olvida las fechas, no el progreso).
+- **Novela ligera**: marcadores y citas (`annotation`, con el `Locator` de Readium en JSON) pintadas como decoraciones; tocar una abre su nota. Búsqueda con el `SearchService` de Readium. Notas al pie en una ventana (`shouldFollowInternalLink` con `FootnoteContext`). Brillo por el borde izquierdo: por encima del 20 % ajusta el brillo de la ventana; por debajo lo deja al mínimo y añade una capa negra. Cambio rápido día/noche en la esquina superior derecha.
+- **Citas**: sección en la pestaña Más con todas las citas, búsqueda, compartir y exportar a Markdown (`Quotes`).
+- **Estadísticas**: `TrackReading` cuenta el tiempo con la app en primer plano y actividad (huecos de más de 5 min sin pasar página no cuentan) y lo guarda por día y serie en `reading_log`. Pantalla con totales, rachas, gráfico y series más leídas.
+- **Copia de seguridad** (`Backup`): JSON comprimido `.hondana` con biblioteca, capítulos (leído, página, locator), estados, favoritos, categorías, citas, vínculos con MAL, estadísticas y ajustes de lectura. No incluye API keys, contraseñas ni descargas. Restaurar fusiona: no borra nada, lo leído en cualquiera de los dos queda leído y gana la página más avanzada; las series del móvil cuyo archivo no está se saltan. No envía nada a los servidores ni a MAL.
+- **Carpeta vigilada** (`LocalFolder`): carpeta elegida con el selector del sistema (permiso persistente de solo lectura). Al abrir la app, al pulsar «Buscar ahora» y en cada búsqueda de novedades importa los EPUB y CBZ nuevos. La subcarpeta da el nombre de la serie; el `ComicInfo.xml` de un CBZ (serie, título, número, volumen, autor, géneros, sentido de lectura) y la colección del EPUB mandan sobre ella. El XML se lee sin DOCTYPE para evitar entidades externas.
+- **Bloqueo**: `androidx.biometric` con huella/cara o PIN del móvil, al abrir o tras 1, 5 o 30 min en segundo plano; con `FLAG_SECURE` mientras está activo (sin vista previa en recientes ni capturas). Activarlo o quitarlo pide autenticarse.
+
+## 11. Cómo compilar
 
 1. Abrir la carpeta en Android Studio (o `./gradlew assembleDebug`).
 2. Opcional: añadir `mal.clientId=TU_CLIENT_ID` a `local.properties`.
