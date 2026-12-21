@@ -53,6 +53,8 @@ android {
         }
     }
     compileOptions {
+        // Readium usa APIs de java.time y similares que necesitan desugaring en Android < 8.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -98,8 +100,15 @@ dependencies {
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
 
+    implementation(libs.readium.shared)
+    implementation(libs.readium.streamer)
+    implementation(libs.readium.navigator)
+    implementation(libs.androidx.fragment.compose)
+
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     testImplementation(libs.junit)
 }
