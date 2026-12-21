@@ -24,6 +24,9 @@ class BackupTest {
         assertTrue(behind.isRead)
         assertEquals(5, behind.lastPageRead)
         assertEquals("local", behind.locator)
+
+        val bookmarked = Backup.mergeChapter(chapter, BChapter("c1", "Cap 1", 1f, bookmarked = true))
+        assertTrue(bookmarked.bookmarked)
     }
 
     @Test

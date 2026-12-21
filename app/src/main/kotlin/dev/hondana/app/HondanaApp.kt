@@ -6,6 +6,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import dev.hondana.app.data.AutoBackup
 import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.LibraryUpdates
 import dev.hondana.app.data.LocalFolder
@@ -38,6 +39,10 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
         get<CoroutineScope>().launch {
             get<SettingsRepository>().updates.distinctUntilChanged().collect { get<LibraryUpdates>().schedule(it) }
         }
+        // Copias de seguridad automáticas programadas.
+        get<CoroutineScope>().launch {
+            get<SettingsRepository>().autoBackup.distinctUntilChanged().collect { get<AutoBackup>().schedule(it) }
+        }
         // Carpeta vigilada: importa lo nuevo al abrir la app.
         get<CoroutineScope>().launch { runCatching { get<LocalFolder>().scan() } }
         // El widget "Seguir leyendo" se repinta cada vez que cambia lo último leído.
@@ -62,7 +67,10 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
             }
             .build()
         return ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }
+            .components {
+                add(dev.hondana.app.data.PdfPageFetcher.Factory())
+                add(OkHttpNetworkFetcherFactory(callFactory = { client }))
+            }
             .build()
     }
 }

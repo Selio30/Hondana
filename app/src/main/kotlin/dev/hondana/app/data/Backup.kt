@@ -75,9 +75,10 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                     sourceId = s.sourceId, remoteId = s.remoteId, title = s.title, kind = s.kind.name, coverUrl = s.coverUrl,
                     readingStatus = s.readingStatus?.name, favorite = s.favorite, readingMode = s.readingMode?.name,
                     addedAtEpochMs = s.addedAtEpochMs, lastReadAtEpochMs = s.lastReadAtEpochMs,
+                    notes = s.notes, readerProfile = s.readerProfile, chapterPrefs = s.chapterPrefs,
                     categories = links[s.id].orEmpty().mapNotNull(categoryName::get),
                     chapters = seriesChapters.map { c ->
-                        BChapter(c.remoteId, c.title, c.number, c.volume, c.isRead, c.lastPageRead, c.readAtEpochMs, c.locator, c.format.name, c.pageCount)
+                        BChapter(c.remoteId, c.title, c.number, c.volume, c.isRead, c.lastPageRead, c.readAtEpochMs, c.locator, c.format.name, c.pageCount, c.bookmarked)
                     },
                     annotations = seriesChapters.flatMap { c ->
                         annotations[c.id].orEmpty().map { a -> BAnnotation(c.remoteId, a.kind, a.locator, a.text, a.note, a.color, a.createdAtEpochMs) }
@@ -93,6 +94,8 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                 manga = JSON.encodeToString(MangaSettings.serializer(), settings.manga.first()),
                 library = JSON.encodeToString(LibraryPrefs.serializer(), settings.library.first()),
                 updates = JSON.encodeToString(UpdatePrefs.serializer(), settings.updates.first()),
+                app = JSON.encodeToString(AppPrefs.serializer(), settings.app.first()),
+                downloads = JSON.encodeToString(DownloadPrefs.serializer(), settings.downloads.first()),
             ),
         )
     }
@@ -126,6 +129,9 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                             readingMode = enumOrNull<ReadingMode>(b.readingMode) ?: existing.readingMode,
                             lastReadAtEpochMs = maxOfNullable(existing.lastReadAtEpochMs, b.lastReadAtEpochMs),
                             addedAtEpochMs = existing.addedAtEpochMs ?: b.addedAtEpochMs,
+                            notes = existing.notes ?: b.notes,
+                            readerProfile = existing.readerProfile ?: b.readerProfile,
+                            chapterPrefs = existing.chapterPrefs ?: b.chapterPrefs,
                         ),
                     )
                     existing.id
@@ -135,7 +141,8 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                             sourceId = b.sourceId, remoteId = b.remoteId, title = b.title, kind = kind, coverUrl = b.coverUrl,
                             readingStatus = enumOrNull<ReadingStatus>(b.readingStatus), favorite = b.favorite,
                             readingMode = enumOrNull<ReadingMode>(b.readingMode), addedAtEpochMs = b.addedAtEpochMs,
-                            lastReadAtEpochMs = b.lastReadAtEpochMs,
+                            lastReadAtEpochMs = b.lastReadAtEpochMs, notes = b.notes,
+                            readerProfile = b.readerProfile, chapterPrefs = b.chapterPrefs,
                         ),
                     )
                 }
@@ -156,6 +163,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                             seriesId = seriesId, sourceId = b.sourceId, remoteId = c.remoteId, title = c.title, number = c.number,
                             volume = c.volume, pageCount = c.pageCount, isRead = c.isRead, lastPageRead = c.lastPageRead,
                             format = enumOrNull<ChapterFormat>(c.format) ?: ChapterFormat.IMAGES, readAtEpochMs = c.readAtEpochMs, locator = c.locator,
+                            bookmarked = c.bookmarked,
                         )
                     }
                     chapterCount++
@@ -191,12 +199,14 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
             runCatching { settings.saveManga(JSON.decodeFromString(MangaSettings.serializer(), s.manga)) }
             runCatching { settings.saveLibrary(JSON.decodeFromString(LibraryPrefs.serializer(), s.library)) }
             runCatching { settings.saveUpdates(JSON.decodeFromString(UpdatePrefs.serializer(), s.updates)) }
+            s.app?.let { runCatching { settings.saveApp(JSON.decodeFromString(AppPrefs.serializer(), it)) } }
+            s.downloads?.let { runCatching { settings.saveDownloads(JSON.decodeFromString(DownloadPrefs.serializer(), it)) } }
         }
         return Report(seriesCount, chapterCount, skipped)
     }
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
         fun fileName(now: java.time.LocalDate = java.time.LocalDate.now()) = "hondana-$now.hondana"
@@ -209,6 +219,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                 lastPageRead = maxOf(have.lastPageRead, c.lastPageRead),
                 readAtEpochMs = maxOfNullable(have.readAtEpochMs, c.readAtEpochMs),
                 locator = if (backupAhead) c.locator ?: have.locator else have.locator ?: c.locator,
+                bookmarked = have.bookmarked || c.bookmarked,
             )
         }
 
@@ -240,6 +251,9 @@ data class BSeries(
     val readingMode: String? = null,
     val addedAtEpochMs: Long? = null,
     val lastReadAtEpochMs: Long? = null,
+    val notes: String? = null,
+    val readerProfile: String? = null,
+    val chapterPrefs: String? = null,
     val categories: List<String> = emptyList(),
     val chapters: List<BChapter> = emptyList(),
     val annotations: List<BAnnotation> = emptyList(),
@@ -258,6 +272,7 @@ data class BChapter(
     val locator: String? = null,
     val format: String = "IMAGES",
     val pageCount: Int? = null,
+    val bookmarked: Boolean = false,
 )
 
 @Serializable
@@ -288,4 +303,11 @@ data class BTrack(
 data class BLog(val day: Long, val series: String, val durationMs: Long, val pages: Int)
 
 @Serializable
-data class BSettings(val book: String, val manga: String, val library: String, val updates: String)
+data class BSettings(
+    val book: String,
+    val manga: String,
+    val library: String,
+    val updates: String,
+    val app: String? = null,
+    val downloads: String? = null,
+)
