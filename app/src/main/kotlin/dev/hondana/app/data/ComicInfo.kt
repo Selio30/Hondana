@@ -23,12 +23,12 @@ data class ComicInfo(
         const val FILE_NAME = "ComicInfo.xml"
 
         fun parse(input: InputStream): ComicInfo? = runCatching {
-            val factory = DocumentBuilderFactory.newInstance().apply {
-                // Sin entidades externas: el archivo viene de fuera.
-                setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-                isExpandEntityReferences = false
-            }
-            val root = factory.newDocumentBuilder().parse(input).documentElement
+            val bytes = input.readBytes()
+            // Sin DOCTYPE ni entidades: el archivo viene de fuera. Se comprueba a mano porque el
+            // parser de Android no admite la opción "disallow-doctype-decl" (lanza una excepción).
+            if (Regex("<!DOCTYPE|<!ENTITY", RegexOption.IGNORE_CASE).containsMatchIn(bytes.decodeToString())) return null
+            val factory = DocumentBuilderFactory.newInstance().apply { isExpandEntityReferences = false }
+            val root = factory.newDocumentBuilder().parse(bytes.inputStream()).documentElement
             fun field(name: String): String? = (root.getElementsByTagName(name).item(0) as? Element)?.textContent?.trim()?.takeIf { it.isNotEmpty() }
             ComicInfo(
                 series = field("Series"),
