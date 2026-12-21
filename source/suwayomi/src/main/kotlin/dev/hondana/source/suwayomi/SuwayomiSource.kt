@@ -25,7 +25,12 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import okhttp3.Cookie
+import okhttp3.CookieJar
 import okhttp3.Credentials
+import okhttp3.FormBody
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -36,7 +41,7 @@ import java.io.IOException
 enum class SuwayomiAuth {
     NONE,
     BASIC_AUTH,
-    /** SIMPLE_LOGIN / UI_LOGIN: mutación `login` → JWT (accessToken + refreshToken). */
+    /** SIMPLE_LOGIN (formulario + cookie de sesión) o UI_LOGIN (mutación `login` → JWT); se detecta solo. */
     LOGIN,
 }
 
@@ -68,15 +73,20 @@ class SuwayomiSource(
     private val basicHeader: String? = config.username.takeIf { config.auth == SuwayomiAuth.BASIC_AUTH && it.isNotBlank() }
         ?.let { Credentials.basic(it, config.password) }
 
-    /** Cliente sin autenticación, para la mutación de login. */
-    private val anonClient: OkHttpClient = baseClient
+    /** Cookies de sesión (SIMPLE_LOGIN usa JSESSIONID). Compartidas por todos los clientes de esta fuente. */
+    private val cookies = SessionCookieJar()
+
+    /** Cliente sin cabecera de autenticación, para los logins. No sigue redirecciones para detectar el éxito. */
+    private val anonClient: OkHttpClient = baseClient.newBuilder().cookieJar(cookies).followRedirects(false).build()
 
     private val tokenMutex = Mutex()
 
     @Volatile private var accessToken: String? = null
     @Volatile private var refreshToken: String? = null
+    @Volatile private var sessionLoggedIn = false
 
     private val client: OkHttpClient = baseClient.newBuilder()
+        .cookieJar(cookies)
         .addInterceptor { chain ->
             val req = chain.request()
             chain.proceed(currentAuthHeader()?.let { req.newBuilder().header("Authorization", it).build() } ?: req)
@@ -89,14 +99,29 @@ class SuwayomiSource(
         SuwayomiAuth.LOGIN -> accessToken?.let { "Bearer $it" }
     }
 
-    override fun imageHeaders(): Map<String, String> =
-        currentAuthHeader()?.let { mapOf("Authorization" to it) }.orEmpty()
+    /** Coil usa otro cliente HTTP: se le pasan tanto la cabecera como la cookie de sesión. */
+    override fun imageHeaders(): Map<String, String> = buildMap {
+        currentAuthHeader()?.let { put("Authorization", it) }
+        cookies.header(baseUrl)?.let { put("Cookie", it) }
+    }
 
-    /** Obtiene o renueva el JWT en modo LOGIN. */
+    /**
+     * Inicia sesión en modo LOGIN. Primero prueba el formulario de SIMPLE_LOGIN (/login.html → cookie de
+     * sesión); si el servidor no lo ofrece, usa la mutación `login` de UI_LOGIN (JWT).
+     */
     private suspend fun ensureLogin(force: Boolean) {
         if (config.auth != SuwayomiAuth.LOGIN) return
         tokenMutex.withLock {
-            if (!force && accessToken != null) return
+            if (!force && (accessToken != null || sessionLoggedIn)) return
+            sessionLoggedIn = false
+            when (formLogin()) {
+                FormLogin.SUCCESS -> {
+                    sessionLoggedIn = true
+                    return
+                }
+                FormLogin.BAD_CREDENTIALS -> throw SourceAuthException("Usuario o contraseña de Suwayomi incorrectos")
+                FormLogin.NOT_AVAILABLE -> Unit
+            }
             val refresh = refreshToken
             if (force && refresh != null) {
                 val renewed = runCatching {
@@ -120,6 +145,30 @@ class SuwayomiSource(
             }.getOrElse { throw SourceAuthException("Usuario o contraseña de Suwayomi incorrectos", it) }
             accessToken = login.login.accessToken
             refreshToken = login.login.refreshToken
+        }
+    }
+
+    private enum class FormLogin { SUCCESS, BAD_CREDENTIALS, NOT_AVAILABLE }
+
+    private suspend fun formLogin(): FormLogin = withContext(Dispatchers.IO) {
+        val page = anonClient.newCall(Request.Builder().url("$baseUrl/login.html").build()).execute().use { r ->
+            if (!r.isSuccessful) return@withContext FormLogin.NOT_AVAILABLE
+            r.body?.string().orEmpty()
+        }
+        if (!page.contains("name=\"pass\"")) return@withContext FormLogin.NOT_AVAILABLE
+        val csrf = CSRF_REGEX.find(page)?.groupValues?.get(1)
+        val form = FormBody.Builder()
+            .add("user", config.username)
+            .add("pass", config.password)
+            .apply { if (csrf != null) add("csrf-token", csrf) }
+            .build()
+        anonClient.newCall(Request.Builder().url("$baseUrl/login.html").post(form).build()).execute().use { r ->
+            val body = r.body?.string().orEmpty()
+            when {
+                r.code in 300..399 -> FormLogin.SUCCESS
+                r.isSuccessful && !body.contains("name=\"pass\"") -> FormLogin.SUCCESS
+                else -> FormLogin.BAD_CREDENTIALS
+            }
         }
     }
 
@@ -278,6 +327,8 @@ class SuwayomiSource(
 
     companion object {
         private const val PAGE_SIZE = 50
+        private val CSRF_REGEX = Regex("""name="csrf-token"\s+value="([^"]+)"""")
+
         /** Id del tracker de MyAnimeList dentro de Suwayomi. */
         const val MAL_TRACKER_ID = 1
     }
@@ -291,3 +342,21 @@ internal data class GraphQlResponse<T>(val data: T? = null, val errors: List<Gra
 
 @Serializable
 internal data class GraphQlError(val message: String)
+
+/** CookieJar en memoria: guarda las cookies de sesión del servidor mientras viva la fuente. */
+internal class SessionCookieJar : CookieJar {
+    private val store = java.util.concurrent.ConcurrentHashMap<String, Cookie>()
+
+    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        cookies.forEach { store["${it.domain}|${it.name}"] = it }
+    }
+
+    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        val now = System.currentTimeMillis()
+        store.values.removeIf { it.expiresAt < now }
+        return store.values.filter { it.matches(url) }
+    }
+
+    fun header(baseUrl: String): String? =
+        loadForRequest(baseUrl.toHttpUrl()).takeIf { it.isNotEmpty() }?.joinToString("; ") { "${it.name}=${it.value}" }
+}

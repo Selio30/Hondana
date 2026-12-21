@@ -41,6 +41,7 @@ class SuwayomiSourceTest {
 
     @Test fun `modo LOGIN obtiene JWT y lo reenvia como Bearer`() = runTest {
         val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(404)) // sin formulario de SIMPLE_LOGIN
         server.enqueue(MockResponse().setBody("""{"data":{"login":{"accessToken":"acc","refreshToken":"ref"}}}"""))
         server.enqueue(MockResponse().setBody("""{"data":{"categories":{"nodes":[{"id":0,"name":"Default"}]}}}"""))
         server.start()
@@ -48,10 +49,53 @@ class SuwayomiSourceTest {
         val libs = SuwayomiSource(SuwayomiConfig("s1", "S", server.url("/").toString(), "selio30", "pw"), OkHttpClient())
             .getLibraries()
 
+        assertEquals("/login.html", server.takeRequest().path)
         val login = server.takeRequest()
         assertTrue(login.body.readUtf8().contains("login("))
         assertEquals("Bearer acc", server.takeRequest().getHeader("Authorization"))
         assertEquals("Default", libs.single().name)
+        server.shutdown()
+    }
+
+    @Test fun `SIMPLE_LOGIN usa el formulario y la cookie de sesion`() = runTest {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse()
+                .addHeader("Set-Cookie", "JSESSIONID=abc; Path=/; HttpOnly")
+                .setBody("""<form method="POST"><input name="user"/><input type="password" name="pass"/>
+                    <input type="hidden" name="csrf-token" value="tok-123"/></form>"""),
+        )
+        server.enqueue(MockResponse().setResponseCode(303).addHeader("Location", "/"))
+        server.enqueue(MockResponse().setBody("""{"data":{"categories":{"nodes":[{"id":0,"name":"Default"}]}}}"""))
+        server.start()
+
+        val source = SuwayomiSource(SuwayomiConfig("s1", "S", server.url("/").toString(), "selio30", "pw"), OkHttpClient())
+        val libs = source.getLibraries()
+
+        server.takeRequest() // GET login.html
+        val post = server.takeRequest()
+        assertEquals("POST", post.method)
+        val form = post.body.readUtf8()
+        assertTrue(form.contains("user=selio30") && form.contains("pass=pw") && form.contains("csrf-token=tok-123"))
+        assertEquals("JSESSIONID=abc", post.getHeader("Cookie"))
+        val graphql = server.takeRequest()
+        assertEquals("JSESSIONID=abc", graphql.getHeader("Cookie"))
+        assertEquals(null, graphql.getHeader("Authorization"))
+        assertEquals("Default", libs.single().name)
+        assertEquals("JSESSIONID=abc", source.imageHeaders()["Cookie"])
+        server.shutdown()
+    }
+
+    @Test fun `SIMPLE_LOGIN con contrasena erronea`() = runTest {
+        val server = MockWebServer()
+        val loginPage = """<form method="POST"><input name="user"/><input type="password" name="pass"/></form>"""
+        server.enqueue(MockResponse().setBody(loginPage))
+        server.enqueue(MockResponse().setBody(loginPage)) // vuelve a mostrar el formulario
+        server.start()
+        val result = runCatching {
+            SuwayomiSource(SuwayomiConfig("s1", "S", server.url("/").toString(), "selio30", "mal"), OkHttpClient()).getLibraries()
+        }
+        assertTrue(result.exceptionOrNull() is dev.hondana.source.api.SourceAuthException)
         server.shutdown()
     }
 
