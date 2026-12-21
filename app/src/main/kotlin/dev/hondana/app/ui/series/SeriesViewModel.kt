@@ -1,5 +1,11 @@
 package dev.hondana.app.ui.series
 
+import dev.hondana.app.data.Covers
+import dev.hondana.core.database.CategoryEntity
+import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.core.database.SeriesCategoryEntity
+import dev.hondana.core.model.ReadingStatus
+import kotlinx.coroutines.flow.map
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.data.DownloadRepository
@@ -60,7 +66,33 @@ class SeriesViewModel(
     private val tracks: TrackRepository,
     private val downloads: DownloadRepository,
     private val local: LocalLibrary,
+    private val db: HondanaDatabase,
+    private val covers: Covers,
 ) : ViewModel() {
+
+    val categories: StateFlow<List<CategoryEntity>> =
+        db.categoryDao().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val seriesCategories: StateFlow<Set<Long>> = db.categoryDao().observeForSeries(seriesId)
+        .map { it.toSet() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun setFavorite(value: Boolean) = viewModelScope.launch { db.seriesDao().setFavorite(seriesId, value) }
+    fun setReadingStatus(value: ReadingStatus?) = viewModelScope.launch { db.seriesDao().setReadingStatus(seriesId, value) }
+    fun resetCover() = viewModelScope.launch { covers.reset(seriesId) }
+
+    fun setCategory(categoryId: Long, member: Boolean) = viewModelScope.launch {
+        if (member) db.categoryDao().link(SeriesCategoryEntity(seriesId, categoryId)) else db.categoryDao().unlink(seriesId, categoryId)
+    }
+
+    fun createCategory(name: String) = viewModelScope.launch {
+        val clean = name.trim().takeIf { it.isNotEmpty() } ?: return@launch
+        val id = db.categoryDao().insert(CategoryEntity(name = clean, position = categories.value.size))
+        db.categoryDao().link(SeriesCategoryEntity(seriesId, id))
+    }
+
+    fun deleteCategory(categoryId: Long) = viewModelScope.launch {
+        db.categoryDao().clearCategory(categoryId)
+        db.categoryDao().delete(categoryId)
+    }
 
     private val status = MutableStateFlow(Triple(true, null as String?, true))
 

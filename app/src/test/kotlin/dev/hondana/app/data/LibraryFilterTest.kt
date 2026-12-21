@@ -1,0 +1,62 @@
+package dev.hondana.app.data
+
+import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.database.SeriesWithUnread
+import dev.hondana.core.model.MediaKind
+import dev.hondana.core.model.ReadingStatus
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class LibraryFilterTest {
+
+    private fun item(
+        id: Long,
+        title: String,
+        unread: Int = 0,
+        downloaded: Int = 0,
+        categories: String? = null,
+        status: ReadingStatus? = null,
+        favorite: Boolean = false,
+        lastRead: Long? = null,
+        kind: MediaKind = MediaKind.MANGA,
+    ) = SeriesWithUnread(
+        SeriesEntity(
+            id = id, sourceId = "s", remoteId = "$id", title = title, kind = kind, coverUrl = null,
+            readingStatus = status, favorite = favorite, lastReadAtEpochMs = lastRead,
+        ),
+        unreadCount = unread, chapterCount = 10, downloadedCount = downloaded, categoryIds = categories,
+    )
+
+    private val all = listOf(
+        item(1, "beta", unread = 3, categories = "1,2", status = ReadingStatus.READING, lastRead = 100),
+        item(2, "Alpha", downloaded = 2, favorite = true, lastRead = 300),
+        item(3, "gamma", unread = 1, categories = "2", status = ReadingStatus.COMPLETED, kind = MediaKind.LIGHT_NOVEL),
+    )
+
+    private fun ids(prefs: LibraryPrefs, query: String = "", category: Long? = null) =
+        LibraryFilter.apply(all, prefs, query, category).map { it.series.id }
+
+    @Test
+    fun `ordena por título sin distinguir mayúsculas y puede invertirse`() {
+        assertEquals(listOf(2L, 1L, 3L), ids(LibraryPrefs()))
+        assertEquals(listOf(3L, 1L, 2L), ids(LibraryPrefs(descending = true)))
+    }
+
+    @Test
+    fun `ordena por última lectura y por no leídos`() {
+        assertEquals(listOf(2L, 1L, 3L), ids(LibraryPrefs(sort = LibrarySort.LAST_READ)))
+        assertEquals(listOf(1L, 3L, 2L), ids(LibraryPrefs(sort = LibrarySort.UNREAD)))
+    }
+
+    @Test
+    fun `filtra por categoría, estado, tipo y marcas`() {
+        assertEquals(listOf(1L, 3L), ids(LibraryPrefs(), category = 2))
+        assertEquals(listOf(1L), ids(LibraryPrefs(), category = 1))
+        assertEquals(listOf(3L), ids(LibraryPrefs(status = ReadingStatus.COMPLETED)))
+        assertEquals(listOf(3L), ids(LibraryPrefs(kind = MediaKind.LIGHT_NOVEL)))
+        assertEquals(listOf(1L, 3L), ids(LibraryPrefs(onlyUnread = true)))
+        assertEquals(listOf(2L), ids(LibraryPrefs(onlyDownloaded = true)))
+        assertEquals(listOf(2L), ids(LibraryPrefs(onlyFavorites = true)))
+        assertEquals(listOf(3L), ids(LibraryPrefs(), query = "GAM"))
+    }
+}

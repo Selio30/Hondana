@@ -60,6 +60,24 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         context.settingsStore.edit { it[MANGA] = json.encodeToString(MangaSettings.serializer(), settings) }
     }
 
+    /** Vista, orden y filtros de la biblioteca. */
+    val library: Flow<LibraryPrefs> = context.settingsStore.data.map { p ->
+        p[LIBRARY]?.let { runCatching { json.decodeFromString(LibraryPrefs.serializer(), it) }.getOrNull() } ?: LibraryPrefs()
+    }
+
+    suspend fun saveLibrary(prefs: LibraryPrefs) {
+        context.settingsStore.edit { it[LIBRARY] = json.encodeToString(LibraryPrefs.serializer(), prefs) }
+    }
+
+    /** Comprobación periódica de capítulos nuevos. */
+    val updates: Flow<UpdatePrefs> = context.settingsStore.data.map { p ->
+        p[UPDATES]?.let { runCatching { json.decodeFromString(UpdatePrefs.serializer(), it) }.getOrNull() } ?: UpdatePrefs()
+    }
+
+    suspend fun saveUpdates(prefs: UpdatePrefs) {
+        context.settingsStore.edit { it[UPDATES] = json.encodeToString(UpdatePrefs.serializer(), prefs) }
+    }
+
     suspend fun save(s: ServerSettings) {
         context.settingsStore.edit { p ->
             p.putOrRemove(KAVITA_URL, s.kavitaUrl)
@@ -120,6 +138,8 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         val DOWNLOAD_WIFI = booleanPreferencesKey("download_only_wifi")
         val DELETE_READ = booleanPreferencesKey("delete_after_read")
         val MANGA = stringPreferencesKey("manga_reader")
+        val LIBRARY = stringPreferencesKey("library_prefs")
+        val UPDATES = stringPreferencesKey("update_prefs")
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }
 }

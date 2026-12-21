@@ -2,7 +2,11 @@ package dev.hondana.app.ui.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.hondana.app.data.LibraryFilter
+import dev.hondana.app.data.LibraryPrefs
 import dev.hondana.app.data.LibraryRepository
+import dev.hondana.app.data.SettingsRepository
+import dev.hondana.core.database.CategoryEntity
 import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.userMessage
 import dev.hondana.app.data.SourceManager
@@ -25,41 +29,67 @@ import kotlinx.coroutines.launch
 data class LibraryUi(
     val series: List<SeriesWithUnread> = emptyList(),
     val continueReading: List<SeriesEntity> = emptyList(),
-    val filter: MediaKind? = null,
+    val prefs: LibraryPrefs = LibraryPrefs(),
+    val categories: List<CategoryEntity> = emptyList(),
+    /** Categoría elegida; null = todas. */
+    val category: Long? = null,
     val query: String = "",
     val refreshing: Boolean = false,
     val noSources: Boolean = false,
     val errors: List<String> = emptyList(),
-)
+) {
+    val filter: MediaKind? get() = prefs.kind
+}
 
 class LibraryViewModel(
     private val library: LibraryRepository,
     private val sources: SourceManager,
     private val db: HondanaDatabase,
     private val local: LocalLibrary,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
 
-    private val filter = MutableStateFlow<MediaKind?>(null)
     private val query = MutableStateFlow("")
+    private val category = MutableStateFlow<Long?>(null)
     private val status = MutableStateFlow(Triple(false, false, emptyList<String>()))
 
-    val state: StateFlow<LibraryUi> = combine(
+    private val data = combine(
         library.observeLibrary(),
         library.observeContinueReading(),
-        filter,
-        query,
-        status,
-    ) { all, recent, kind, q, (refreshing, noSources, errors) ->
+        settings.library,
+        db.categoryDao().observeAll(),
+    ) { all, recent, prefs, categories -> Data(all, recent, prefs, categories) }
+
+    private data class Data(
+        val all: List<SeriesWithUnread>,
+        val recent: List<SeriesEntity>,
+        val prefs: LibraryPrefs,
+        val categories: List<CategoryEntity>,
+    )
+
+    val state: StateFlow<LibraryUi> = combine(data, query, category, status) { d, q, cat, (refreshing, noSources, errors) ->
+        // Si se borra la categoría elegida, se vuelve a "Todas".
+        val selected = cat?.takeIf { id -> d.categories.any { it.id == id } }
         LibraryUi(
-            series = all.filter { (kind == null || it.series.kind == kind) && (q.isBlank() || it.series.title.contains(q, true)) },
-            continueReading = recent,
-            filter = kind,
+            series = LibraryFilter.apply(d.all, d.prefs, q, selected),
+            continueReading = d.recent,
+            prefs = d.prefs,
+            categories = d.categories,
+            category = selected,
             query = q,
             refreshing = refreshing,
-            noSources = noSources && all.isEmpty(),
+            noSources = noSources && d.all.isEmpty(),
             errors = errors,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUi(refreshing = true))
+
+    fun setFilter(kind: MediaKind?) = updatePrefs { it.copy(kind = kind) }
+    fun setQuery(q: String) { query.value = q }
+    fun setCategory(id: Long?) { category.value = id }
+
+    fun updatePrefs(transform: (LibraryPrefs) -> LibraryPrefs) = viewModelScope.launch {
+        settings.saveLibrary(transform(state.value.prefs))
+    }
 
     init {
         refresh()
@@ -69,8 +99,6 @@ class LibraryViewModel(
         }
     }
 
-    fun setFilter(kind: MediaKind?) { filter.value = kind }
-    fun setQuery(q: String) { query.value = q }
 
     fun refresh() = viewModelScope.launch {
         val noSources = sources.awaitSources().isEmpty()

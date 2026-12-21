@@ -1,5 +1,8 @@
 package dev.hondana.app.ui.series
 
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreVert
 import dev.hondana.core.database.cover
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -73,6 +76,22 @@ fun SeriesScreen(
     val track by vm.track.collectAsStateWithLifecycle()
     val series = state.series
     var searchingTrack by remember { mutableStateOf(false) }
+    var organizing by remember { mutableStateOf(false) }
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val selectedCategories by vm.seriesCategories.collectAsStateWithLifecycle()
+
+    if (organizing && series != null) {
+        OrganizeSheet(
+            status = series.readingStatus,
+            categories = categories,
+            selected = selectedCategories,
+            onStatus = vm::setReadingStatus,
+            onToggle = { id, member -> vm.setCategory(id, member) },
+            onCreate = vm::createCategory,
+            onDelete = vm::deleteCategory,
+            onDismiss = { organizing = false },
+        )
+    }
 
     if (searchingTrack) {
         TrackSearchSheet(
@@ -89,6 +108,14 @@ fun SeriesScreen(
                 title = { Text(series?.title.orEmpty(), maxLines = 1) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás") } },
                 actions = {
+                    if (series != null) {
+                        IconButton(onClick = { vm.setFavorite(!series.favorite) }) {
+                            Icon(
+                                if (series.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                if (series.favorite) "Quitar de favoritos" else "Añadir a favoritos",
+                            )
+                        }
+                    }
                     IconButton(onClick = vm::toggleOrder) { Icon(Icons.Default.SwapVert, "Invertir orden") }
                     var downloadMenu by remember { mutableStateOf(false) }
                     if (series?.sourceId == LocalLibrary.SOURCE_ID) {
@@ -109,6 +136,16 @@ fun SeriesScreen(
                                 DropdownMenuItem(text = { Text("Descargar no leídos") }, onClick = { downloadMenu = false; vm.downloadUnread() })
                                 DropdownMenuItem(text = { Text("Descargar todo") }, onClick = { downloadMenu = false; vm.downloadAll() })
                                 DropdownMenuItem(text = { Text("Borrar descargas de esta serie") }, onClick = { downloadMenu = false; vm.deleteAllDownloads() })
+                            }
+                        }
+                    }
+                    Box {
+                        var more by remember { mutableStateOf(false) }
+                        IconButton(onClick = { more = true }) { Icon(Icons.Default.MoreVert, "Más opciones") }
+                        DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                            DropdownMenuItem(text = { Text("Estado y categorías") }, onClick = { more = false; organizing = true })
+                            if (series?.customCover != null) {
+                                DropdownMenuItem(text = { Text("Restablecer portada") }, onClick = { more = false; vm.resetCover() })
                             }
                         }
                     }
