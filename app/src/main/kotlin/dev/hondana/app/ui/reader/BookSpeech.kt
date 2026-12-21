@@ -43,6 +43,8 @@ class BookSpeech(private val app: Application, private val scope: CoroutineScope
         val nav = factory.createNavigator(listener, from, AndroidTtsPreferences(speed = speed)).getOrNull()
             ?: return "No hay motor de voz disponible en el móvil"
         navigator = nav
+        // Servicio en primer plano: sigue leyendo con la pantalla apagada y muestra los controles.
+        SpeechService.start(app, nav.asMedia3Player())
         _ui.value = SpeechUi(playing = true, speed = speed)
         jobs = listOf(
             scope.launch { nav.location.collect { _utterance.value = it.utteranceLocator } },
@@ -73,6 +75,7 @@ class BookSpeech(private val app: Application, private val scope: CoroutineScope
     }
 
     fun stop() {
+        SpeechService.stop()
         jobs.forEach { it.cancel() }
         jobs = emptyList()
         navigator?.close()
