@@ -12,16 +12,22 @@ import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.model.ChapterFormat
 import org.koin.compose.koinInject
 
-/** Abre el lector adecuado según el formato del capítulo: imágenes (manga) o EPUB (novela ligera). */
+/** Abre el lector adecuado según el formato del capítulo: imágenes/PDF (manga) o EPUB (novela ligera). */
 @Composable
-fun ReaderHost(seriesId: Long, chapterId: Long, onBack: () -> Unit, onOpenChapter: (Long) -> Unit) {
+fun ReaderHost(
+    seriesId: Long,
+    chapterId: Long,
+    autoSpeak: Boolean = false,
+    onBack: () -> Unit,
+    onOpenChapter: (Long) -> Unit,
+) {
     val db: HondanaDatabase = koinInject()
     val format by produceState<ChapterFormat?>(null, chapterId) {
         value = db.chapterDao().get(chapterId)?.format ?: ChapterFormat.IMAGES
     }
     when (format) {
         null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        ChapterFormat.EPUB -> BookReaderScreen(seriesId, chapterId, onBack, onOpenChapter)
+        ChapterFormat.EPUB -> BookReaderScreen(seriesId, chapterId, onBack, onOpenChapter, autoSpeak = autoSpeak)
         else -> ReaderScreen(seriesId = seriesId, chapterId = chapterId, onBack = onBack, onOpenChapter = onOpenChapter)
     }
 }

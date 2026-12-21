@@ -1,41 +1,51 @@
 package dev.hondana.app.ui.reader
 
 import android.app.Application
-import dev.hondana.app.data.Quotes
-import dev.hondana.core.database.AnnotationEntity
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
-import org.readium.r2.shared.ExperimentalReadiumApi
-import org.readium.r2.shared.publication.services.search.search
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.data.BookProgress
-import dev.hondana.app.data.userMessage
 import dev.hondana.app.data.BookRepository
 import dev.hondana.app.data.BookSettings
+import dev.hondana.app.data.DownloadRepository
+import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.ProgressRepository
+import dev.hondana.app.data.Quotes
 import dev.hondana.app.data.SettingsRepository
+import dev.hondana.app.data.userMessage
+import dev.hondana.core.database.AnnotationEntity
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
+import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.publication.services.positions
+import org.readium.r2.shared.publication.services.search.search
+import java.io.File
 
 data class BookUi(
     val loading: Boolean = true,
     val status: String = "Preparando el libro…",
     val error: String? = null,
+    val missingLocalFile: Boolean = false,
     val series: SeriesEntity? = null,
     val chapter: ChapterEntity? = null,
     val next: ChapterEntity? = null,
@@ -45,18 +55,26 @@ data class BookUi(
     val settings: BookSettings = BookSettings(),
     /** Avance total en el volumen, de 0 a 1. */
     val progression: Double = 0.0,
+    val currentPage: Int? = null,
+    val totalPages: Int? = null,
+    /** Marcas de capítulo en el deslizador (posiciones 0..1). */
+    val chapterMarks: List<Float> = emptyList(),
+    /** Ilustraciones extraídas del EPUB. */
+    val illustrations: List<Link> = emptyList(),
     /** Título de la sección que se está leyendo (del índice del libro). */
     val sectionTitle: String? = null,
     val finished: Boolean = false,
     /** Lectura en voz alta en curso, o null. */
     val speech: SpeechUi? = null,
     val message: String? = null,
-)
+) {
+    /** Minutos aproximados restantes (~1.2 min por posición de Readium). */
+    val remainingMinutes: Int?
+        get() = if (totalPages != null && currentPage != null && totalPages > 0) {
+            ((totalPages - currentPage).coerceAtLeast(0) * 1.1).toInt().coerceAtLeast(1)
+        } else null
+}
 
-/**
- * Lector de novela ligera: descarga el EPUB del servidor, lo abre con Readium y guarda el progreso.
- * La posición exacta (Locator) se guarda en el móvil; al servidor se envía la página equivalente de Kavita.
- */
 @OptIn(FlowPreview::class)
 data class SearchUi(
     val query: String = "",
@@ -77,8 +95,10 @@ class BookReaderViewModel(
     private val books: BookRepository,
     private val progress: ProgressRepository,
     private val settings: SettingsRepository,
+    private val local: LocalLibrary,
+    private val downloads: DownloadRepository,
     private val appScope: CoroutineScope,
-    app: Application,
+    private val app: Application,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(BookUi())
@@ -88,11 +108,9 @@ class BookReaderViewModel(
         private set
 
     private val locator = MutableStateFlow<Locator?>(null)
-    /** Último progreso enviado al servidor, para no repetir escrituras. */
     private var sent: Pair<Int, Boolean>? = null
 
     private val speech = BookSpeech(app, viewModelScope)
-    /** Frase que se está leyendo en voz alta, para resaltarla y seguirla. */
     val speechUtterance: StateFlow<Locator?> = speech.utterance
 
     init {
@@ -104,8 +122,14 @@ class BookReaderViewModel(
 
     fun retry(redownload: Boolean = false) {
         if (redownload) _state.value.chapter?.let(books::evict)
-        _state.update { it.copy(loading = true, error = null) }
+        _state.update { it.copy(loading = true, error = null, missingLocalFile = false) }
         load()
+    }
+
+    fun relinkLocalFile(uri: Uri) = viewModelScope.launch {
+        runCatching { local.relink(chapterId, uri) }
+            .onSuccess { retry() }
+            .onFailure { e -> _state.update { it.copy(error = e.userMessage("No se pudo vincular el archivo")) } }
     }
 
     private fun load() = viewModelScope.launch {
@@ -115,6 +139,18 @@ class BookReaderViewModel(
         val chapter = chapters.getOrNull(index)
         if (series == null || chapter == null) {
             _state.update { it.copy(loading = false, error = "Volumen no encontrado") }
+            return@launch
+        }
+        if (chapter.sourceId == LocalLibrary.SOURCE_ID && chapter.downloadedPath?.let { File(it).exists() } != true) {
+            _state.update {
+                it.copy(
+                    loading = false,
+                    series = series,
+                    chapter = chapter,
+                    missingLocalFile = true,
+                    error = "El archivo local no está disponible en el móvil.",
+                )
+            }
             return@launch
         }
         _state.update {
@@ -132,35 +168,103 @@ class BookReaderViewModel(
             books.open(file)
         }.onSuccess { publication ->
             navigatorFactory = EpubNavigatorFactory(publication)
+            val initLoc = resumeLocator(publication, chapter)
+            val positions = runCatching { publication.positions() }.getOrDefault(emptyList())
+            val totalPos = positions.size.takeIf { it > 0 }
+            val marks = computeChapterMarks(publication, positions)
+            val images = extractIllustrations(publication)
             _state.update {
-                it.copy(loading = false, publication = publication, initialLocator = resumeLocator(publication, chapter))
+                it.copy(
+                    loading = false,
+                    publication = publication,
+                    initialLocator = initLoc,
+                    totalPages = totalPos,
+                    chapterMarks = marks,
+                    illustrations = images,
+                )
             }
+            downloads.downloadAhead(seriesId, chapterId)
         }.onFailure { e ->
             _state.update { it.copy(loading = false, error = e.userMessage("No se pudo abrir el libro")) }
         }
     }
 
+    private fun computeChapterMarks(publication: Publication, positions: List<Locator>): List<Float> {
+        if (positions.isEmpty()) return emptyList()
+        val tocHrefs = publication.tableOfContents.flatMap { listOf(it) + it.children }
+            .map { it.url().removeFragment().toString() }
+            .distinct()
+        if (tocHrefs.isEmpty()) return emptyList()
+        val firstByHref = HashMap<String, Float>()
+        for (pos in positions) {
+            val href = pos.href.removeFragment().toString()
+            val prog = pos.locations.totalProgression?.toFloat() ?: continue
+            if (href !in firstByHref) firstByHref[href] = prog
+        }
+        return tocHrefs.mapNotNull { firstByHref[it] }.filter { it > 0.01f && it < 0.99f }.sorted()
+    }
+
+    private fun extractIllustrations(publication: Publication): List<Link> {
+        val all = (publication.resources + publication.readingOrder).distinctBy { it.href.toString() }
+        return all.filter { link ->
+            val type = link.mediaType?.toString().orEmpty().lowercase()
+            val path = link.href.toString().lowercase()
+            val isImg = type.startsWith("image/") || path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp")
+            isImg && !path.contains("icon") && !path.contains("thumb")
+        }
+    }
+
+    /** Importa una fuente .ttf / .otf del usuario para el lector EPUB. */
+    fun importCustomFont(uri: Uri) = viewModelScope.launch {
+        val result = runCatching {
+            withContext(Dispatchers.IO) {
+                val dir = File(app.filesDir, "fonts").apply { mkdirs() }
+                val dest = File(dir, "custom.ttf")
+                app.contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { input.copyTo(it) }
+                } ?: error("No se pudo leer la fuente")
+                val name = app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }?.substringBeforeLast('.') ?: "Personalizada"
+                dest.absolutePath to name
+            }
+        }
+        result.onSuccess { (path, name) ->
+            updateSettings {
+                it.copy(
+                    font = dev.hondana.app.data.BookFont.CUSTOM,
+                    customFontPath = path,
+                    customFontName = name,
+                )
+            }
+            _state.update { it.copy(message = "Fuente «$name» cargada") }
+        }.onFailure { e ->
+            _state.update { it.copy(message = e.userMessage("No se pudo importar la fuente")) }
+        }
+    }
+
     private fun resumeLocator(publication: Publication, chapter: ChapterEntity): Locator? {
         val size = publication.readingOrder.size
-        val local = chapter.locator?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
-        val localIndex = local?.let { publication.readingOrderIndex(it) }
+        val localLoc = chapter.locator?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
+        val localIndex = localLoc?.let { publication.readingOrderIndex(it) }
         val serverIndex = BookProgress.toReadingOrderIndex(chapter.lastPageRead, size, chapter.pageCount)
         return when (val r = BookProgress.resume(localIndex, serverIndex, chapter.isRead)) {
-            BookProgress.Resume.Local -> local
+            BookProgress.Resume.Local -> localLoc
             BookProgress.Resume.Start -> null
             is BookProgress.Resume.ServerResource ->
                 publication.readingOrder.getOrNull(r.index)?.let(publication::locatorFromLink)
         }
     }
 
-    /** Lo llama la pantalla cada vez que cambia la posición visible. */
     fun onLocator(value: Locator) {
         val publication = _state.value.publication ?: return
         val title = value.title ?: publication.tableOfContents.titleFor(value)
         val total = value.locations.totalProgression ?: _state.value.progression
+        val page = value.locations.position ?: _state.value.totalPages?.let { (total * it).toInt().coerceIn(1, it) }
         _state.update {
             it.copy(
                 progression = total,
+                currentPage = page ?: it.currentPage,
                 sectionTitle = title ?: it.sectionTitle,
                 finished = it.finished || BookProgress.isCompleted(total),
             )
@@ -168,7 +272,6 @@ class BookReaderViewModel(
         locator.value = value
     }
 
-    /** Se intentó pasar de página en la última: el volumen está terminado. */
     fun onReachedEnd() {
         _state.update { it.copy(finished = true) }
         locator.value?.let { viewModelScope.launch { save(it, forceCompleted = true) } }
@@ -179,10 +282,8 @@ class BookReaderViewModel(
     val annotations: StateFlow<List<AnnotationEntity>> = db.annotationDao().observeForChapter(chapterId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Posición actual en JSON, para comparar con los marcadores. */
     val currentLocator: StateFlow<Locator?> get() = locator
 
-    /** Marcador en la página visible (mismo recurso y progresión casi igual). */
     fun bookmarkAt(current: Locator?, list: List<AnnotationEntity>): AnnotationEntity? {
         current ?: return null
         val progression = current.locations.totalProgression ?: return null
@@ -211,7 +312,6 @@ class BookReaderViewModel(
         }
     }
 
-    /** Subraya la selección. Devuelve el id para poder abrir enseguida la nota. */
     suspend fun addHighlight(selection: Locator, color: Int, note: String? = null): Long =
         db.annotationDao().insert(
             AnnotationEntity(
@@ -270,7 +370,6 @@ class BookReaderViewModel(
         viewModelScope.launch { settings.saveBook(updated) }
     }
 
-    /** Empieza a leer en voz alta desde [from] (lo primero visible en pantalla). */
     fun startSpeech(from: Locator?) = viewModelScope.launch {
         val publication = _state.value.publication ?: return@launch
         speech.start(publication, from ?: locator.value, _state.value.settings.ttsSpeed)?.let { error ->
@@ -282,6 +381,7 @@ class BookReaderViewModel(
     fun previousSentence() = speech.previous()
     fun nextSentence() = speech.next()
     fun stopSpeech() = speech.stop()
+    fun setSleepTimer(timer: SleepTimer) = speech.setSleepTimer(timer)
 
     fun cycleSpeechSpeed() {
         val speed = BookSpeech.nextSpeed(_state.value.speech?.speed ?: _state.value.settings.ttsSpeed)
@@ -300,7 +400,6 @@ class BookReaderViewModel(
         val index = publication.readingOrderIndex(value) ?: return
         val completed = forceCompleted || BookProgress.isCompleted(value.locations.totalProgression)
         val page = if (completed) chapter.pageCount ?: size else BookProgress.toServerPage(index, size, chapter.pageCount)
-        // Nunca retroceder en el servidor un volumen ya leído al volver a hojearlo.
         if (chapter.isRead && !completed) return
         if (sent == page to completed) return
         sent = page to completed
@@ -321,8 +420,7 @@ class BookReaderViewModel(
 private fun Publication.readingOrderIndex(locator: Locator): Int? =
     readingOrder.indexOfFirst { it.url().removeFragment() == locator.href.removeFragment() }.takeIf { it >= 0 }
 
-/** Título de la entrada del índice que apunta al recurso del [locator]. */
-private fun List<org.readium.r2.shared.publication.Link>.titleFor(locator: Locator): String? {
+private fun List<Link>.titleFor(locator: Locator): String? {
     for (link in this) {
         if (link.url().removeFragment() == locator.href.removeFragment()) return link.title
         link.children.titleFor(locator)?.let { return it }

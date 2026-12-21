@@ -5,7 +5,14 @@ package dev.hondana.app.ui.reader
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.BitmapFactory
+import android.os.BatteryManager
 import android.view.WindowManager
+import android.widget.Toast
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,16 +22,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -32,10 +44,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,17 +65,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
@@ -71,12 +93,183 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.hondana.app.data.Quotes
+import dev.hondana.app.data.userMessage
 import dev.hondana.core.database.AnnotationEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.publication.Publication
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** Colores de subrayado (ARGB). */
 internal val HIGHLIGHT_COLORS = listOf(0xFFFFEB3B.toInt(), 0xFF81C784.toInt(), 0xFF64B5F6.toInt(), 0xFFF06292.toInt())
+
+/** Pie de página persistente estilo ReadEra: barra con marcas de capítulo, página, tiempo, reloj y batería. */
+@Composable
+internal fun ReadingFooter(
+    sectionTitle: String?,
+    progression: Double,
+    currentPage: Int?,
+    totalPages: Int?,
+    remainingMinutes: Int?,
+    chapterMarks: List<Float>,
+    background: Color,
+    content: Color,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var clockText by remember { mutableStateOf("") }
+    var batteryPct by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(Unit) {
+        val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+        while (true) {
+            clockText = fmt.format(Date())
+            batteryPct = runCatching {
+                val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+                if (level >= 0 && scale > 0) level * 100 / scale else null
+            }.getOrNull()
+            delay(30_000L)
+        }
+    }
+
+    val fg = content.copy(alpha = 0.65f)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(background)
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+    ) {
+        // Línea fina de progreso con puntos de capítulo
+        Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+            val y = size.height / 2f
+            drawLine(fg.copy(alpha = 0.25f), Offset(0f, y), Offset(size.width, y), strokeWidth = 2f)
+            val fillX = size.width * progression.toFloat().coerceIn(0f, 1f)
+            drawLine(fg.copy(alpha = 0.85f), Offset(0f, y), Offset(fillX, y), strokeWidth = 3f)
+            for (m in chapterMarks) {
+                val x = size.width * m.coerceIn(0f, 1f)
+                drawCircle(fg.copy(alpha = 0.5f), radius = 2.5f, center = Offset(x, y))
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                sectionTitle.orEmpty(),
+                color = fg,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            val pageInfo = if (currentPage != null && totalPages != null) "$currentPage/$totalPages · " else ""
+            val eta = remainingMinutes?.let { "~${it}m · " }.orEmpty()
+            val bat = batteryPct?.let { " · $it%" }.orEmpty()
+            Text(
+                "$pageInfo${(progression * 100).toInt()}% · $eta$clockText$bat",
+                color = fg,
+                fontSize = 10.sp,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Visor de ilustraciones del EPUB a pantalla completa con pellizco/doble toque y guardar/compartir. */
+@Composable
+internal fun IllustrationsViewer(
+    publication: Publication,
+    illustrations: List<Link>,
+    initialIndex: Int = 0,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pager = rememberPagerState(initialPage = initialIndex.coerceIn(0, (illustrations.size - 1).coerceAtLeast(0))) {
+        illustrations.size.coerceAtLeast(1)
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (illustrations.isEmpty()) {
+            Text("Este libro no contiene ilustraciones.", color = Color.White, modifier = Modifier.align(Alignment.Center))
+        } else {
+            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { idx ->
+                val link = illustrations[idx]
+                val bitmap by produceState<android.graphics.Bitmap?>(null, link.href) {
+                    value = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val bytes = publication.get(link)?.read()?.getOrNull() ?: return@runCatching null
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        }.getOrNull()
+                    }
+                }
+                ZoomablePage(modifier = Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        val bmp = bitmap
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = link.title ?: "Ilustración ${idx + 1}",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            CircularProgressIndicator(color = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+        // Barra superior del visor
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.65f))
+                .statusBarsPadding()
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .align(Alignment.TopCenter),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Cerrar", tint = Color.White) }
+            Text(
+                if (illustrations.isEmpty()) "Ilustraciones" else "${pager.currentPage + 1} / ${illustrations.size}",
+                color = Color.White,
+                modifier = Modifier.weight(1f),
+            )
+            if (illustrations.isNotEmpty()) {
+                IconButton(onClick = {
+                    val link = illustrations[pager.currentPage]
+                    scope.launch {
+                        val msg = runCatching {
+                            val bytes = publication.get(link)?.read()?.getOrNull() ?: error("Imagen vacía")
+                            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: error("Formato no válido")
+                            "Guardada en ${PageActions.save(context, bmp, "${publication.metadata.title ?: "libro"}-ilustracion-${pager.currentPage + 1}")}"
+                        }.getOrElse { it.userMessage("No se pudo guardar") }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }) { Icon(Icons.Default.Download, "Guardar", tint = Color.White) }
+                IconButton(onClick = {
+                    val link = illustrations[pager.currentPage]
+                    scope.launch {
+                        runCatching {
+                            val bytes = publication.get(link)?.read()?.getOrNull() ?: error("Imagen vacía")
+                            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: error("Formato no válido")
+                            PageActions.share(context, PageActions.shareableUri(context, bmp))
+                        }.onFailure { Toast.makeText(context, it.userMessage("No se pudo compartir"), Toast.LENGTH_SHORT).show() }
+                    }
+                }) { Icon(Icons.Default.Share, "Compartir", tint = Color.White) }
+            }
+        }
+    }
+}
 
 /** Marcadores y citas del volumen abierto. */
 @Composable
@@ -127,7 +320,6 @@ internal fun NotesSheet(
     }
 }
 
-/** Nota y color de una cita. */
 @Composable
 internal fun AnnotationDialog(annotation: AnnotationEntity, onDismiss: () -> Unit, onSave: (AnnotationEntity) -> Unit, onDelete: () -> Unit) {
     var note by remember(annotation.id) { mutableStateOf(annotation.note.orEmpty()) }
@@ -160,7 +352,6 @@ internal fun AnnotationDialog(annotation: AnnotationEntity, onDismiss: () -> Uni
     )
 }
 
-/** Buscar en el libro: resultados con su contexto. */
 @Composable
 internal fun SearchSheet(search: SearchUi, onQuery: (String) -> Unit, onDismiss: () -> Unit, onOpen: (Locator) -> Unit) {
     var query by remember { mutableStateOf(search.query) }
@@ -203,7 +394,6 @@ private fun snippet(locator: Locator): AnnotatedString = buildAnnotatedString {
     append(locator.text.after?.take(80).orEmpty())
 }
 
-/** Contenido de una nota al pie en una ventana, sin salir de la página. */
 @Composable
 internal fun FootnoteDialog(html: String, onDismiss: () -> Unit) {
     val text = remember(html) { AnnotatedString.fromHtml(html) }
@@ -215,10 +405,6 @@ internal fun FootnoteDialog(html: String, onDismiss: () -> Unit) {
     )
 }
 
-/**
- * Brillo del lector. Por encima de [DIM_START] se usa el brillo de la ventana; por debajo se queda al
- * mínimo y se oscurece con una capa negra (más oscuro que el mínimo del sistema, para leer de noche).
- */
 @Composable
 internal fun ReaderBrightness(value: Float?) {
     val activity = LocalContext.current.findActivity() ?: return
@@ -239,7 +425,6 @@ internal fun ReaderBrightness(value: Float?) {
     }
 }
 
-/** Franja del borde izquierdo: deslizar arriba/abajo cambia el brillo; un toque se pasa a [onTap]. */
 @Composable
 internal fun BrightnessEdge(value: Float?, modifier: Modifier, onChange: (Float) -> Unit, onTap: () -> Unit) {
     var dragging by remember { mutableStateOf(false) }

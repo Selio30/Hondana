@@ -19,4 +19,23 @@ class DictionaryTest {
         assertEquals("https://dle.rae.es/sangre", Dictionary.urlFor("sangre", null))
         assertNull(Dictionary.urlFor(" 123 … ", "es"))
     }
+
+    @Test fun `soporta proveedores de diccionario y traduccion`() {
+        assertEquals(
+            "https://translate.google.com/?sl=auto&tl=es&text=hello%20world&op=translate",
+            Dictionary.urlFor("Hello world", "en", DictionaryProvider.GOOGLE_TRANSLATE),
+        )
+        assertEquals(
+            "https://www.deepl.com/translator#auto/es/hello",
+            Dictionary.urlFor("Hello", "en", DictionaryProvider.DEEPL),
+        )
+        assertEquals(
+            "https://www.google.com/search?q=nakama",
+            Dictionary.urlFor("nakama", "ja", DictionaryProvider.WEB),
+        )
+        assertEquals(
+            "https://translate.google.com/?sl=ja&tl=es&text=nakama&op=translate",
+            Dictionary.translateUrlFor("nakama", "ja-JP"),
+        )
+    }
 }
