@@ -18,6 +18,7 @@ import dev.hondana.core.model.ChapterFormat
 import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.PublicationStatus
 import dev.hondana.core.model.ReadingMode
+import dev.hondana.core.model.ReadingStatus
 import kotlinx.coroutines.flow.Flow
 
 /** Serie cacheada localmente. La UI observa esta tabla (offline-first). */
@@ -43,7 +44,16 @@ data class SeriesEntity(
     val detailsSyncedAtEpochMs: Long? = null,
     /** No leídos según el servidor (Suwayomi lo da sin pedir capítulos). */
     val remoteUnread: Int? = null,
+    /** Portada elegida desde el lector (archivo local); tiene prioridad sobre [coverUrl]. */
+    val customCover: String? = null,
+    val readingStatus: ReadingStatus? = null,
+    @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
+    /** Cuándo entró en la biblioteca, para ordenar por "añadidas recientemente". */
+    val addedAtEpochMs: Long? = null,
 )
+
+/** Portada a mostrar: la elegida por el usuario o la del servidor. */
+val SeriesEntity.cover: String? get() = customCover ?: coverUrl
 
 @Entity(
     tableName = "chapter",
@@ -66,6 +76,60 @@ data class ChapterEntity(
     val readAtEpochMs: Long? = null,
     val locator: String? = null,
     val downloadedPath: String? = null,
+    /** Cuándo apareció el capítulo en una comprobación de novedades (null = ya estaba). */
+    val fetchedAtEpochMs: Long? = null,
+)
+
+/** Categoría de la biblioteca, creada por el usuario. */
+@Entity(tableName = "category")
+data class CategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val position: Int,
+)
+
+/** Pertenencia de una serie a una categoría (una serie puede estar en varias). */
+@Entity(tableName = "series_category", primaryKeys = ["seriesId", "categoryId"], indices = [Index("categoryId")])
+data class SeriesCategoryEntity(val seriesId: Long, val categoryId: Long)
+
+/** Marcador o cita (texto subrayado, con nota opcional) dentro de un libro. */
+@Entity(tableName = "annotation", indices = [Index("chapterId")])
+data class AnnotationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val chapterId: Long,
+    /** "bookmark" o "highlight". */
+    val kind: String,
+    /** Locator de Readium en JSON. */
+    val locator: String,
+    val text: String,
+    val note: String? = null,
+    val color: Int? = null,
+    val createdAtEpochMs: Long,
+)
+
+/** Tiempo y páginas leídos por día y serie, para las estadísticas. */
+@Entity(tableName = "reading_log", primaryKeys = ["day", "seriesId"])
+data class ReadingLogEntity(
+    /** Días desde 1970 en la zona horaria del móvil. */
+    val day: Long,
+    val seriesId: Long,
+    val durationMs: Long,
+    val pages: Int,
+)
+
+data class AnnotationWithContext(
+    @Embedded val annotation: AnnotationEntity,
+    val seriesId: Long,
+    val seriesTitle: String,
+    val chapterTitle: String,
+)
+
+/** Capítulo con su serie, para Novedades e Historial. */
+data class ChapterWithSeries(
+    @Embedded val chapter: ChapterEntity,
+    val seriesTitle: String,
+    val seriesCover: String?,
+    val seriesKind: MediaKind,
 )
 
 /** Cola persistente de cambios de progreso pendientes de enviar (servidor o tracker). */
@@ -101,7 +165,13 @@ data class SeriesWithUnread(
     @Embedded val series: SeriesEntity,
     val unreadCount: Int,
     val chapterCount: Int,
-)
+    val downloadedCount: Int = 0,
+    val latestFetchedAtEpochMs: Long? = null,
+    /** Ids de categoría separados por comas (GROUP_CONCAT), o null si no tiene. */
+    val categoryIds: String? = null,
+) {
+    val categories: Set<Long> get() = categoryIds?.split(',')?.mapNotNullTo(HashSet()) { it.trim().toLongOrNull() }.orEmpty()
+}
 
 @Dao
 abstract class SeriesDao {
@@ -109,7 +179,10 @@ abstract class SeriesDao {
         """
         SELECT s.*,
           (SELECT COUNT(*) FROM chapter c WHERE c.seriesId = s.id AND c.isRead = 0) AS unreadCount,
-          (SELECT COUNT(*) FROM chapter c WHERE c.seriesId = s.id) AS chapterCount
+          (SELECT COUNT(*) FROM chapter c WHERE c.seriesId = s.id) AS chapterCount,
+          (SELECT COUNT(*) FROM chapter c WHERE c.seriesId = s.id AND c.downloadedPath IS NOT NULL) AS downloadedCount,
+          (SELECT MAX(c.fetchedAtEpochMs) FROM chapter c WHERE c.seriesId = s.id) AS latestFetchedAtEpochMs,
+          (SELECT GROUP_CONCAT(sc.categoryId) FROM series_category sc WHERE sc.seriesId = s.id) AS categoryIds
         FROM series s WHERE s.inLibrary = 1 ORDER BY s.title COLLATE NOCASE
         """,
     )
@@ -142,6 +215,21 @@ abstract class SeriesDao {
     @Query("UPDATE series SET readingMode = :mode WHERE id = :id")
     abstract suspend fun setReadingMode(id: Long, mode: ReadingMode?)
 
+    @Query("UPDATE series SET customCover = :path WHERE id = :id")
+    abstract suspend fun setCustomCover(id: Long, path: String?)
+
+    @Query("UPDATE series SET readingStatus = :status WHERE id = :id")
+    abstract suspend fun setReadingStatus(id: Long, status: ReadingStatus?)
+
+    @Query("UPDATE series SET favorite = :favorite WHERE id = :id")
+    abstract suspend fun setFavorite(id: Long, favorite: Boolean)
+
+    @Query("SELECT * FROM series WHERE inLibrary = 1")
+    abstract suspend fun library(): List<SeriesEntity>
+
+    @Query("SELECT * FROM series")
+    abstract suspend fun all(): List<SeriesEntity>
+
     @Query("UPDATE series SET lastReadAtEpochMs = :at WHERE id = :id")
     abstract suspend fun touchRead(id: Long, at: Long)
 
@@ -157,7 +245,7 @@ abstract class SeriesDao {
             seen += r.remoteId
             val local = existing[r.remoteId]
             if (local == null) {
-                insert(r.copy(id = 0, inLibrary = true))
+                insert(r.copy(id = 0, inLibrary = true, addedAtEpochMs = System.currentTimeMillis()))
             } else {
                 update(
                     local.copy(
@@ -215,6 +303,41 @@ abstract class ChapterDao {
     @Query("SELECT * FROM chapter WHERE downloadedPath IS NOT NULL")
     abstract suspend fun downloaded(): List<ChapterEntity>
 
+    @Query(
+        """
+        SELECT c.*, s.title AS seriesTitle, COALESCE(s.customCover, s.coverUrl) AS seriesCover, s.kind AS seriesKind
+        FROM chapter c JOIN series s ON s.id = c.seriesId
+        WHERE c.fetchedAtEpochMs IS NOT NULL AND s.inLibrary = 1
+        ORDER BY c.fetchedAtEpochMs DESC, c.number DESC LIMIT :limit
+        """,
+    )
+    abstract fun observeUpdates(limit: Int = 300): Flow<List<ChapterWithSeries>>
+
+    /** Último capítulo leído de cada serie, del más reciente al más antiguo. */
+    @Query(
+        """
+        SELECT c.*, s.title AS seriesTitle, COALESCE(s.customCover, s.coverUrl) AS seriesCover, s.kind AS seriesKind
+        FROM chapter c JOIN series s ON s.id = c.seriesId
+        WHERE c.readAtEpochMs IS NOT NULL AND c.readAtEpochMs = (
+          SELECT MAX(c2.readAtEpochMs) FROM chapter c2 WHERE c2.seriesId = c.seriesId
+        )
+        ORDER BY c.readAtEpochMs DESC LIMIT :limit
+        """,
+    )
+    abstract fun observeHistory(limit: Int = 300): Flow<List<ChapterWithSeries>>
+
+    @Query("UPDATE chapter SET readAtEpochMs = NULL WHERE seriesId = :seriesId")
+    abstract suspend fun clearHistory(seriesId: Long)
+
+    @Query("UPDATE chapter SET readAtEpochMs = NULL")
+    abstract suspend fun clearAllHistory()
+
+    @Query("SELECT * FROM chapter")
+    abstract suspend fun all(): List<ChapterEntity>
+
+    @Query("SELECT COUNT(*) FROM chapter WHERE isRead = 1")
+    abstract fun observeReadCount(): Flow<Int>
+
     @Query("UPDATE chapter SET pageCount = :count WHERE id = :id AND (pageCount IS NULL OR pageCount = 0)")
     abstract suspend fun setPageCountIfUnknown(id: Long, count: Int)
 
@@ -231,9 +354,15 @@ abstract class ChapterDao {
         val existing = forSeries(seriesId).associateBy { it.remoteId }
         val toInsert = mutableListOf<ChapterEntity>()
         val toUpdate = mutableListOf<ChapterEntity>()
+        // Solo son "novedades" los capítulos que aparecen en una serie que ya tenía capítulos.
+        val fetchedAt = if (existing.isEmpty()) null else System.currentTimeMillis()
         for (r in remote) {
             val local = existing[r.remoteId]
-            if (local == null) toInsert += r.copy(id = 0, seriesId = seriesId) else toUpdate += merge(local, r)
+            if (local == null) {
+                toInsert += r.copy(id = 0, seriesId = seriesId, fetchedAtEpochMs = fetchedAt)
+            } else {
+                toUpdate += merge(local, r).copy(fetchedAtEpochMs = local.fetchedAtEpochMs)
+            }
         }
         val remoteIds = remote.mapTo(HashSet()) { it.remoteId }
         val gone = existing.values.filter { it.remoteId !in remoteIds && it.downloadedPath == null }.map { it.id }
@@ -280,13 +409,100 @@ interface TrackLinkDao {
     suspend fun upsert(link: TrackLinkEntity)
 }
 
+@Dao
+interface CategoryDao {
+    @Query("SELECT * FROM category ORDER BY position, id")
+    fun observeAll(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM category ORDER BY position, id")
+    suspend fun all(): List<CategoryEntity>
+
+    @Insert
+    suspend fun insert(category: CategoryEntity): Long
+
+    @Update
+    suspend fun update(category: CategoryEntity)
+
+    @Query("DELETE FROM category WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM series_category WHERE categoryId = :id")
+    suspend fun clearCategory(id: Long)
+
+    @Query("SELECT categoryId FROM series_category WHERE seriesId = :seriesId")
+    fun observeForSeries(seriesId: Long): Flow<List<Long>>
+
+    @Query("SELECT * FROM series_category")
+    suspend fun allLinks(): List<SeriesCategoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun link(link: SeriesCategoryEntity)
+
+    @Query("DELETE FROM series_category WHERE seriesId = :seriesId AND categoryId = :categoryId")
+    suspend fun unlink(seriesId: Long, categoryId: Long)
+}
+
+@Dao
+interface AnnotationDao {
+    @Query("SELECT * FROM annotation WHERE chapterId = :chapterId ORDER BY createdAtEpochMs")
+    fun observeForChapter(chapterId: Long): Flow<List<AnnotationEntity>>
+
+    @Query(
+        """
+        SELECT a.*, s.id AS seriesId, s.title AS seriesTitle, c.title AS chapterTitle
+        FROM annotation a JOIN chapter c ON c.id = a.chapterId JOIN series s ON s.id = c.seriesId
+        ORDER BY a.createdAtEpochMs DESC
+        """,
+    )
+    fun observeAll(): Flow<List<AnnotationWithContext>>
+
+    @Query("SELECT * FROM annotation")
+    suspend fun all(): List<AnnotationEntity>
+
+    @Insert
+    suspend fun insert(annotation: AnnotationEntity): Long
+
+    @Update
+    suspend fun update(annotation: AnnotationEntity)
+
+    @Query("DELETE FROM annotation WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
+abstract class ReadingLogDao {
+    @Query("SELECT * FROM reading_log WHERE day = :day AND seriesId = :seriesId")
+    abstract suspend fun get(day: Long, seriesId: Long): ReadingLogEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun upsert(log: ReadingLogEntity)
+
+    /** Suma tiempo y páginas al día y serie indicados (sin UPSERT de SQL: Android 8 no lo tiene). */
+    @Transaction
+    open suspend fun add(day: Long, seriesId: Long, durationMs: Long, pages: Int) {
+        val current = get(day, seriesId)
+        upsert(ReadingLogEntity(day, seriesId, (current?.durationMs ?: 0) + durationMs, (current?.pages ?: 0) + pages))
+    }
+
+    @Query("SELECT * FROM reading_log")
+    abstract fun observeAll(): Flow<List<ReadingLogEntity>>
+
+    @Query("SELECT * FROM reading_log")
+    abstract suspend fun all(): List<ReadingLogEntity>
+}
+
 @Database(
-    entities = [SeriesEntity::class, ChapterEntity::class, SyncQueueEntity::class, TrackLinkEntity::class],
-    version = 2,
+    entities = [
+        SeriesEntity::class, ChapterEntity::class, SyncQueueEntity::class, TrackLinkEntity::class,
+        CategoryEntity::class, SeriesCategoryEntity::class, AnnotationEntity::class, ReadingLogEntity::class,
+    ],
+    version = 3,
     exportSchema = true,
     autoMigrations = [
         // v2: título y totales de la entrada del tracker, para mostrarlos sin conexión.
         AutoMigration(from = 1, to = 2),
+        // v3: portada propia, estado y favoritos, novedades, categorías, citas y estadísticas.
+        AutoMigration(from = 2, to = 3),
     ],
 )
 abstract class HondanaDatabase : RoomDatabase() {
@@ -294,4 +510,7 @@ abstract class HondanaDatabase : RoomDatabase() {
     abstract fun chapterDao(): ChapterDao
     abstract fun syncQueueDao(): SyncQueueDao
     abstract fun trackLinkDao(): TrackLinkDao
+    abstract fun categoryDao(): CategoryDao
+    abstract fun annotationDao(): AnnotationDao
+    abstract fun readingLogDao(): ReadingLogDao
 }

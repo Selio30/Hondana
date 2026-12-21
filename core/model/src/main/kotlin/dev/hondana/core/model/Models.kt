@@ -32,6 +32,9 @@ data class Series(
     val externalLinks: List<String> = emptyList(),
 )
 
+/** Estado de lectura que pone el usuario a una serie (como las listas de ReadEra o MAL). */
+enum class ReadingStatus { READING, PLAN_TO_READ, COMPLETED, ON_HOLD, DROPPED }
+
 enum class PublicationStatus { ONGOING, COMPLETED, HIATUS, CANCELLED, UNKNOWN }
 
 data class Chapter(

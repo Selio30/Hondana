@@ -1,5 +1,6 @@
 package dev.hondana.app.widget
 
+import dev.hondana.core.database.cover
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -68,7 +69,7 @@ class ContinueWidgetWorker(context: Context, params: WorkerParameters) : Corouti
             views.setViewVisibility(slot.root, View.VISIBLE)
             views.setTextViewText(slot.title, item.title)
             views.setContentDescription(slot.root, "Seguir leyendo ${item.title}")
-            val cover = item.coverUrl?.let { loadCover(it) }
+            val cover = item.cover?.let { loadCover(it) }
             if (cover != null) views.setImageViewBitmap(slot.cover, cover) else views.setImageViewResource(slot.cover, 0)
             val open = Intent(context, MainActivity::class.java)
                 .setAction(ContinueWidget.ACTION_CONTINUE)

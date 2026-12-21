@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.library
 
+import dev.hondana.core.database.cover
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -137,7 +138,7 @@ fun LibraryScreen(
                                 items(state.continueReading, key = { it.id }) { series ->
                                     Cover(
                                         title = series.title,
-                                        coverUrl = series.coverUrl,
+                                        coverUrl = series.cover,
                                         badge = null,
                                         modifier = Modifier.width(96.dp),
                                     ) {
@@ -164,7 +165,7 @@ fun LibraryScreen(
                 }
                 items(state.series, key = { it.series.id }) { item ->
                     val unread = if (item.chapterCount > 0) item.unreadCount else item.series.remoteUnread ?: 0
-                    Cover(item.series.title, item.series.coverUrl, badge = unread.takeIf { it > 0 }) {
+                    Cover(item.series.title, item.series.cover, badge = unread.takeIf { it > 0 }) {
                         onOpenSeries(item.series.id)
                     }
                 }

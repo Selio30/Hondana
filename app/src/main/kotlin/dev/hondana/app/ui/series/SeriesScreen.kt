@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.series
 
+import dev.hondana.core.database.cover
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -134,7 +135,7 @@ fun SeriesScreen(
                 item {
                     Row(Modifier.padding(16.dp)) {
                         AsyncImage(
-                            series?.coverUrl,
+                            series?.cover,
                             null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.width(110.dp).height(165.dp).clip(RoundedCornerShape(8.dp)),

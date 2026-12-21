@@ -1,5 +1,6 @@
 package dev.hondana.app
 
+import dev.hondana.core.database.cover
 import android.app.Application
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -34,7 +35,7 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
         // El widget "Seguir leyendo" se repinta cada vez que cambia lo último leído.
         get<CoroutineScope>().launch {
             get<HondanaDatabase>().seriesDao().observeContinueReading(limit = 3)
-                .map { list -> list.map { Triple(it.id, it.title, it.coverUrl) } }
+                .map { list -> list.map { Triple(it.id, it.title, it.cover) } }
                 .distinctUntilChanged()
                 .collect { ContinueWidget.refresh(this@HondanaApp) }
         }
