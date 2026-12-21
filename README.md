@@ -1,6 +1,6 @@
 # Hondana
 
-Lector Android de **manga** y **novela ligera** para un homelab con **Kavita** y **Suwayomi-server**, sincronizado con **MyAnimeList**. Sustituye a ReadEra + Mihon en una sola app.
+Lector Android de **manga** y **novela ligera** para un homelab con **Kavita** y **Suwayomi-server**, sincronizado con **MyAnimeList** y **AniList**. Sustituye a ReadEra + Mihon en una sola app.
 
 ## Descargar
 
@@ -20,7 +20,8 @@ Para publicar una versión: `git tag v0.6.0 && git push origin v0.6.0`. El workf
 - **Lector de novela ligera** (Readium): **5 fuentes Google Fonts incluidas** (*Merriweather, Noto Serif, Alice, Comfortaa, Roboto*) + importación de `.ttf/.otf` propias, **grosor de fuente**, alineación/guionado, sangría y espaciado de párrafos, **dos columnas en horizontal**, **8 temas** con par rápido día/noche, **pie de página persistente** (progreso, marcas de capítulo, página, %, tiempo restante, reloj y batería), barra de brillo con modo Auto, **panel flotante** con vista previa en vivo, **visor de ilustraciones** con zoom, marcador rápido en esquina, **Traducir** y proveedor configurable de diccionario (*Auto, RAE, Wiktionary, Google, DeepL, Web*), citas con notas, búsqueda, notas al pie y **lectura en voz alta** con **temporizador de apagado**.
 - **Citas y marcadores** de todos los libros en una sección, con búsqueda y exportación a Markdown.
 - **Estadísticas**: tiempo de lectura, rachas, gráfico de los últimos 14 días y series más leídas.
-- **Progreso** enviado al servidor y a **MyAnimeList** (vincular serie, estado, nota y capítulos/volúmenes leídos). Si no hay red, se guarda y se envía después.
+- **Progreso** enviado al servidor y a **MyAnimeList** y **AniList** (vincular serie, estado, nota y capítulos/volúmenes leídos; el tracker solo avanza). Si no hay red, se guarda y se envía después.
+- **Fin de volumen** en novelas: al pasar de la última página, resumen con el progreso en la serie, tiempo de lectura, citas y marcadores, y acceso directo al siguiente volumen.
 - **Descargas offline**: **cola de descargas dedicada** (pausar/reanudar, cancelar todo, concurrencia configurable), **descarga anticipada** al leer, auto-descarga de nuevos capítulos, borrado automático conservando los últimos 1–5 leídos y respetando marcadores, límite de espacio y limpieza de caché.
 - **Archivos del móvil**: abre **EPUB, CBZ y PDF** (renderizado nativo con `PdfRenderer`) desde la biblioteca o con «Abrir con Hondana», con **re-vinculación** si un archivo desaparece. Una **carpeta vigilada** importa sola lo nuevo; las subcarpetas y el `ComicInfo.xml` de los CBZ agrupan los capítulos en su serie.
 - **Copia de seguridad v2** (retrocompatible con v1) de biblioteca, progreso, categorías, citas, notas, marcadores, perfiles, vínculos con MAL, estadísticas y ajustes (sin claves ni contraseñas), más **copias automáticas programadas** con retención de las últimas N copias.
@@ -40,6 +41,7 @@ Para publicar una versión: `git tag v0.6.0 && git push origin v0.6.0`. El workf
 | 5 | Pulido: doble página, recorte, filtros, e-ink, voz alta, diccionario, widget y archivos locales | ✅ |
 | 6 | Ideas de Mihon y ReadEra: zonas de toque, páginas apaisadas, categorías, novedades, citas, búsqueda, estadísticas, copia, carpeta vigilada y bloqueo | ✅ |
 | 7 | Paridad Mihon/ReadEra: AMOLED, ficha renovada, filtros/swipe/lotes, fuentes/pie/ilustraciones EPUB, PDF nativo, cola de descargas y copias automáticas | ✅ |
+| 8 | AniList, fin de volumen en novelas, Baseline Profiles, Kavita como fuente principal, textos en `strings.xml`, tests de Room y Lint en el CI | ✅ |
 
 Diseño completo en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
@@ -48,7 +50,7 @@ Diseño completo en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 Requisitos: JDK 17+ y Android SDK (o Android Studio).
 
 ```bash
-./gradlew test assembleDebug
+./gradlew test lintDebug assembleDebug
 ```
 
 ### Firma
@@ -62,6 +64,12 @@ La clave nunca se sube al repositorio. Si se pierde, la app instalada no podrá 
 
 Opcional, para MyAnimeList: crear un cliente en <https://myanimelist.net/apiconfig> con redirect `hondana://mal-auth` y añadir `mal.clientId=…` a `local.properties` (o el secreto `MAL_CLIENT_ID` en GitHub para el CI).
 
+Opcional, para AniList: crear un cliente en <https://anilist.co/settings/developer> con redirect `hondana://anilist-auth` y añadir `anilist.clientId=…` a `local.properties` (o el secreto `ANILIST_CLIENT_ID`).
+
+### Baseline Profile
+
+Con un móvil o emulador conectado (Android 13+ o root), `./gradlew :app:generateReleaseBaselineProfile` genera el perfil en `app/src/release/generated/baselineProfiles/`; hay que subirlo al repositorio. El generador instala una build de la app con el mismo `applicationId`: mejor en un emulador que en el móvil de uso diario. `./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest` mide el arranque con y sin perfil.
+
 ## Módulos
 
 ```
@@ -74,4 +82,6 @@ source/kavita   cliente REST de Kavita
 source/suwayomi cliente GraphQL de Suwayomi
 tracker/api     interfaz Tracker
 tracker/mal     OAuth2 PKCE + API v2 de MyAnimeList
+tracker/anilist API GraphQL de AniList (login implícito)
+baselineprofile generador del Baseline Profile y benchmark de arranque
 ```

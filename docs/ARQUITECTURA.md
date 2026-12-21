@@ -61,7 +61,7 @@
 ### 3.1 Principios
 
 1. **Offline-first**: la UI solo observa **Room**. Los repositorios refrescan desde la red y escriben en Room.
-2. **Fuentes y trackers son plugins internos** detrás de interfaces comunes (`MediaSource`, `Tracker`). Añadir Komga, AniList o archivos locales no toca la UI.
+2. **Fuentes y trackers son plugins internos** detrás de interfaces comunes (`MediaSource`, `Tracker`). Añadir Komga u otro tracker no toca la UI (AniList entró así en la fase 8).
 3. **Módulos Kotlin/JVM puros** para red y lógica (testeables sin emulador y portables a KMP si algún día se quiere escritorio/iOS).
 4. **MVVM + flujo unidireccional**: `Screen (Compose) ← StateFlow ← ViewModel ← Repository ← (Room, MediaSource, Tracker)`.
 
@@ -77,6 +77,8 @@
 :source:suwayomi        JVM · cliente GraphQL de Suwayomi-server
 :tracker:api            JVM · interfaz Tracker
 :tracker:mal            JVM · OAuth2 PKCE + API v2 de MyAnimeList
+:tracker:anilist        JVM · API GraphQL de AniList
+:baselineprofile        Android test · generador del Baseline Profile y benchmark de arranque
 ```
 
 Fases posteriores: `:source:local` (EPUB/CBZ/PDF del dispositivo), `:reader:image`, `:reader:text` (Readium) como módulos propios cuando crezcan.
@@ -164,6 +166,14 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - **Emparejamiento**: (1) enlace en metadatos de Kavita, (2) track record de Suwayomi, (3) búsqueda por título y confirmación del usuario. Se guarda en `track_link`.
 - **LN por volúmenes**: en novela ligera se sincroniza `num_volumes_read` (y capítulos si MAL los tiene).
 
+### 4.3b AniList
+
+- **Registro**: cliente en <https://anilist.co/settings/developer> con *redirect URI* `hondana://anilist-auth`; `anilist.clientId=…` en `local.properties`.
+- **Login con concesión implícita**: Custom Tab → `https://anilist.co/api/v2/oauth/authorize?response_type=token` → `hondana://anilist-auth#access_token=…`. El token dura un año y no se renueva; se guarda cifrado y solo se acepta si el login se inició desde la app. Un 401 cierra la sesión.
+- **API GraphQL** (`https://graphql.anilist.co`): `Page.media(search, type: MANGA)` (búsqueda, sin sesión), `Media.mediaListEntry` y `SaveMediaListEntry`. Las novelas ligeras son `MANGA` con formato `NOVEL`.
+- **Nota**: se lee y escribe en escala 0–100 (`score(format: POINT_100)` y `scoreRaw`) para no depender del formato que el usuario tenga en AniList; en Hondana es 0–10.
+- **Varios trackers**: `TrackRepository` recibe la lista de trackers; `track_link` ya tenía la columna `tracker`, así que no hay migración. La cola envía el progreso a todos los que tengan sesión y la ficha muestra un selector cuando hay más de uno. Kavita puede traer el enlace `anilist.co/manga/{id}` como sugerencia.
+
 ### 4.4 Conectividad con el homelab
 
 - Cada servidor admite **varias URLs** (p. ej. `http://192.168.1.10:5000` en LAN y `https://kavita.tudominio` o la IP de Tailscale fuera). Se prueba en orden y se recuerda la última que funcionó.
@@ -207,6 +217,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 | **5 · Pulido** ✅ | Doble página, recorte de bordes, perfiles por serie, e-ink, TTS, diccionario, widgets, archivos locales | Experiencia superior a ambas apps |
 | **6 · Lo mejor de Mihon y ReadEra** ✅ | Zonas de toque, páginas apaisadas, categorías y estados, novedades, historial, citas, búsqueda, estadísticas, copia, carpeta vigilada, bloqueo | Todo lo que se echaba de menos de ambas |
 | **7 · Paridad completa** ✅ | AMOLED puro, ficha renovada, filtros/marcadores/swipe/lotes, perfiles/orientación/auto-scroll, fuentes y pie EPUB, ilustraciones, PDF nativo, cola de descargas y copias automáticas | Sustituto completo de Mihon + ReadEra |
+| **8 · Calidad y seguimiento** ✅ | AniList, fin de volumen LN, Baseline Profiles, Kavita como fuente principal, `strings.xml`, tests de Room/ViewModels, Lint y Dependabot | Más rápida, mantenible y con dos trackers |
 
 ## 8. Estado de la fase 1
 
@@ -265,8 +276,17 @@ Revisión directa de Mihon y ReadEra en dispositivo físico para completar la pa
 - **Lector EPUB**: 5 fuentes Google Fonts incluidas en `assets/fonts/` (*Merriweather, Noto Serif, Alice, Comfortaa, Roboto*) + importación `.ttf/.otf`, grosor de fuente, alineación y guionado, sangría/espaciado, dos columnas en horizontal (`ColumnCount.TWO`), 8 temas con par rápido día/noche, pie de página persistente (progreso, marcas de capítulo, páginas, tiempo restante, reloj y batería), barra de brillo con Auto, panel flotante en vivo, visor de ilustraciones con zoom, marcador en esquina, Traducir + proveedor de diccionario configurable y temporizador de apagado en TTS.
 - **PDF nativo, descargas y copias**: `PdfPageFetcher` con `PdfRenderer` serializado por `Mutex` y re-vinculación de archivos locales desaparecidos; cola de descargas (`DownloadsScreen`) con pausa/reanudar, concurrencia configurable, descarga anticipada (*download ahead*), retención de últimos 1–5 leídos respetando marcadores, límite de espacio y auto-descarga de nuevos capítulos; copias `.hondana` v2 (retrocompatibles con v1) y `AutoBackup` periódico con retención.
 
-## 12. Cómo compilar
+## 12. Estado de la fase 8
+
+- **Kavita como fuente principal**: Suwayomi descarga a la carpeta que lee Kavita, así que cada serie salía dos veces. `SuwayomiVisibility` (Ajustes → Biblioteca): ocultar Suwayomi (por defecto, ni se consulta), mostrar solo las series que no están en Kavita, o todas. Ocultar no borra progreso ni descargas.
+- **AniList** (§4.3b) junto a MyAnimeList.
+- **Fin de volumen** en novelas: al pasar de la última página, `VolumeEndSheet` con volúmenes leídos de la serie, tiempo acumulado (`reading_log`), citas y marcadores del volumen, trackers vinculados y botones para el siguiente volumen o la ficha.
+- **Baseline Profiles**: `profileinstaller` en la app (instala ya los perfiles de Compose y demás librerías) y módulo `:baselineprofile` con el generador (arranque y pestañas) y un benchmark de arranque en frío.
+- **Descargas**: reanudar vuelve a encolar lo pendiente, el límite de concurrencia se lee en vivo y `runCatchingCancellable` sustituye a `runCatching` para no tragarse las cancelaciones de corrutinas.
+- **Calidad**: Kotlin 2.5, OkHttp 5, Retrofit 3, targetSdk 37; Android Lint en el CI (SARIF en *Code scanning*); Dependabot; tests de migraciones de Room 1→4 (Robolectric + `MigrationTestHelper`), del DAO de series, de `LibraryRepository` y de ViewModels; pantallas grandes partidas en ficheros por responsabilidad; textos de la UI en `strings.xml` (lo generado fuera de Compose —Toasts, errores de repositorio, notificaciones— sigue en código).
+
+## 13. Cómo compilar
 
 1. Abrir la carpeta en Android Studio (o `./gradlew assembleDebug`).
-2. Opcional: añadir `mal.clientId=TU_CLIENT_ID` a `local.properties`.
+2. Opcional: añadir `mal.clientId=TU_CLIENT_ID` y `anilist.clientId=TU_CLIENT_ID` a `local.properties`.
 3. Instalar en el móvil y configurar servidores en **Ajustes**.
