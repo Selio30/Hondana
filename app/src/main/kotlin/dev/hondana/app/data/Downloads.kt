@@ -17,6 +17,9 @@ import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.ChapterFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Semaphore
@@ -40,12 +43,8 @@ sealed interface DownloadState {
 /**
  * Descargas para leer sin conexión.
  *
- * - Manga: cada página como imagen en una carpeta por capítulo (`001.jpg`, `002.png`…).
+ * - Manga: cada página como imagen en una carpeta por capítulo (`0001.jpg`, `0002.png`…).
  * - Novela ligera: el EPUB original de Kavita.
- *
- * Todo va a `Android/data/dev.hondana.app/files/downloads/{servidor}/{serie}/{capítulo}`, que Android
- * borra al desinstalar. `chapter.downloadedPath` apunta a la carpeta o al EPUB cuando está completo;
- * mientras se descarga se escribe en una ruta `.part` para no dejar capítulos a medias.
  */
 class DownloadRepository(
     private val context: Context,
@@ -59,6 +58,19 @@ class DownloadRepository(
 
     val root: File get() = File(context.getExternalFilesDir(null) ?: context.filesDir, "downloads")
 
+    private val _paused = MutableStateFlow(false)
+    val paused: StateFlow<Boolean> = _paused.asStateFlow()
+
+    @Volatile
+    private var lastQueuedIds: List<Long> = emptyList()
+
+    fun setPaused(pause: Boolean) {
+        _paused.value = pause
+        if (pause) {
+            workManager.cancelAllWorkByTag(TAG)
+        }
+    }
+
     private fun target(series: SeriesEntity, chapter: ChapterEntity): File {
         val base = File(File(File(root, safe(series.sourceId)), safe(series.remoteId)), safe(chapter.remoteId))
         return if (chapter.format == ChapterFormat.EPUB) File(base, "book.epub") else base
@@ -66,14 +78,16 @@ class DownloadRepository(
 
     /** Pone en cola los capítulos que aún no están descargados. */
     suspend fun enqueue(all: List<ChapterEntity>) {
-        val chapters = all.filter { it.sourceId != LocalLibrary.SOURCE_ID } // ya están en el móvil
+        val chapters = all.filter { it.sourceId != LocalLibrary.SOURCE_ID && it.downloadedPath == null }
         if (chapters.isEmpty()) return
-        val wifiOnly = settings.downloadOnlyWifi.first()
+        lastQueuedIds = (lastQueuedIds + chapters.map { it.id }).distinct()
+        if (_paused.value) return
+        val prefs = settings.downloads.first()
         val constraints = Constraints.Builder()
-            .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .setRequiredNetworkType(if (prefs.onlyWifi) NetworkType.UNMETERED else NetworkType.CONNECTED)
             .setRequiresStorageNotLow(true)
             .build()
-        chapters.filter { it.downloadedPath == null }.forEach { chapter ->
+        chapters.forEach { chapter ->
             val request = OneTimeWorkRequestBuilder<DownloadWorker>()
                 .setInputData(workDataOf(KEY_CHAPTER to chapter.id))
                 .setConstraints(constraints)
@@ -85,11 +99,27 @@ class DownloadRepository(
         }
     }
 
+    /** Descarga anticipada de los siguientes N capítulos sin leer a partir de [currentChapterId]. */
+    suspend fun downloadAhead(seriesId: Long, currentChapterId: Long) {
+        val count = settings.downloads.first().downloadAhead
+        if (count <= 0) return
+        val chapters = db.chapterDao().forSeries(seriesId)
+        val idx = chapters.indexOfFirst { it.id == currentChapterId }
+        if (idx < 0) return
+        val upcoming = chapters.drop(idx + 1).filter { !it.isRead && it.downloadedPath == null }.take(count)
+        if (upcoming.isNotEmpty()) enqueue(upcoming)
+    }
+
     fun cancel(chapter: ChapterEntity) = workManager.cancelUniqueWork(workName(chapter.id))
+
+    fun cancelAll() {
+        _paused.value = false
+        lastQueuedIds = emptyList()
+        workManager.cancelAllWorkByTag(TAG)
+    }
 
     /** Borra la copia local; el capítulo se seguirá pudiendo leer en línea. */
     suspend fun delete(chapters: List<ChapterEntity>) = withContext(Dispatchers.IO) {
-        // Los archivos importados del móvil no son descargas: nunca se borran desde aquí.
         chapters.filter { it.sourceId != LocalLibrary.SOURCE_ID }.forEach { chapter ->
             cancel(chapter)
             chapter.downloadedPath?.let { path -> File(path).let { if (it.isDirectory) it.deleteRecursively() else it.delete() } }
@@ -111,7 +141,6 @@ class DownloadRepository(
                 }
                 chapterId to state
             }
-                // Un fallo antiguo no debe tapar un reintento en curso.
                 .groupBy({ it.first }, { it.second })
                 .mapValues { (_, states) -> states.minBy { it.priority() } }
         }
@@ -123,15 +152,36 @@ class DownloadRepository(
     }
 
     /**
-     * Si está activado en Ajustes, borra las descargas de lo ya leído. Se conserva lo último leído
-     * de cada serie, que puede seguir abierto en el lector.
+     * Si está activado en Ajustes, borra las descargas de lo ya leído conservando los últimos
+     * [DownloadPrefs.keepLastReadCount] capítulos leídos de cada serie y respetando marcadores.
      */
     suspend fun deleteReadIfEnabled() {
-        if (!settings.deleteAfterRead.first()) return
-        val downloaded = db.chapterDao().downloaded()
-        val read = downloaded.map { it.seriesId }.distinct().flatMap { db.chapterDao().forSeries(it).filter { c -> c.isRead } }
-        val stale = staleDownloads(downloaded, read)
-        if (stale.isNotEmpty()) delete(stale)
+        val prefs = settings.downloads.first()
+        if (prefs.deleteAfterRead) {
+            val downloaded = db.chapterDao().downloaded()
+            val read = downloaded.map { it.seriesId }.distinct().flatMap { db.chapterDao().forSeries(it).filter { c -> c.isRead } }
+            val stale = staleDownloads(downloaded, read, prefs.keepLastReadCount, prefs.deleteBookmarked)
+            if (stale.isNotEmpty()) delete(stale)
+        }
+        enforceCacheLimit(prefs.maxCacheMb)
+    }
+
+    /** Si hay un límite de espacio en MB, elimina primero las descargas leídas más antiguas. */
+    suspend fun enforceCacheLimit(maxMb: Int) = withContext(Dispatchers.IO) {
+        if (maxMb <= 0) return@withContext
+        val limitBytes = maxMb * 1024L * 1024L
+        var used = usedBytes()
+        if (used <= limitBytes) return@withContext
+        val candidates = db.chapterDao().downloaded()
+            .filter { it.sourceId != LocalLibrary.SOURCE_ID && !it.bookmarked }
+            .sortedWith(compareByDescending<ChapterEntity> { it.isRead }.thenBy { it.readAtEpochMs ?: 0L })
+        for (ch in candidates) {
+            if (used <= limitBytes) break
+            val file = ch.downloadedPath?.let(::File) ?: continue
+            val size = if (file.isDirectory) file.walkBottomUp().filter { it.isFile }.sumOf { it.length() } else file.length()
+            delete(listOf(ch))
+            used -= size
+        }
     }
 
     /** Borra todas las descargas de todas las series. */
@@ -146,8 +196,11 @@ class DownloadRepository(
         root.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
     }
 
+    internal suspend fun maxConcurrent(): Int = settings.downloads.first().maxConcurrent.coerceIn(1, 4)
+
     /** Descarga un capítulo. Lo llama [DownloadWorker]; [onProgress] recibe valores de 0 a 1. */
     internal suspend fun download(chapterId: Long, onProgress: suspend (Float) -> Unit) = withContext(Dispatchers.IO) {
+        if (_paused.value) return@withContext
         val chapter = db.chapterDao().get(chapterId) ?: return@withContext
         if (chapter.downloadedPath?.let { File(it).exists() } == true) return@withContext
         val series = db.seriesDao().get(chapter.seriesId) ?: return@withContext
@@ -155,10 +208,10 @@ class DownloadRepository(
 
         if (chapter.format == ChapterFormat.EPUB) {
             onProgress(0f)
-            val cached = books.file(series, chapter) // descarga o reutiliza el que ya se abrió
+            val cached = books.file(series, chapter)
             target.parentFile?.mkdirs()
             cached.copyTo(target, overwrite = true)
-            books.evict(chapter) // ya no hace falta la copia temporal
+            books.evict(chapter)
         } else {
             val source = sources.await(series.sourceId) ?: throw IOException("Servidor ${series.sourceId} no configurado")
             val pages = source.getPages(chapter.toModel(series))
@@ -166,6 +219,7 @@ class DownloadRepository(
             val baseHeaders = source.imageHeaders()
             val tmp = File(target.path + ".part").apply { mkdirs() }
             pages.forEachIndexed { i, page ->
+                if (_paused.value) throw IOException("Descarga en pausa")
                 val existing = tmp.listFiles()?.firstOrNull { it.nameWithoutExtension == pageName(i) }
                 if (existing == null || existing.length() == 0L) {
                     val request = Request.Builder().url(page.url)
@@ -189,13 +243,23 @@ class DownloadRepository(
 
     companion object {
         /**
-         * Descargas que sobran: capítulos leídos que no son el último leído de su serie.
-         * [read] son todos los capítulos leídos de esas series, descargados o no.
+         * Descargas que sobran: capítulos leídos que no están entre los últimos [keepLast] leídos
+         * de su serie, respetando marcadores si [deleteBookmarked] es false.
          */
-        fun staleDownloads(downloaded: List<ChapterEntity>, read: List<ChapterEntity>): List<ChapterEntity> {
-            val latest = read.groupBy { it.seriesId }
-                .mapValues { (_, chapters) -> chapters.maxWithOrNull(compareBy<ChapterEntity>({ it.readAtEpochMs ?: 0L }, { it.number }))?.id }
-            return downloaded.filter { it.isRead && it.id != latest[it.seriesId] && it.sourceId != LocalLibrary.SOURCE_ID }
+        fun staleDownloads(
+            downloaded: List<ChapterEntity>,
+            read: List<ChapterEntity>,
+            keepLast: Int = 1,
+            deleteBookmarked: Boolean = false,
+        ): List<ChapterEntity> {
+            val keptIds = read.groupBy { it.seriesId }.flatMap { (_, chapters) ->
+                chapters.sortedWith(compareByDescending<ChapterEntity> { it.readAtEpochMs ?: 0L }.thenByDescending { it.number })
+                    .take(keepLast.coerceAtLeast(0))
+                    .map { it.id }
+            }.toHashSet()
+            return downloaded.filter {
+                it.isRead && it.id !in keptIds && it.sourceId != LocalLibrary.SOURCE_ID && (deleteBookmarked || !it.bookmarked)
+            }
         }
 
         const val TAG = "download"
@@ -216,16 +280,14 @@ class DownloadRepository(
             else -> "jpg"
         }
 
-        /** Nombre de carpeta seguro a partir de un id remoto (p. ej. "12/345" de Kavita). */
         fun safe(id: String): String = id.replace(Regex("[^A-Za-z0-9._-]"), "_")
 
-        /** Páginas de un capítulo descargado, en orden. */
         fun localPages(dir: File): List<File> =
             dir.listFiles()?.filter { it.isFile && it.length() > 0 }?.sortedBy { it.name }.orEmpty()
     }
 }
 
-/** Descarga un capítulo en segundo plano. Como mucho [PARALLEL] a la vez para no saturar el servidor. */
+/** Descarga un capítulo en segundo plano respetando el límite de concurrencia. */
 class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
 
     private val downloads: DownloadRepository by inject()
@@ -233,19 +295,33 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result {
         val chapterId = inputData.getLong(DownloadRepository.KEY_CHAPTER, -1)
         if (chapterId < 0) return Result.failure()
+        val parallel = downloads.maxConcurrent()
+        val limiter = semaphoreFor(parallel)
         return limiter.withPermit {
             runCatching {
                 downloads.download(chapterId) { setProgress(workDataOf(DownloadRepository.KEY_PROGRESS to it)) }
             }.fold(
                 onSuccess = { Result.success() },
-                onFailure = { if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure() },
+                onFailure = { if (downloads.paused.value) Result.success() else if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure() },
             )
         }
     }
 
     private companion object {
-        const val PARALLEL = 2
         const val MAX_ATTEMPTS = 3
-        val limiter = Semaphore(PARALLEL)
+        @Volatile private var currentSize = 2
+        @Volatile private var limiter = Semaphore(2)
+
+        fun semaphoreFor(size: Int): Semaphore {
+            if (currentSize != size) {
+                synchronized(this) {
+                    if (currentSize != size) {
+                        currentSize = size
+                        limiter = Semaphore(size)
+                    }
+                }
+            }
+            return limiter
+        }
     }
 }

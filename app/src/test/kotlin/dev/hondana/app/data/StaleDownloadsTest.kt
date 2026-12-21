@@ -23,4 +23,15 @@ class StaleDownloadsTest {
         val read = downloaded + ch(5, 1, true, 900, downloaded = false)
         assertEquals(listOf(1L, 2L), DownloadRepository.staleDownloads(downloaded, read).map { it.id })
     }
+
+    @Test fun `conserva los ultimos N leidos y protege marcadores`() {
+        val downloaded = listOf(
+            ch(1, 1, true, 100).copy(bookmarked = true),
+            ch(2, 1, true, 200),
+            ch(3, 1, true, 300),
+            ch(4, 1, true, 400),
+        )
+        assertEquals(listOf(2L), DownloadRepository.staleDownloads(downloaded, downloaded, keepLast = 2, deleteBookmarked = false).map { it.id })
+        assertEquals(listOf(1L, 2L), DownloadRepository.staleDownloads(downloaded, downloaded, keepLast = 2, deleteBookmarked = true).map { it.id })
+    }
 }

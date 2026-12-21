@@ -48,6 +48,7 @@ class LibraryUpdates(
     private val db: HondanaDatabase,
     private val settings: SettingsRepository,
     private val series: SeriesRepository,
+    private val downloads: DownloadRepository? = null,
 ) {
     data class Outcome(val newChapters: List<Pair<SeriesEntity, Int>>, val errors: Int, val checked: Int)
 
@@ -82,8 +83,19 @@ class LibraryUpdates(
 
     suspend fun check(): Outcome = coroutineScope {
         val prefs = settings.updates.first()
+        val autoDownload = settings.downloads.first().autoDownloadNew
+        val categoryLinks = if (prefs.includedCategoryIds.isNotEmpty()) {
+            db.categoryDao().allLinks().groupBy({ it.seriesId }, { it.categoryId })
+        } else emptyMap()
         val targets = db.seriesDao().library().filter { s ->
-            s.sourceId != LocalLibrary.SOURCE_ID && !(prefs.skipCompleted && s.isFinished())
+            if (s.sourceId == LocalLibrary.SOURCE_ID) return@filter false
+            if (prefs.skipCompleted && s.isFinished()) return@filter false
+            if (prefs.includedCategoryIds.isNotEmpty()) {
+                val cats = categoryLinks[s.id].orEmpty()
+                if (cats.none { it in prefs.includedCategoryIds }) return@filter false
+            }
+            if (prefs.onlyStarted && s.lastReadAtEpochMs == null) return@filter false
+            true
         }
         val start = System.currentTimeMillis()
         val gate = Semaphore(PARALLEL)
@@ -92,7 +104,9 @@ class LibraryUpdates(
                 gate.withPermit {
                     runCatching {
                         series.refresh(s.id)
-                        db.chapterDao().forSeries(s.id).count { (it.fetchedAtEpochMs ?: 0) >= start }
+                        val added = db.chapterDao().forSeries(s.id).filter { (it.fetchedAtEpochMs ?: 0) >= start }
+                        if (autoDownload && added.isNotEmpty()) downloads?.enqueue(added)
+                        added.size
                     }
                 }
             }
@@ -132,6 +146,7 @@ class LibraryUpdates(
 
     private fun constraints(prefs: UpdatePrefs) = Constraints.Builder()
         .setRequiredNetworkType(if (prefs.onlyWifi) NetworkType.UNMETERED else NetworkType.CONNECTED)
+        .setRequiresCharging(prefs.onlyCharging)
         .setRequiresBatteryNotLow(true)
         .build()
 
