@@ -31,6 +31,15 @@ Requisitos: JDK 17+ y Android SDK (o Android Studio).
 ./gradlew test assembleDebug
 ```
 
+### Firma
+
+Las versiones publicadas se firman siempre con la misma clave, para poder actualizar la app sin desinstalarla.
+
+- **Local:** añadir a `local.properties` `signing.storeFile`, `signing.storePassword` y `signing.keyAlias`, y compilar con `./gradlew assembleRelease`.
+- **CI:** secretos `HONDANA_KEYSTORE_BASE64` (el `.jks` en base64), `HONDANA_KEYSTORE_PASSWORD` y `HONDANA_KEY_ALIAS`. Sin ellos el APK se firma con una clave temporal y no se publica la Release.
+
+La clave nunca se sube al repositorio. Si se pierde, la app instalada no podrá actualizarse.
+
 Opcional, para MyAnimeList: crear un cliente en <https://myanimelist.net/apiconfig> con redirect `hondana://mal-auth` y añadir `mal.clientId=…` a `local.properties` (o el secreto `MAL_CLIENT_ID` en GitHub para el CI).
 
 ## Módulos

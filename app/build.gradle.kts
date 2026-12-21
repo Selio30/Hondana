@@ -11,6 +11,12 @@ val localProps = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
 }
 
+/** Firma de release: local.properties (signing.*) o variables de entorno HONDANA_* (CI). */
+fun signingProp(local: String, env: String): String? =
+    localProps.getProperty(local)?.takeIf { it.isNotBlank() } ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingProp("signing.storeFile", "HONDANA_KEYSTORE_PATH")?.let(::file)?.takeIf { it.exists() }
+
 android {
     namespace = "dev.hondana.app"
     compileSdk = 36
@@ -19,15 +25,29 @@ android {
         applicationId = "dev.hondana.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = (System.getenv("HONDANA_VERSION_CODE") ?: "1").toInt()
         versionName = "0.1.0"
         buildConfigField("String", "MAL_CLIENT_ID", "\"${localProps.getProperty("mal.clientId", "")}\"")
         manifestPlaceholders["malRedirectScheme"] = "hondana"
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = signingProp("signing.storePassword", "HONDANA_KEYSTORE_PASSWORD")
+                keyAlias = signingProp("signing.keyAlias", "HONDANA_KEY_ALIAS") ?: "hondana"
+                keyPassword = signingProp("signing.keyPassword", "HONDANA_KEY_PASSWORD") ?: storePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            // Sin clave configurada (forks, PRs) se firma con la clave de depuración para que compile igual.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
