@@ -1,5 +1,13 @@
 package dev.hondana.app.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.Switch
 import android.net.Uri
@@ -39,7 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.androidx.compose.koinViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -107,6 +115,33 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Espacio usado: ${state.downloadsBytes?.let(::formatBytes) ?: "…"}", Modifier.weight(1f))
                 OutlinedButton(onClick = vm::deleteAllDownloads, enabled = (state.downloadsBytes ?: 0) > 0) { Text("Borrar todo") }
+            }
+
+            Text("Capítulos nuevos", style = MaterialTheme.typography.titleMedium)
+            val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+            Text("Buscar en segundo plano", style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0 to "Nunca", 6 to "Cada 6 h", 12 to "Cada 12 h", 24 to "Cada día", 168 to "Cada semana").forEach { (hours, label) ->
+                    FilterChip(state.updates.intervalHours == hours, {
+                        vm.setUpdates { it.copy(intervalHours = hours) }
+                        if (hours > 0 && Build.VERSION.SDK_INT >= 33 &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }, label = { Text(label) })
+                }
+            }
+            if (state.updates.intervalHours > 0) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Solo con Wi-Fi", Modifier.weight(1f))
+                    Switch(checked = state.updates.onlyWifi, onCheckedChange = { v -> vm.setUpdates { it.copy(onlyWifi = v) } })
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Saltar series terminadas")
+                        Text("Finalizadas en el servidor o marcadas como completadas o abandonadas", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = state.updates.skipCompleted, onCheckedChange = { v -> vm.setUpdates { it.copy(skipCompleted = v) } })
+                }
             }
 
             state.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }

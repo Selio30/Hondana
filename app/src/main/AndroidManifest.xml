@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Aviso de capítulos nuevos (Android 13+ lo pide al activar la búsqueda periódica). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Lectura en voz alta en segundo plano (servicio multimedia con notificación). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

@@ -9,6 +9,8 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import android.widget.Toast
 import dev.hondana.app.data.LocalLibrary
+import dev.hondana.app.data.LibraryUpdates
+import dev.hondana.app.ui.HomeTab
 import dev.hondana.app.ui.OpenRequests
 import dev.hondana.app.widget.ContinueWidget
 import dev.hondana.core.database.HondanaDatabase
@@ -60,6 +62,11 @@ class MainActivity : FragmentActivity() {
 
     /** Recoge la redirección OAuth hondana://mal-auth?code=…&state=… */
     private fun handleIntent(intent: Intent?) {
+        if (intent?.action == LibraryUpdates.ACTION_OPEN_UPDATES) {
+            intent.action = null
+            OpenRequests.tab.value = HomeTab.UPDATES
+            return
+        }
         if (intent?.action == ContinueWidget.ACTION_CONTINUE) {
             val seriesId = intent.getLongExtra(ContinueWidget.EXTRA_SERIES_ID, -1)
             intent.action = null

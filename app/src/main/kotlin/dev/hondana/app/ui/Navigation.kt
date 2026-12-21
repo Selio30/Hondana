@@ -1,5 +1,25 @@
 package dev.hondana.app.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import dev.hondana.app.ui.feed.HistoryScreen
+import dev.hondana.app.ui.feed.UpdatesScreen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import dev.hondana.app.data.nextToRead
@@ -26,10 +46,58 @@ object OpenRequests {
     /** Petición pendiente (serie, capítulo). Se guarda hasta que la navegación la atiende. */
     val reader = MutableStateFlow<Pair<Long, Long>?>(null)
 
+    /** Pestaña de inicio pedida desde fuera (la notificación de capítulos nuevos). */
+    val tab = MutableStateFlow<HomeTab?>(null)
+
     /** Abre la serie por el capítulo que toca leer. */
     suspend fun continueSeries(db: HondanaDatabase, seriesId: Long) {
         val chapter = db.chapterDao().forSeries(seriesId).nextToRead() ?: return
         reader.value = seriesId to chapter.id
+    }
+}
+
+enum class HomeTab { LIBRARY, UPDATES, HISTORY }
+
+/** Inicio: biblioteca, novedades e historial con barra de pestañas abajo. */
+@Composable
+private fun HomeScreen(
+    onOpenSeries: (Long) -> Unit,
+    onRead: (seriesId: Long, chapterId: Long) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    var tab by rememberSaveable { mutableStateOf(HomeTab.LIBRARY) }
+    LaunchedEffect(Unit) {
+        OpenRequests.tab.filterNotNull().collect {
+            OpenRequests.tab.value = null
+            tab = it
+        }
+    }
+    BackHandler(enabled = tab != HomeTab.LIBRARY) { tab = HomeTab.LIBRARY }
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                listOf(
+                    Triple(HomeTab.LIBRARY, Icons.Default.CollectionsBookmark, "Biblioteca"),
+                    Triple(HomeTab.UPDATES, Icons.Default.NewReleases, "Novedades"),
+                    Triple(HomeTab.HISTORY, Icons.Default.History, "Historial"),
+                ).forEach { (t, icon, label) ->
+                    NavigationBarItem(
+                        selected = tab == t,
+                        onClick = { tab = t },
+                        icon = { Icon(icon, null) },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
+            when (tab) {
+                HomeTab.LIBRARY -> LibraryScreen(onOpenSeries = onOpenSeries, onContinue = onRead, onOpenSettings = onOpenSettings)
+                HomeTab.UPDATES -> UpdatesScreen(onOpen = onRead)
+                HomeTab.HISTORY -> HistoryScreen(onOpen = onRead)
+            }
+        }
     }
 }
 
@@ -45,9 +113,9 @@ fun HondanaNavHost() {
     }
     NavHost(navController = nav, startDestination = LibraryRoute) {
         composable<LibraryRoute> {
-            LibraryScreen(
+            HomeScreen(
                 onOpenSeries = { nav.navigate(SeriesRoute(it)) },
-                onContinue = { seriesId, chapterId -> nav.navigate(ReaderRoute(seriesId, chapterId)) },
+                onRead = { seriesId, chapterId -> nav.navigate(ReaderRoute(seriesId, chapterId)) },
                 onOpenSettings = { nav.navigate(SettingsRoute) },
             )
         }

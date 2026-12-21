@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.settings
 
+import dev.hondana.app.data.UpdatePrefs
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.BuildConfig
@@ -25,6 +26,7 @@ data class SettingsState(
     val deleteAfterRead: Boolean = false,
     /** Espacio ocupado por las descargas, en bytes; null mientras se calcula. */
     val downloadsBytes: Long? = null,
+    val updates: UpdatePrefs = UpdatePrefs(),
 )
 
 class SettingsViewModel(
@@ -47,6 +49,9 @@ class SettingsViewModel(
         }
         viewModelScope.launch {
             settings.deleteAfterRead.collect { v -> _state.update { it.copy(deleteAfterRead = v) } }
+        }
+        viewModelScope.launch {
+            settings.updates.collect { v -> _state.update { it.copy(updates = v) } }
         }
         refreshDownloadsSize()
         viewModelScope.launch {
@@ -81,6 +86,11 @@ class SettingsViewModel(
             downloads.deleteReadIfEnabled()
             refreshDownloadsSize()
         }
+    }
+
+    /** Al guardarse, HondanaApp reprograma la comprobación periódica. */
+    fun setUpdates(transform: (UpdatePrefs) -> UpdatePrefs) = viewModelScope.launch {
+        settings.saveUpdates(transform(_state.value.updates))
     }
 
     fun deleteAllDownloads() = viewModelScope.launch {
