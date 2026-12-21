@@ -1,0 +1,204 @@
+package dev.hondana.app.ui.series
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.IndeterminateCheckBox
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.hondana.app.data.ChapterDisplay
+import dev.hondana.app.data.ChapterPrefs
+import dev.hondana.app.data.ChapterSort
+import dev.hondana.app.data.TriFilter
+import dev.hondana.core.database.SeriesEntity
+
+/** Hoja de filtros, orden y vista de capítulos (por serie o guardar como predeterminado). */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun ChapterSettingsSheet(
+    prefs: ChapterPrefs,
+    onChange: ((ChapterPrefs) -> ChapterPrefs) -> Unit,
+    onSetDefault: () -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 16.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Filtrar capítulos", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            TriFilterRow("Sin leer", prefs.unread) { v -> onChange { it.copy(unread = v) } }
+            TriFilterRow("Descargados", prefs.downloaded) { v -> onChange { it.copy(downloaded = v) } }
+            TriFilterRow("Con marcador", prefs.bookmarked) { v -> onChange { it.copy(bookmarked = v) } }
+
+            Text("Ordenar por", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChapterSort.entries.forEach { sort ->
+                    FilterChip(
+                        selected = prefs.sort == sort,
+                        onClick = {
+                            onChange {
+                                if (it.sort == sort) it.copy(descending = !it.descending)
+                                else it.copy(sort = sort)
+                            }
+                        },
+                        label = {
+                            val arrow = if (prefs.sort == sort) (if (prefs.descending) " ↓" else " ↑") else ""
+                            Text(sort.label() + arrow)
+                        },
+                    )
+                }
+            }
+
+            Text("Mostrar", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChapterDisplay.entries.forEach { d ->
+                    FilterChip(
+                        selected = prefs.display == d,
+                        onClick = { onChange { it.copy(display = d) } },
+                        label = { Text(if (d == ChapterDisplay.TITLE) "Título completo" else "Número de capítulo") },
+                    )
+                }
+            }
+
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(onClick = onReset, modifier = Modifier.weight(1f)) { Text("Restablecer") }
+                OutlinedButton(onClick = { onSetDefault(); onDismiss() }, modifier = Modifier.weight(1f)) {
+                    Text("Predeterminar", maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TriFilterRow(label: String, state: TriFilter, onChange: (TriFilter) -> Unit) {
+    val icon = when (state) {
+        TriFilter.ALL -> Icons.Default.CheckBoxOutlineBlank
+        TriFilter.ONLY -> Icons.Default.CheckBox
+        TriFilter.EXCLUDE -> Icons.Default.IndeterminateCheckBox
+    }
+    val tint = when (state) {
+        TriFilter.ALL -> MaterialTheme.colorScheme.onSurfaceVariant
+        TriFilter.ONLY -> MaterialTheme.colorScheme.primary
+        TriFilter.EXCLUDE -> MaterialTheme.colorScheme.error
+    }
+    val suffix = when (state) {
+        TriFilter.ALL -> ""
+        TriFilter.ONLY -> " (solo)"
+        TriFilter.EXCLUDE -> " (excluir)"
+    }
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(state.next()) }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.padding(end = 12.dp))
+        Text("$label$suffix", style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+private fun ChapterSort.label() = when (this) {
+    ChapterSort.NUMBER -> "Número"
+    ChapterSort.UPLOAD_DATE -> "Fecha"
+    ChapterSort.SOURCE -> "Servidor"
+    ChapterSort.TITLE -> "Título"
+}
+
+/** Diálogo de notas libres de la serie (estilo Mihon MangaNotesScreen). */
+@Composable
+fun SeriesNotesDialog(
+    initialNotes: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var notes by remember(initialNotes) { mutableStateOf(initialNotes) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Notas de la serie") },
+        text = {
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                placeholder = { Text("Escribe tus notas, impresiones o recordatorios…") },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(notes); onDismiss() }) { Text("Guardar") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        },
+    )
+}
+
+/** Diálogo para editar metadatos de una serie local (estilo ReadEra). */
+@Composable
+fun EditMetadataDialog(
+    series: SeriesEntity,
+    onSave: (title: String, authors: String, genres: String, summary: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var title by remember(series.id) { mutableStateOf(series.title) }
+    var authors by remember(series.id) { mutableStateOf(series.authors) }
+    var genres by remember(series.id) { mutableStateOf(series.genres) }
+    var summary by remember(series.id) { mutableStateOf(series.summary.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Editar información") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(authors, { authors = it }, label = { Text("Autor(es)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(genres, { genres = it }, label = { Text("Géneros (separados por comas)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(summary, { summary = it }, label = { Text("Sinopsis") }, modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(title.trim().ifEmpty { series.title }, authors.trim(), genres.trim(), summary.trim()); onDismiss() },
+                enabled = title.isNotBlank(),
+            ) { Text("Guardar") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        },
+    )
+}

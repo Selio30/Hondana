@@ -1,41 +1,50 @@
 package dev.hondana.app.ui.series
 
-import dev.hondana.app.data.Covers
-import dev.hondana.core.database.CategoryEntity
-import dev.hondana.core.database.HondanaDatabase
-import dev.hondana.core.database.SeriesCategoryEntity
-import dev.hondana.core.model.ReadingStatus
-import kotlinx.coroutines.flow.map
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.hondana.app.data.AppPrefs
+import dev.hondana.app.data.ChapterPrefs
+import dev.hondana.app.data.ChapterSort
+import dev.hondana.app.data.Covers
 import dev.hondana.app.data.DownloadRepository
-import dev.hondana.app.data.LocalLibrary
-import dev.hondana.app.data.isOffline
-import dev.hondana.app.data.userMessage
 import dev.hondana.app.data.DownloadState
+import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.SeriesRepository
+import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.TrackRepository
+import dev.hondana.app.data.isOffline
 import dev.hondana.app.data.nextToRead
+import dev.hondana.app.data.userMessage
+import dev.hondana.core.database.CategoryEntity
 import dev.hondana.core.database.ChapterEntity
+import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.core.database.SeriesCategoryEntity
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.database.TrackLinkEntity
+import dev.hondana.core.model.ReadingStatus
 import dev.hondana.tracker.api.TrackSearchResult
 import dev.hondana.tracker.api.TrackStatus
 import dev.hondana.tracker.mal.malIdFromUrl
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+
+private val chapterPrefsJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 data class SeriesUi(
     val series: SeriesEntity? = null,
     val chapters: List<ChapterEntity> = emptyList(),
-    /** Orden de visualización: los más recientes primero, como en Mihon. */
-    val descending: Boolean = true,
+    val shown: List<ChapterEntity> = emptyList(),
+    val chapterPrefs: ChapterPrefs = ChapterPrefs(),
+    val appPrefs: AppPrefs = AppPrefs(),
+    val chapterQuery: String = "",
     val refreshing: Boolean = false,
     val error: String? = null,
     val track: TrackLinkEntity? = null,
@@ -44,8 +53,9 @@ data class SeriesUi(
 ) {
     val next: ChapterEntity? get() = chapters.nextToRead()
     val malId: Long? get() = series?.externalLinks?.lines()?.firstNotNullOfOrNull(::malIdFromUrl)
-    val shown: List<ChapterEntity> get() = if (descending) chapters.asReversed() else chapters
     val readCount: Int get() = chapters.count { it.isRead }
+    val descending: Boolean get() = chapterPrefs.descending
+    val genres: List<String> get() = series?.genres?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
 }
 
 /** Estado de la vinculación con MyAnimeList y de su buscador. */
@@ -68,6 +78,7 @@ class SeriesViewModel(
     private val local: LocalLibrary,
     private val db: HondanaDatabase,
     private val covers: Covers,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
 
     val categories: StateFlow<List<CategoryEntity>> =
@@ -78,6 +89,11 @@ class SeriesViewModel(
     fun setFavorite(value: Boolean) = viewModelScope.launch { db.seriesDao().setFavorite(seriesId, value) }
     fun setReadingStatus(value: ReadingStatus?) = viewModelScope.launch { db.seriesDao().setReadingStatus(seriesId, value) }
     fun resetCover() = viewModelScope.launch { covers.reset(seriesId) }
+    fun setNotes(notes: String) = viewModelScope.launch { db.seriesDao().setNotes(seriesId, notes.trim().ifEmpty { null }) }
+
+    fun updateMetadata(title: String, authors: String, genres: String, summary: String) = viewModelScope.launch {
+        db.seriesDao().updateMetadata(seriesId, title, authors, genres, summary.ifEmpty { null })
+    }
 
     fun setCategory(categoryId: Long, member: Boolean) = viewModelScope.launch {
         if (member) db.categoryDao().link(SeriesCategoryEntity(seriesId, categoryId)) else db.categoryDao().unlink(seriesId, categoryId)
@@ -94,17 +110,45 @@ class SeriesViewModel(
         db.categoryDao().delete(categoryId)
     }
 
-    private val status = MutableStateFlow(Triple(true, null as String?, true))
+    private val status = MutableStateFlow(Pair(true, null as String?))
+    private val chapterQuery = MutableStateFlow("")
 
-    val state: StateFlow<SeriesUi> = combine(
+    private val baseData = combine(
         repo.observeSeries(seriesId),
         repo.observeChapters(seriesId),
         tracks.observeLink(seriesId),
         downloads.observeStates(),
-        status,
-    ) { series, chapters, track, downloadStates, (refreshing, error, descending) ->
-        val ids = chapters.mapTo(HashSet()) { it.id }
-        SeriesUi(series, chapters, descending, refreshing, error, track, downloadStates.filterKeys { it in ids })
+        settings.app,
+    ) { series, chapters, track, downloadStates, appPrefs ->
+        BaseData(series, chapters, track, downloadStates, appPrefs)
+    }
+
+    private data class BaseData(
+        val series: SeriesEntity?,
+        val chapters: List<ChapterEntity>,
+        val track: TrackLinkEntity?,
+        val downloadStates: Map<Long, DownloadState>,
+        val appPrefs: AppPrefs,
+    )
+
+    val state: StateFlow<SeriesUi> = combine(baseData, status, chapterQuery) { d, (refreshing, error), q ->
+        val ids = d.chapters.mapTo(HashSet()) { it.id }
+        val cPrefs = d.series?.chapterPrefs?.let {
+            runCatching { chapterPrefsJson.decodeFromString(ChapterPrefs.serializer(), it) }.getOrNull()
+        } ?: d.appPrefs.defaultChapterPrefs
+        val shown = applyChapterPrefs(d.chapters, cPrefs, q)
+        SeriesUi(
+            series = d.series,
+            chapters = d.chapters,
+            shown = shown,
+            chapterPrefs = cPrefs,
+            appPrefs = d.appPrefs,
+            chapterQuery = q,
+            refreshing = refreshing,
+            error = error,
+            track = d.track,
+            downloads = d.downloadStates.filterKeys { it in ids },
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SeriesUi(refreshing = true))
 
     private val _track = MutableStateFlow(TrackUi())
@@ -112,12 +156,29 @@ class SeriesViewModel(
 
     init { refresh() }
 
+    fun setChapterQuery(q: String) { chapterQuery.value = q }
+
+    fun updateChapterPrefs(transform: (ChapterPrefs) -> ChapterPrefs) = viewModelScope.launch {
+        val updated = transform(state.value.chapterPrefs)
+        db.seriesDao().setChapterPrefs(seriesId, chapterPrefsJson.encodeToString(ChapterPrefs.serializer(), updated))
+    }
+
+    fun setChapterPrefsAsDefault() = viewModelScope.launch {
+        val current = state.value.chapterPrefs
+        settings.saveApp(state.value.appPrefs.copy(defaultChapterPrefs = current))
+        db.seriesDao().setChapterPrefs(seriesId, null)
+    }
+
+    fun resetChapterPrefs() = viewModelScope.launch {
+        db.seriesDao().setChapterPrefs(seriesId, null)
+    }
+
     fun refresh() = viewModelScope.launch {
-        status.value = status.value.copy(first = true, second = null)
+        status.value = true to null
         val error = runCatching { repo.refresh(seriesId) }.exceptionOrNull()?.let { e ->
             if (e.isOffline()) "Sin conexión: se muestran los datos guardados" else e.userMessage()
         }
-        status.value = status.value.copy(first = false, second = error)
+        status.value = false to error
         val loggedIn = tracks.isLoggedIn()
         _track.update { it.copy(loggedIn = loggedIn) }
         // Trae el estado de MAL por si se cambió desde la web; sin red se queda el guardado.
@@ -128,6 +189,8 @@ class SeriesViewModel(
 
     fun download(chapter: ChapterEntity) = viewModelScope.launch { downloads.enqueue(listOf(chapter)) }
 
+    fun downloadChapters(chapters: List<ChapterEntity>) = viewModelScope.launch { downloads.enqueue(chapters) }
+
     fun downloadUnread() = viewModelScope.launch { downloads.enqueue(state.value.chapters.filterNot { it.isRead }) }
 
     fun downloadAll() = viewModelScope.launch { downloads.enqueue(state.value.chapters) }
@@ -135,6 +198,8 @@ class SeriesViewModel(
     fun cancelDownload(chapter: ChapterEntity) = downloads.cancel(chapter)
 
     fun deleteDownload(chapter: ChapterEntity) = viewModelScope.launch { downloads.delete(listOf(chapter)) }
+
+    fun deleteDownloads(chapters: List<ChapterEntity>) = viewModelScope.launch { downloads.delete(chapters) }
 
     /** Quita de la biblioteca un libro importado del móvil y borra su copia. */
     fun removeLocal(onDone: () -> Unit) = viewModelScope.launch {
@@ -158,7 +223,6 @@ class SeriesViewModel(
         _track.update { it.copy(query = query, searching = true, message = null) }
         runCatching {
             val found = tracks.search(query)
-            // La sugerencia de la fuente va primero aunque la búsqueda por título no la encuentre.
             val suggested = _track.value.suggestedId?.takeIf { id -> found.none { it.remoteId == id } }?.let { tracks.lookup(it) }
             listOfNotNull(suggested) + found
         }.onSuccess { results ->
@@ -186,14 +250,46 @@ class SeriesViewModel(
         _track.update { it.copy(busy = false, message = error?.let { e -> "MyAnimeList: ${e.userMessage()}" } ?: success) }
     }
 
-    fun toggleOrder() { status.value = status.value.copy(third = !status.value.third) }
+    fun toggleOrder() = updateChapterPrefs { it.copy(descending = !it.descending) }
 
     fun toggleRead(chapter: ChapterEntity) = viewModelScope.launch { repo.setRead(listOf(chapter), !chapter.isRead) }
+
+    fun setReadBatch(chapters: List<ChapterEntity>, read: Boolean) = viewModelScope.launch {
+        if (chapters.isNotEmpty()) repo.setRead(chapters, read)
+    }
+
+    fun toggleBookmark(chapter: ChapterEntity) = viewModelScope.launch {
+        db.chapterDao().setBookmarked(listOf(chapter.id), !chapter.bookmarked)
+    }
+
+    fun setBookmarkBatch(chapters: List<ChapterEntity>, bookmarked: Boolean) = viewModelScope.launch {
+        if (chapters.isNotEmpty()) db.chapterDao().setBookmarked(chapters.map { it.id }, bookmarked)
+    }
 
     /** Marca como leídos todos los capítulos anteriores al dado (en orden de lectura). */
     fun markPreviousRead(chapter: ChapterEntity) = viewModelScope.launch {
         val chapters = state.value.chapters
         val previous = chapters.take(chapters.indexOfFirst { it.id == chapter.id }).filterNot { it.isRead }
         if (previous.isNotEmpty()) repo.setRead(previous, true)
+    }
+
+    companion object {
+        fun applyChapterPrefs(chapters: List<ChapterEntity>, prefs: ChapterPrefs, query: String): List<ChapterEntity> {
+            val q = query.trim()
+            val filtered = chapters.filter { c ->
+                prefs.unread.matches(!c.isRead) &&
+                    prefs.downloaded.matches(c.downloadedPath != null) &&
+                    prefs.bookmarked.matches(c.bookmarked) &&
+                    (q.isBlank() || c.title.contains(q, ignoreCase = true) || c.number.toString().contains(q))
+            }
+            val comparator: Comparator<ChapterEntity> = when (prefs.sort) {
+                ChapterSort.NUMBER -> compareBy({ it.volume ?: 0f }, { it.number }, { it.id })
+                ChapterSort.UPLOAD_DATE -> compareBy({ it.uploadedAtEpochMs ?: 0L }, { it.number }, { it.id })
+                ChapterSort.SOURCE -> compareBy { it.id }
+                ChapterSort.TITLE -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            }
+            val sorted = filtered.sortedWith(comparator)
+            return if (prefs.descending) sorted.asReversed() else sorted
+        }
     }
 }
