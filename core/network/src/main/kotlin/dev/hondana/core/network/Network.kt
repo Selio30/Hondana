@@ -21,6 +21,7 @@ object HttpClients {
     fun base(debug: Boolean = false): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        .addNetworkInterceptor(CleartextLocalOnlyInterceptor())
         .apply {
             if (debug) {
                 addInterceptor(

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Kavita y Suwayomi suelen servirse por HTTP dentro de la LAN o de Tailscale.
-  Se permite texto plano; fuera de casa usa HTTPS (proxy inverso) o VPN.
-  TODO fase 4: restringir a rangos privados/Tailscale cuando se conozcan las URLs definitivas.
+  Kavita y Suwayomi suelen servirse por HTTP dentro de la LAN o de Tailscale. Este fichero no admite
+  rangos de IP, así que aquí se permite el texto plano y la restricción real está en el cliente OkHttp
+  (core/network, CleartextLocalOnlyInterceptor): HTTP solo hacia loopback, LAN, enlace local, IPv6 ULA
+  y Tailscale (100.64.0.0/10). Fuera de casa, HTTPS (proxy inverso) o VPN.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">

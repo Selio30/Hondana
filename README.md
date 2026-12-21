@@ -26,7 +26,7 @@ Para publicar una versión: `git tag v0.6.0 && git push origin v0.6.0`. El workf
 - **Copia de seguridad v2** (retrocompatible con v1) de biblioteca, progreso, categorías, citas, notas, marcadores, perfiles, vínculos con MAL, estadísticas y ajustes (sin claves ni contraseñas), más **copias automáticas programadas** con retención de las últimas N copias.
 - **Bloqueo** con huella, cara o PIN del móvil, y contenido oculto en apps recientes.
 - **Widget «Seguir leyendo»** con las tres últimas series, para continuar con un toque.
-- **Credenciales cifradas** con Android Keystore (API key de Kavita, contraseña de Suwayomi y sesión de MAL). Compatible con autorrelleno de Bitwarden.
+- **Credenciales cifradas** con Android Keystore (API key de Kavita, contraseña de Suwayomi y sesión de MAL). Compatible con autorrelleno de Bitwarden. **HTTP sin cifrar solo en la red local** (LAN y Tailscale); fuera de casa, HTTPS.
 
 ## Estado
 

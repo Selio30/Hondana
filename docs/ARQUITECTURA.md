@@ -167,12 +167,12 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 ### 4.4 Conectividad con el homelab
 
 - Cada servidor admite **varias URLs** (p. ej. `http://192.168.1.10:5000` en LAN y `https://kavita.tudominio` o la IP de Tailscale fuera). Se prueba en orden y se recuerda la última que funcionó.
-- Se permite HTTP solo para IPs privadas/Tailscale (`network_security_config`); fuera de casa, HTTPS o VPN.
+- HTTP sin cifrar solo hacia la red local: loopback, rangos privados, enlace local, IPv6 ULA y Tailscale (`100.64.0.0/10`). Como `network_security_config` no admite rangos de IP, lo impone `CleartextLocalOnlyInterceptor` en el cliente OkHttp común (`core/network`), con la IP a la que se conecta de verdad y antes de enviar cabeceras; fuera de casa, HTTPS o VPN.
 
 ### 4.5 Despliegue de referencia
 
 - Kavita y Suwayomi en Docker, publicados por HTTPS a través de Nginx Proxy Manager con un certificado comodín.
-- URLs públicas (funcionan dentro y fuera de casa si el DNS de la LAN apunta al proxy): `https://kavita.example.com` (Kavita) y `https://suwayomi.example.com` (Suwayomi).
+- URLs públicas por HTTPS (funcionan dentro y fuera de casa si el DNS de la LAN apunta al proxy), una para Kavita y otra para Suwayomi.
 - Suwayomi con autenticación `SIMPLE_LOGIN`: la app usa la mutación GraphQL `login` (JWT con `accessToken` + `refreshToken`), compatible también con `UI_LOGIN`.
 - Detalles internos (IPs, puertos, usuarios) en `docs/HOMELAB.local.md`, que no se sube al repositorio.
 
@@ -184,13 +184,15 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - Ruta: `Android/data/dev.hondana.app/files/downloads/{servidor}/{serie}/{capítulo}`; se borra al desinstalar.
 - El lector usa la copia local si existe (`downloadedPath`), con o sin red; el progreso hecho offline va a `sync_queue` como siempre.
 - Ficha: icono por capítulo (descargar / progreso, toca para cancelar / descargado, toca para borrar / error, toca para reintentar) y menú "Descargar no leídos", "Descargar todo", "Borrar descargas de esta serie". Ajustes: solo Wi-Fi, espacio usado y "Borrar todo".
-- Opción "Borrar lo ya leído": tras cada sincronización y al abrir la app se borran las descargas de capítulos leídos, salvo el último leído de cada serie (puede seguir abierto). Pendiente: límite de espacio.
+- Opción "Borrar lo ya leído": tras cada sincronización y al abrir la app se borran las descargas de capítulos leídos, salvo el último leído de cada serie (puede seguir abierto). El límite de espacio llegó en la fase 7.
 
 ## 6. Seguridad
 
 - La API key de Kavita, la contraseña de Suwayomi y los tokens de MAL se guardan cifrados con **AES-256-GCM** usando una clave del **Android Keystore** (`hondana_secrets`, no exportable). Formato `enc1:` + Base64(IV + texto cifrado), en DataStore.
 - Los valores antiguos en texto plano se cifran solos al arrancar la app (`encryptLegacySecrets`). Si la clave se pierde (p. ej. restaurar en otro móvil), el valor se descarta y se pide de nuevo, sin fallar.
 - Nunca se escriben secretos en logs.
+- HTTP sin cifrar solo en la red local (ver §4.4), así la API key de Kavita o la contraseña de Suwayomi no salen en claro a Internet.
+- Copia automática de Android con reglas propias (`backup_rules.xml` y `data_extraction_rules.xml`): se copian base de datos, ajustes, portadas y fuentes; se excluyen la caché de EPUB, las descargas, las copias de archivos del móvil (solo viajan en la transferencia directa entre móviles) y los tokens de MAL, que no se podrían descifrar.
 - El `client_id` de MAL y cualquier secreto van en `local.properties` (ignorado por git).
 
 ## 7. Hoja de ruta
@@ -199,10 +201,10 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 |------|-----------|-----------|
 | **0 · Esqueleto** ✅ | Módulos, clientes Kavita/Suwayomi/MAL, pantallas base | Compila, conecta y lista series |
 | **1 · MVP manga** ✅ | Room como fuente de verdad, ficha de serie, lector de imágenes (paginado + vertical), progreso a servidor | Sustituye a Mihon para lectura desde Suwayomi |
-| **2 · Novela ligera** | Descarga de EPUB desde Kavita, lector Readium, temas y tipografía, progreso a Kavita | Sustituye a ReadEra para tu biblioteca Kavita |
-| **3 · MyAnimeList** | Login, emparejamiento, sincronización automática, edición de estado en ficha | Listas MAL siempre al día |
-| **4 · Offline** | Descargas WorkManager, cola de sincronización, gestión de espacio | Lectura sin conexión |
-| **5 · Pulido** | Doble página, recorte de bordes, perfiles por serie, e-ink, TTS, diccionario, widgets, archivos locales | Experiencia superior a ambas apps |
+| **2 · Novela ligera** ✅ | Descarga de EPUB desde Kavita, lector Readium, temas y tipografía, progreso a Kavita | Sustituye a ReadEra para tu biblioteca Kavita |
+| **3 · MyAnimeList** ✅ | Login, emparejamiento, sincronización automática, edición de estado en ficha | Listas MAL siempre al día |
+| **4 · Offline** ✅ | Descargas WorkManager, cola de sincronización, gestión de espacio | Lectura sin conexión |
+| **5 · Pulido** ✅ | Doble página, recorte de bordes, perfiles por serie, e-ink, TTS, diccionario, widgets, archivos locales | Experiencia superior a ambas apps |
 | **6 · Lo mejor de Mihon y ReadEra** ✅ | Zonas de toque, páginas apaisadas, categorías y estados, novedades, historial, citas, búsqueda, estadísticas, copia, carpeta vigilada, bloqueo | Todo lo que se echaba de menos de ambas |
 | **7 · Paridad completa** ✅ | AMOLED puro, ficha renovada, filtros/marcadores/swipe/lotes, perfiles/orientación/auto-scroll, fuentes y pie EPUB, ilustraciones, PDF nativo, cola de descargas y copias automáticas | Sustituto completo de Mihon + ReadEra |
 
@@ -229,7 +231,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - **Diccionario**: al seleccionar texto en una novela aparece «Diccionario» en el menú (junto a Copiar o Traducir). Abre la RAE si el libro está en español y Wiktionary en su idioma si no (`Dictionary`), en una pestaña del navegador.
 - **Archivos del móvil**: botón de archivo en la biblioteca y «Abrir con Hondana» desde el gestor de archivos, para EPUB y CBZ. `LocalLibrary` copia el archivo a `files/local/{uuid}/` (los CBZ se extraen a páginas numeradas en orden natural), saca título, autor, sinopsis y portada del EPUB, y crea una serie de la fuente `local` con un único capítulo ya "descargado". Esa fuente no se refresca ni envía progreso a ningún servidor (la cola lo descarta), sus archivos no los tocan el borrado de descargas ni el de lo ya leído, y se puede vincular con MyAnimeList como cualquier otra. Desde la ficha se quita de la biblioteca y se borra la copia.
 - **Widget «Seguir leyendo»** para la pantalla de inicio: las tres últimas series leídas con su portada (cargada con Coil y la autenticación de su servidor). Un toque abre el lector en el capítulo que toca (`OpenRequests`). Se repinta solo cuando cambia lo último leído.
-- Pendiente: perfiles de lector por serie más allá del modo y límite de espacio para descargas.
+- Los perfiles de lector por serie completos y el límite de espacio para descargas se completaron en la fase 7.
 
 ## 10. Estado de la fase 6
 
