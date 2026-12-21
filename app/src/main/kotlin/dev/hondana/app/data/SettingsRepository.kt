@@ -8,6 +8,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 
 private val Context.settingsStore by preferencesDataStore("settings")
 
@@ -40,6 +41,15 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun current(): ServerSettings = servers.first()
 
+    /** Ajustes del lector de novela (tema, tipografía…), guardados como JSON. */
+    val book: Flow<BookSettings> = context.settingsStore.data.map { p ->
+        p[BOOK]?.let { runCatching { json.decodeFromString(BookSettings.serializer(), it) }.getOrNull() } ?: BookSettings()
+    }
+
+    suspend fun saveBook(settings: BookSettings) {
+        context.settingsStore.edit { it[BOOK] = json.encodeToString(BookSettings.serializer(), settings) }
+    }
+
     suspend fun save(s: ServerSettings) {
         context.settingsStore.edit { p ->
             p.putOrRemove(KAVITA_URL, s.kavitaUrl)
@@ -65,5 +75,7 @@ class SettingsRepository(private val context: Context) {
         val SUWA_USER = stringPreferencesKey("suwayomi_user")
         val SUWA_PASS = stringPreferencesKey("suwayomi_password")
         val SUWA_AUTH = stringPreferencesKey("suwayomi_auth")
+        val BOOK = stringPreferencesKey("book_reader")
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }
 }

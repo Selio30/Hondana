@@ -196,6 +196,10 @@ abstract class ChapterDao {
     @Query("UPDATE chapter SET isRead = :read, lastPageRead = CASE WHEN :read THEN COALESCE(pageCount, lastPageRead) ELSE 0 END WHERE id IN (:ids)")
     abstract suspend fun setRead(ids: List<Long>, read: Boolean)
 
+    /** Posición exacta dentro del capítulo (Locator de Readium en JSON para los EPUB). */
+    @Query("UPDATE chapter SET locator = :locator WHERE id = :id")
+    abstract suspend fun updateLocator(id: Long, locator: String?)
+
     @Query("UPDATE chapter SET pageCount = :count WHERE id = :id AND (pageCount IS NULL OR pageCount = 0)")
     abstract suspend fun setPageCountIfUnknown(id: Long, count: Int)
 
