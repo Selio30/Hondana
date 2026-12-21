@@ -2,6 +2,7 @@ package dev.hondana.app.ui.reader
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.hondana.app.data.Covers
 import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.MangaSettings
 import dev.hondana.app.data.SettingsRepository
@@ -79,6 +80,7 @@ class ReaderViewModel(
     private val seriesRepository: SeriesRepository,
     private val appScope: CoroutineScope,
     private val settingsRepository: SettingsRepository,
+    private val covers: Covers,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ReaderUi())
@@ -184,6 +186,9 @@ class ReaderViewModel(
         _state.update { it.copy(mode = mode) }
         viewModelScope.launch { seriesRepository.setReadingMode(seriesId, mode) }
     }
+
+    /** Usa la página como portada de la serie. */
+    suspend fun setCover(bitmap: android.graphics.Bitmap) = covers.set(seriesId, bitmap)
 
     fun updateSettings(transform: (MangaSettings) -> MangaSettings) {
         val updated = transform(_state.value.settings)

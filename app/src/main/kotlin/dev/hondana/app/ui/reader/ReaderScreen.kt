@@ -1,5 +1,26 @@
 package dev.hondana.app.ui.reader
 
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.platform.LocalContext
+import coil3.request.maxBitmapSize
+import dev.hondana.app.data.ChapterGaps
+import dev.hondana.app.data.TapAction
+import dev.hondana.app.data.TapZones
+import dev.hondana.app.data.TintMode
+import dev.hondana.app.data.userMessage
+import kotlinx.coroutines.delay
 import android.app.Activity
 import android.content.res.Configuration
 import androidx.compose.foundation.horizontalScroll
@@ -96,8 +117,6 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-/** Zona de la pantalla tocada en el lector. */
-private enum class TapZone { PREV, NEXT, MENU }
 
 @Composable
 fun ReaderScreen(
@@ -113,8 +132,29 @@ fun ReaderScreen(
     ImmersiveMode(hideBars = !showUi)
     val settings = state.settings
     val look = remember(settings) { PageLook.from(settings) }
+    val context = LocalContext.current
+    val actionScope = rememberCoroutineScope()
+    var menuPage by remember { mutableStateOf<ReaderItem.Page?>(null) }
+    val rtl = state.mode == ReadingMode.PAGED_RTL
+    fun actionAt(pos: Offset, size: IntSize, vertical: Boolean): TapAction =
+        TapZones.actionAt(settings.tapLayout, settings.tapInvert, pos.x / size.width.coerceAtLeast(1), pos.y / size.height.coerceAtLeast(1), rtl, vertical)
+
+    // Destello al pasar página (pantallas e-ink): cada N cambios de página, un instante en negro o blanco.
+    var flashOn by remember { mutableStateOf(false) }
+    var turns by remember { mutableIntStateOf(0) }
+    LaunchedEffect(state.currentIndex) {
+        turns++
+        if (!settings.flash || turns <= 1 || (turns - 1) % settings.flashEvery.coerceAtLeast(1) != 0) return@LaunchedEffect
+        try {
+            flashOn = true
+            delay(FLASH_MS)
+        } finally {
+            flashOn = false
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(if (settings.eink) Color.White else Color.Black)) {
+        Box(Modifier.fillMaxSize().tint(settings)) {
         when {
             state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             state.message != null -> Text(
@@ -134,11 +174,14 @@ fun ReaderScreen(
                     }
                     VolumeKeyHandler { dir -> scroll(dir) }
                     SliderJump(state) { scope.launch { list.scrollToItem(it) } }
-                    VerticalReader(state, list, look, gap = state.mode == ReadingMode.VERTICAL) { zone ->
-                        when (zone) {
-                            TapZone.MENU -> showUi = !showUi
-                            TapZone.NEXT -> scroll(+1)
-                            TapZone.PREV -> scroll(-1)
+                    VerticalReader(
+                        state, list, look, gap = state.mode == ReadingMode.VERTICAL,
+                        onLongPress = { menuPage = it },
+                    ) { pos, size ->
+                        when (actionAt(pos, size, vertical = true)) {
+                            TapAction.MENU -> showUi = !showUi
+                            TapAction.NEXT -> scroll(+1)
+                            TapAction.PREV -> scroll(-1)
                         }
                     }
                 } else {
@@ -147,17 +190,14 @@ fun ReaderScreen(
                     // Páginas apaisadas detectadas al cargar: en doble página van solas.
                     val wide = remember { mutableStateMapOf<String, Boolean>() }
                     val wideKeys = wide.filterValues { it }.keys.toSet()
-                    val spreads = remember(state.items, double, settings.coverAlone, wideKeys) {
-                        if (!double) state.items.indices.map { listOf(it) }
-                        else Spreads.build(
-                            state.items.map { item ->
-                                when (item) {
-                                    is ReaderItem.Page -> Spreads.Slot(item.chapterId, item.index, item.key() in wideKeys)
-                                    is ReaderItem.Transition -> Spreads.Slot(item.chapterId, null)
-                                }
-                            },
-                            settings.coverAlone,
-                        )
+                    val spreads = remember(state.items, double, settings.coverAlone, settings.widePages, rtl, wideKeys) {
+                        val slots = state.items.map { item ->
+                            when (item) {
+                                is ReaderItem.Page -> Spreads.Slot(item.chapterId, item.index, item.key() in wideKeys)
+                                is ReaderItem.Transition -> Spreads.Slot(item.chapterId, null)
+                            }
+                        }
+                        if (double) Spreads.build(slots, settings.coverAlone) else Spreads.single(slots, settings.widePages, rtl)
                     }
                     val latestIndex = rememberUpdatedState(state.currentIndex)
                     val pager = rememberPagerState(initialPage = Spreads.indexOf(spreads, state.startIndex)) { spreads.size }
@@ -165,26 +205,30 @@ fun ReaderScreen(
                         // Al cambiar los pliegos (girar el móvil, página apaisada…) se sigue en la misma página.
                         val target = Spreads.indexOf(spreads, latestIndex.value)
                         if (target != pager.currentPage) pager.scrollToPage(target)
-                        snapshotFlow { pager.currentPage }.collect { page -> spreads.getOrNull(page)?.let { vm.onPosition(it.last()) } }
+                        snapshotFlow { pager.currentPage }.collect { page -> spreads.getOrNull(page)?.let { vm.onPosition(it.last().item) } }
                     }
                     fun turn(dir: Int) = scope.launch { pager.go(dir, animate = !settings.eink) }
                     VolumeKeyHandler { dir -> turn(dir) }
                     SliderJump(state) { scope.launch { pager.scrollToPage(Spreads.indexOf(spreads, it)) } }
                     PagedReader(
                         state, pager, spreads, look,
-                        rtl = state.mode == ReadingMode.PAGED_RTL,
+                        rtl = rtl,
                         single = !double,
                         onWide = { key, isWide -> if (wide[key] != isWide) wide[key] = isWide },
-                    ) { zone ->
-                        when (zone) {
-                            TapZone.MENU -> showUi = !showUi
-                            TapZone.NEXT -> turn(+1)
-                            TapZone.PREV -> turn(-1)
+                        onLongPress = { menuPage = it },
+                    ) { pos, size ->
+                        when (actionAt(pos, size, vertical = false)) {
+                            TapAction.MENU -> showUi = !showUi
+                            TapAction.NEXT -> turn(+1)
+                            TapAction.PREV -> turn(-1)
                         }
                     }
                 }
             }
         }
+        }
+
+        if (flashOn) Box(Modifier.fillMaxSize().background(if (settings.flashWhite) Color.White else Color.Black))
 
         if (settings.dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = settings.dim)))
 
@@ -202,6 +246,73 @@ fun ReaderScreen(
     if (showSettings) {
         ReaderSettingsSheet(state.mode, settings, vm::setMode, vm::updateSettings) { showSettings = false }
     }
+
+    menuPage?.let { page ->
+        PageMenu(
+            page = page,
+            onDismiss = { menuPage = null },
+            onAction = { action ->
+                menuPage = null
+                actionScope.launch {
+                    val message = runCatching {
+                        val bitmap = PageActions.bitmap(context, page.ref.url)
+                        val name = "${state.series?.title.orEmpty()} - ${state.chapters.firstOrNull { it.id == page.chapterId }?.title.orEmpty()} - p${page.index + 1}"
+                        when (action) {
+                            PageAction.SAVE -> "Guardada en ${PageActions.save(context, bitmap, name)}"
+                            PageAction.SHARE -> { PageActions.share(context, PageActions.shareableUri(context, bitmap)); null }
+                            PageAction.COPY -> { PageActions.copy(context, PageActions.shareableUri(context, bitmap)); "Página copiada" }
+                            PageAction.COVER -> { vm.setCover(bitmap); "Portada de la serie cambiada" }
+                        }
+                    }.getOrElse { "No se pudo: ${it.userMessage()}" }
+                    message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                }
+            },
+        )
+    }
+}
+
+private enum class PageAction { SAVE, SHARE, COPY, COVER }
+
+/** Menú de la pulsación larga sobre una página. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PageMenu(page: ReaderItem.Page, onDismiss: () -> Unit, onAction: (PageAction) -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp)) {
+            Text("Página ${page.index + 1}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            listOf(
+                Triple(PageAction.SAVE, Icons.Default.Download, "Guardar en el móvil"),
+                Triple(PageAction.SHARE, Icons.Default.Share, "Compartir"),
+                Triple(PageAction.COPY, Icons.Default.ContentCopy, "Copiar imagen"),
+                Triple(PageAction.COVER, Icons.Default.Image, "Usar como portada de la serie"),
+            ).forEach { (action, icon, label) ->
+                ListItem(
+                    headlineContent = { Text(label) },
+                    leadingContent = { Icon(icon, null) },
+                    modifier = Modifier.clickable { onAction(action) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+    }
+}
+
+/** Filtro de color sobre las páginas, mezclado con el modo elegido. */
+private fun Modifier.tint(s: MangaSettings): Modifier =
+    if (s.tintAlpha <= 0f) this else this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            drawRect(Color(s.tintColor).copy(alpha = s.tintAlpha), blendMode = s.tintMode.blend())
+        }
+
+private fun TintMode.blend(): BlendMode = when (this) {
+    TintMode.NORMAL -> BlendMode.SrcOver
+    TintMode.MULTIPLY -> BlendMode.Multiply
+    TintMode.SCREEN -> BlendMode.Screen
+    TintMode.OVERLAY -> BlendMode.Overlay
+    TintMode.LIGHTEN -> BlendMode.Lighten
+    TintMode.DARKEN -> BlendMode.Darken
 }
 
 /** Cómo se pinta cada página según los ajustes: escalado, recorte y filtro de color. */
@@ -300,32 +411,41 @@ private fun SliderJump(@Suppress("UNUSED_PARAMETER") state: ReaderUi, jump: (Int
 private fun PagedReader(
     state: ReaderUi,
     pager: PagerState,
-    spreads: List<List<Int>>,
+    spreads: List<List<Spreads.Part>>,
     look: PageLook,
     rtl: Boolean,
     single: Boolean,
     onWide: (String, Boolean) -> Unit,
-    onTap: (TapZone) -> Unit,
+    onLongPress: (ReaderItem.Page) -> Unit,
+    onTap: (Offset, IntSize) -> Unit,
 ) {
     HorizontalPager(
         state = pager,
         reverseLayout = rtl,
         beyondViewportPageCount = 2, // precarga de las páginas vecinas
-        key = { i -> spreads.getOrNull(i)?.joinToString("+") { state.items.getOrNull(it)?.key().orEmpty() } ?: "s$i" },
+        key = { i -> spreads.getOrNull(i)?.joinToString("+") { state.items.getOrNull(it.item)?.key().orEmpty() + it.half.name } ?: "s$i" },
         modifier = Modifier.fillMaxSize(),
     ) { index ->
-        val members = spreads.getOrNull(index).orEmpty().mapNotNull { state.items.getOrNull(it) }
-        val transition = members.singleOrNull() as? ReaderItem.Transition
+        val parts = spreads.getOrNull(index).orEmpty()
+        val transition = parts.singleOrNull()?.let { state.items.getOrNull(it.item) } as? ReaderItem.Transition
         if (transition != null) {
-            TransitionPage(transition, state.loadingNext, Modifier.fillMaxSize()) { x, width -> onTap(zoneFor(x, width, rtl)) }
+            TransitionPage(transition, state.loadingNext, Modifier.fillMaxSize(), onTap)
             return@HorizontalPager
         }
-        val pages = members.filterIsInstance<ReaderItem.Page>()
-        // En RTL, tocar a la izquierda avanza (como pasar la página de un manga).
-        ZoomablePage(Modifier.fillMaxSize(), onTap = { x, width -> onTap(zoneFor(x, width, rtl)) }) {
+        val pages = parts.mapNotNull { part -> (state.items.getOrNull(part.item) as? ReaderItem.Page)?.let { it to part.half } }
+        ZoomablePage(
+            Modifier.fillMaxSize(),
+            onTap = onTap,
+            onLongPress = { pos, size ->
+                // En doble página, la mitad de la pantalla pulsada (en RTL la primera va a la derecha).
+                val ordered = if (rtl) pages.reversed() else pages
+                val page = if (ordered.size == 2 && pos.x >= size.width / 2f) ordered[1] else ordered.firstOrNull()
+                page?.let { onLongPress(it.first) }
+            },
+        ) {
             if (pages.size == 2) {
                 // Manga: la primera página a la derecha. Cada una pegada al lomo.
-                val ordered = if (rtl) pages.reversed() else pages
+                val ordered = (if (rtl) pages.reversed() else pages).map { it.first }
                 Row(Modifier.fillMaxSize()) {
                     ordered.forEachIndexed { i, page ->
                         PageImage(
@@ -337,18 +457,19 @@ private fun PagedReader(
                     }
                 }
             } else {
-                val page = pages.firstOrNull() ?: return@ZoomablePage
-                val report = { w: Int, h: Int -> onWide(page.key(), w > h) }
+                val (page, half) = pages.firstOrNull() ?: return@ZoomablePage
+                // Solo la imagen entera dice si es apaisada (una mitad o la girada darían otra cosa).
+                val report = if (half == Spreads.Half.FULL) { w: Int, h: Int -> onWide(page.key(), w > h) } else null
                 when {
                     !single || look.scale == PageScale.FIT_SCREEN ->
-                        PageImage(page, look, ContentScale.Fit, Modifier.fillMaxSize(), onSize = report)
+                        PageImage(page, look, ContentScale.Fit, Modifier.fillMaxSize(), half = half, onSize = report)
                     look.scale == PageScale.FIT_WIDTH ->
                         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                            PageImage(page, look, ContentScale.FillWidth, Modifier.fillMaxWidth(), onSize = report)
+                            PageImage(page, look, ContentScale.FillWidth, Modifier.fillMaxWidth(), half = half, onSize = report)
                         }
                     else ->
                         Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState(if (rtl) Int.MAX_VALUE else 0))) {
-                            PageImage(page, look, ContentScale.FillHeight, Modifier.fillMaxHeight(), onSize = report)
+                            PageImage(page, look, ContentScale.FillHeight, Modifier.fillMaxHeight(), half = half, onSize = report)
                         }
                 }
             }
@@ -357,42 +478,48 @@ private fun PagedReader(
 }
 
 @Composable
-private fun VerticalReader(state: ReaderUi, list: LazyListState, look: PageLook, gap: Boolean, onTap: (TapZone) -> Unit) {
-    var height by remember { mutableIntStateOf(1) }
+private fun VerticalReader(
+    state: ReaderUi,
+    list: LazyListState,
+    look: PageLook,
+    gap: Boolean,
+    onLongPress: (ReaderItem.Page) -> Unit,
+    onTap: (Offset, IntSize) -> Unit,
+) {
+    var size by remember { mutableStateOf(IntSize(1, 1)) }
+    val items by rememberUpdatedState(state.items)
     LazyColumn(
         state = list,
         verticalArrangement = Arrangement.spacedBy(if (gap) 6.dp else 0.dp),
-        modifier = Modifier.fillMaxSize().onSizeChanged { height = it.height }.pointerInput(Unit) {
-            detectTapGestures { offset ->
-                onTap(
-                    when {
-                        offset.y < height / 3f -> TapZone.PREV
-                        offset.y > height * 2f / 3f -> TapZone.NEXT
-                        else -> TapZone.MENU
-                    },
-                )
-            }
+        modifier = Modifier.fillMaxSize().onSizeChanged { size = it }.pointerInput(Unit) {
+            detectTapGestures(
+                onTap = { onTap(it, size) },
+                onLongPress = { offset ->
+                    val hit = list.layoutInfo.visibleItemsInfo.firstOrNull { offset.y >= it.offset && offset.y < it.offset + it.size }
+                    (hit?.let { items.getOrNull(it.index) } as? ReaderItem.Page)?.let(onLongPress)
+                },
+            )
         },
     ) {
         itemsIndexed(state.items, key = { _, item -> item.key() }) { _, item ->
             when (item) {
-                is ReaderItem.Page -> PageImage(item, look, ContentScale.FillWidth, Modifier.fillMaxWidth().heightIn(min = 200.dp))
+                is ReaderItem.Page -> PageImage(item, look, ContentScale.FillWidth, Modifier.fillMaxWidth().heightIn(min = 200.dp), tall = true)
                 is ReaderItem.Transition -> TransitionPage(item, state.loadingNext, Modifier.fillMaxWidth().height(320.dp), onTap = null)
             }
         }
     }
 }
 
-private fun zoneFor(x: Float, width: Int, rtl: Boolean): TapZone = when {
-    x < width / 3f -> if (rtl) TapZone.NEXT else TapZone.PREV
-    x > width * 2f / 3f -> if (rtl) TapZone.PREV else TapZone.NEXT
-    else -> TapZone.MENU
-}
 
 // ---------- Páginas ----------
 
 @Composable
-private fun ZoomablePage(modifier: Modifier, onTap: (x: Float, width: Int) -> Unit, content: @Composable () -> Unit) {
+private fun ZoomablePage(
+    modifier: Modifier,
+    onTap: (Offset, IntSize) -> Unit,
+    onLongPress: (Offset, IntSize) -> Unit,
+    content: @Composable () -> Unit,
+) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -408,7 +535,8 @@ private fun ZoomablePage(modifier: Modifier, onTap: (x: Float, width: Int) -> Un
             .onSizeChanged { size = it }
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { onTap(it.x, size.width) },
+                    onTap = { onTap(it, size) },
+                    onLongPress = { onLongPress(it, size) },
                     onDoubleTap = { tap ->
                         if (zoom > 1f) {
                             zoom = 1f; offset = Offset.Zero
@@ -451,13 +579,25 @@ private fun PageImage(
     scale: ContentScale,
     modifier: Modifier,
     alignment: Alignment = Alignment.Center,
+    half: Spreads.Half = Spreads.Half.FULL,
+    /** Modos vertical y webtoon: admite imágenes muy altas sin perder nitidez. */
+    tall: Boolean = false,
     onSize: ((width: Int, height: Int) -> Unit)? = null,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     val context = LocalPlatformContext.current
     val url = item.ref.url + if (attempt > 0 && !item.ref.url.startsWith("file:")) "${if ('?' in item.ref.url) '&' else '?'}retry=$attempt" else ""
-    val request = remember(url, look.crop, attempt) {
-        ImageRequest.Builder(context).data(url).apply { if (look.crop) transformations(CropTransformation) }.build()
+    val request = remember(url, look.crop, half, tall, attempt) {
+        ImageRequest.Builder(context).data(url).apply {
+            val steps = buildList {
+                if (look.crop) add(CropTransformation)
+                if (half != Spreads.Half.FULL) add(PartTransformation(half))
+            }
+            if (steps.isNotEmpty()) transformations(steps)
+            // Coil limita los bitmaps a 4096 px de lado: una tira de webtoon de 720×15000 quedaría a 196 px
+            // de ancho, borrosa. Se permite más alto manteniendo el bitmap por debajo de 100 MB.
+            if (tall) maxBitmapSize(TALL_MAX_BITMAP)
+        }.build()
     }
     SubcomposeAsyncImage(
         model = request,
@@ -485,13 +625,13 @@ private fun TransitionPage(
     item: ReaderItem.Transition,
     loadingNext: Boolean,
     modifier: Modifier,
-    onTap: ((x: Float, width: Int) -> Unit)?,
+    onTap: ((Offset, IntSize) -> Unit)?,
 ) {
-    var width by remember { mutableIntStateOf(1) }
+    var size by remember { mutableStateOf(IntSize(1, 1)) }
     Column(
         modifier
-            .onSizeChanged { width = it.width }
-            .then(if (onTap != null) Modifier.pointerInput(Unit) { detectTapGestures { onTap(it.x, width) } } else Modifier)
+            .onSizeChanged { size = it }
+            .then(if (onTap != null) Modifier.pointerInput(Unit) { detectTapGestures { onTap(it, size) } } else Modifier)
             .padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -502,6 +642,22 @@ private fun TransitionPage(
         if (item.to != null) {
             Text("Siguiente", color = Color.Gray, style = MaterialTheme.typography.labelLarge)
             Text(item.to.title, color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            val missing = ChapterGaps.missingBetween(item.from, item.to)
+            if (missing > 0) {
+                Text(
+                    if (missing == 1) "Falta 1 capítulo entre estos dos" else "Faltan $missing capítulos entre estos dos",
+                    color = Color(0xFFFFB74D),
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+            Text(
+                if (item.to.downloadedPath != null) "En el móvil: se lee sin conexión" else "Se cargará del servidor",
+                color = Color.Gray,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
             if (loadingNext) CircularProgressIndicator(Modifier.padding(top = 16.dp))
         } else {
             Text("No hay más capítulos", color = Color.White, style = MaterialTheme.typography.titleMedium)
@@ -558,4 +714,6 @@ internal fun ImmersiveMode(hideBars: Boolean) {
 }
 
 private const val DOUBLE_TAP_ZOOM = 2.5f
+private const val FLASH_MS = 120L
+private val TALL_MAX_BITMAP = coil3.size.Size(1440, 16384)
 private const val MAX_ZOOM = 5f
