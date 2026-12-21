@@ -1,0 +1,81 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # adjuntar el APK a las Releases
+  checks: write     # publicar el resumen de tests
+  pull-requests: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Configurar local.properties
+        env:
+          MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          if [ -n "$MAL_CLIENT_ID" ]; then echo "mal.clientId=$MAL_CLIENT_ID" >> local.properties; fi
+
+      - name: Tests unitarios
+        run: ./gradlew test --continue
+
+      - name: Compilar APK
+        if: always()
+        run: ./gradlew assembleDebug
+
+      - name: Nombre del APK
+        if: always()
+        id: apk
+        run: |
+          VERSION="${GITHUB_REF_NAME//\//-}-${GITHUB_SHA::7}"
+          [ "$GITHUB_REF_TYPE" = "tag" ] && VERSION="$GITHUB_REF_NAME"
+          if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
+            cp app/build/outputs/apk/debug/app-debug.apk "hondana-$VERSION.apk"
+            echo "file=hondana-$VERSION.apk" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Subir APK
+        if: always() && steps.apk.outputs.file != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: hondana-apk
+          path: ${{ steps.apk.outputs.file }}
+
+      - name: Subir informes de tests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informes-tests
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/**/*.xml
+
+      - name: Resumen de tests
+        if: always()
+        uses: EnricoMi/publish-unit-test-result-action@v2
+        with:
+          files: "**/build/test-results/**/*.xml"
+          check_name: Resultados de tests
+
+      - name: Publicar Release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.apk.outputs.file != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.apk.outputs.file }}
+          generate_release_notes: true
