@@ -51,6 +51,15 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         context.settingsStore.edit { it[BOOK] = json.encodeToString(BookSettings.serializer(), settings) }
     }
 
+    /** Ajustes del lector de manga (escalado, doble página, filtros…), guardados como JSON. */
+    val manga: Flow<MangaSettings> = context.settingsStore.data.map { p ->
+        p[MANGA]?.let { runCatching { json.decodeFromString(MangaSettings.serializer(), it) }.getOrNull() } ?: MangaSettings()
+    }
+
+    suspend fun saveManga(settings: MangaSettings) {
+        context.settingsStore.edit { it[MANGA] = json.encodeToString(MangaSettings.serializer(), settings) }
+    }
+
     suspend fun save(s: ServerSettings) {
         context.settingsStore.edit { p ->
             p.putOrRemove(KAVITA_URL, s.kavitaUrl)
@@ -67,6 +76,13 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
 
     suspend fun setDownloadOnlyWifi(value: Boolean) {
         context.settingsStore.edit { it[DOWNLOAD_WIFI] = value }
+    }
+
+    /** Borra automáticamente las descargas de lo ya leído (salvo lo último leído de cada serie). */
+    val deleteAfterRead: Flow<Boolean> = context.settingsStore.data.map { it[DELETE_READ] ?: false }
+
+    suspend fun setDeleteAfterRead(value: Boolean) {
+        context.settingsStore.edit { it[DELETE_READ] = value }
     }
 
     /** Cifra los secretos que una versión anterior guardó en claro. Se llama al arrancar la app. */
@@ -102,6 +118,8 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         val SUWA_AUTH = stringPreferencesKey("suwayomi_auth")
         val BOOK = stringPreferencesKey("book_reader")
         val DOWNLOAD_WIFI = booleanPreferencesKey("download_only_wifi")
+        val DELETE_READ = booleanPreferencesKey("delete_after_read")
+        val MANGA = stringPreferencesKey("manga_reader")
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }
 }

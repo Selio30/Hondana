@@ -3,6 +3,8 @@ package dev.hondana.app.ui.reader
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.data.DownloadRepository
+import dev.hondana.app.data.MangaSettings
+import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.userMessage
 import dev.hondana.app.data.ProgressRepository
 import dev.hondana.app.data.SeriesRepository
@@ -46,6 +48,7 @@ data class ReaderUi(
     val chapters: List<ChapterEntity> = emptyList(),
     val loadingNext: Boolean = false,
     val message: String? = null,
+    val settings: MangaSettings = MangaSettings(),
 ) {
     val current: ReaderItem? get() = items.getOrNull(currentIndex)
     val currentChapter: ChapterEntity? get() = current?.let { c -> chapters.firstOrNull { it.id == c.chapterId } }
@@ -75,6 +78,7 @@ class ReaderViewModel(
     private val progress: ProgressRepository,
     private val seriesRepository: SeriesRepository,
     private val appScope: CoroutineScope,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ReaderUi())
@@ -87,6 +91,7 @@ class ReaderViewModel(
 
     init {
         viewModelScope.launch { load() }
+        viewModelScope.launch { settingsRepository.manga.collect { m -> _state.update { it.copy(settings = m) } } }
         viewModelScope.launch {
             position.filterNotNull().distinctUntilChanged().debounce(800).collect { save(it) }
         }
@@ -178,6 +183,12 @@ class ReaderViewModel(
     fun setMode(mode: ReadingMode) {
         _state.update { it.copy(mode = mode) }
         viewModelScope.launch { seriesRepository.setReadingMode(seriesId, mode) }
+    }
+
+    fun updateSettings(transform: (MangaSettings) -> MangaSettings) {
+        val updated = transform(_state.value.settings)
+        _state.update { it.copy(settings = updated) }
+        viewModelScope.launch { settingsRepository.saveManga(updated) }
     }
 
     override fun onCleared() {
