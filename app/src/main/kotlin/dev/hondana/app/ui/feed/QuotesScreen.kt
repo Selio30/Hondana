@@ -1,0 +1,142 @@
+package dev.hondana.app.ui.feed
+
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import dev.hondana.app.data.Quotes
+import dev.hondana.core.database.AnnotationWithContext
+import dev.hondana.core.database.HondanaDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koin.compose.viewmodel.koinViewModel
+
+class QuotesViewModel(private val db: HondanaDatabase) : ViewModel() {
+    val all: StateFlow<List<AnnotationWithContext>?> =
+        db.annotationDao().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun delete(id: Long) = viewModelScope.launch { db.annotationDao().delete(id) }
+}
+
+/** Todas las citas y marcadores de todos los libros, con búsqueda y exportación a Markdown. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuotesScreen(onBack: () -> Unit, onOpen: (seriesId: Long, chapterId: Long) -> Unit, vm: QuotesViewModel = koinViewModel()) {
+    val all by vm.all.collectAsStateWithLifecycle()
+    var query by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val shown = remember(all, query) {
+        all.orEmpty().filter { q ->
+            query.isBlank() || listOf(q.annotation.text, q.annotation.note.orEmpty(), q.seriesTitle).any { it.contains(query.trim(), ignoreCase = true) }
+        }
+    }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(Quotes.markdown(shown).toByteArray()) }
+                }
+            }.isSuccess
+            Toast.makeText(context, if (ok) "Citas exportadas" else "No se pudo guardar", Toast.LENGTH_SHORT).show()
+        }
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Citas y marcadores") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás") } },
+                actions = {
+                    if (shown.isNotEmpty()) {
+                        IconButton(onClick = {
+                            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Quotes.markdown(shown))
+                            context.startActivity(Intent.createChooser(send, "Compartir citas"))
+                        }) { Icon(Icons.Default.Share, "Compartir citas") }
+                        IconButton(onClick = { save.launch("citas-hondana.md") }) { Icon(Icons.Default.SaveAlt, "Exportar a archivo Markdown") }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            val list = all ?: return@Column
+            if (list.isEmpty()) {
+                Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
+                    Text(
+                        "Aún no hay citas. En el lector de novelas selecciona texto y elige «Subrayar» o «Nota», o marca páginas con el icono del marcador.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                return@Column
+            }
+            OutlinedTextField(
+                query, { query = it }, placeholder = { Text("Buscar en las citas") }, singleLine = true,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+            )
+            LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                items(shown, key = { it.annotation.id }) { item ->
+                    val a = item.annotation
+                    ListItem(
+                        overlineContent = { Text("${item.seriesTitle} · ${item.chapterTitle}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        headlineContent = { Text(if (a.kind == Quotes.BOOKMARK) "Marcador${a.text.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}" else "«${a.text}»", maxLines = 6, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = a.note?.takeIf { it.isNotBlank() }?.let { { Text(it, color = MaterialTheme.colorScheme.primary) } },
+                        leadingContent = {
+                            if (a.kind == Quotes.BOOKMARK) Icon(Icons.Default.Bookmark, null)
+                            else Box(Modifier.size(14.dp).clip(CircleShape).background(Color(a.color ?: 0xFFFFEB3B.toInt())))
+                        },
+                        trailingContent = { IconButton(onClick = { vm.delete(a.id) }) { Icon(Icons.Outlined.Delete, "Borrar") } },
+                        modifier = Modifier.clickable { onOpen(item.seriesId, a.chapterId) },
+                    )
+                }
+            }
+        }
+    }
+}

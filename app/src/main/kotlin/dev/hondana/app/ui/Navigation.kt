@@ -18,7 +18,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.filled.MoreHoriz
 import dev.hondana.app.ui.feed.HistoryScreen
+import dev.hondana.app.ui.feed.QuotesScreen
+import dev.hondana.app.ui.stats.StatsScreen
 import dev.hondana.app.ui.feed.UpdatesScreen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +41,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable object LibraryRoute
 @Serializable object SettingsRoute
+@Serializable object QuotesRoute
+@Serializable object StatsRoute
 @Serializable data class SeriesRoute(val seriesId: Long)
 @Serializable data class ReaderRoute(val seriesId: Long, val chapterId: Long)
 
@@ -56,7 +61,7 @@ object OpenRequests {
     }
 }
 
-enum class HomeTab { LIBRARY, UPDATES, HISTORY }
+enum class HomeTab { LIBRARY, UPDATES, HISTORY, MORE }
 
 /** Inicio: biblioteca, novedades e historial con barra de pestañas abajo. */
 @Composable
@@ -64,6 +69,8 @@ private fun HomeScreen(
     onOpenSeries: (Long) -> Unit,
     onRead: (seriesId: Long, chapterId: Long) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenQuotes: () -> Unit,
+    onOpenStats: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.LIBRARY) }
     LaunchedEffect(Unit) {
@@ -80,6 +87,7 @@ private fun HomeScreen(
                     Triple(HomeTab.LIBRARY, Icons.Default.CollectionsBookmark, "Biblioteca"),
                     Triple(HomeTab.UPDATES, Icons.Default.NewReleases, "Novedades"),
                     Triple(HomeTab.HISTORY, Icons.Default.History, "Historial"),
+                    Triple(HomeTab.MORE, Icons.Default.MoreHoriz, "Más"),
                 ).forEach { (t, icon, label) ->
                     NavigationBarItem(
                         selected = tab == t,
@@ -96,6 +104,7 @@ private fun HomeScreen(
                 HomeTab.LIBRARY -> LibraryScreen(onOpenSeries = onOpenSeries, onContinue = onRead, onOpenSettings = onOpenSettings)
                 HomeTab.UPDATES -> UpdatesScreen(onOpen = onRead)
                 HomeTab.HISTORY -> HistoryScreen(onOpen = onRead)
+                HomeTab.MORE -> MoreScreen(onQuotes = onOpenQuotes, onStats = onOpenStats, onSettings = onOpenSettings)
             }
         }
     }
@@ -117,8 +126,14 @@ fun HondanaNavHost() {
                 onOpenSeries = { nav.navigate(SeriesRoute(it)) },
                 onRead = { seriesId, chapterId -> nav.navigate(ReaderRoute(seriesId, chapterId)) },
                 onOpenSettings = { nav.navigate(SettingsRoute) },
+                onOpenQuotes = { nav.navigate(QuotesRoute) },
+                onOpenStats = { nav.navigate(StatsRoute) },
             )
         }
+        composable<QuotesRoute> {
+            QuotesScreen(onBack = nav::popBackStack, onOpen = { seriesId, chapterId -> nav.navigate(ReaderRoute(seriesId, chapterId)) })
+        }
+        composable<StatsRoute> { StatsScreen(onBack = nav::popBackStack) }
         composable<SettingsRoute> { SettingsScreen(onBack = nav::popBackStack) }
         composable<SeriesRoute> { entry ->
             val route = entry.toRoute<SeriesRoute>()
