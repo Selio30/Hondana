@@ -1,6 +1,13 @@
 package dev.hondana.app.ui.settings
 
 import android.Manifest
+import android.widget.Toast
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.fragment.app.FragmentActivity
+import dev.hondana.app.data.AppLock
+import dev.hondana.app.data.Backup
+import dev.hondana.app.ui.authenticate
+import dev.hondana.app.ui.canLock
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -144,6 +151,64 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
                 }
             }
 
+            Text("Carpeta del móvil", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Los EPUB y CBZ que pongas en ella se añaden solos. Una subcarpeta por serie agrupa sus capítulos; los CBZ con ComicInfo.xml usan sus datos.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::setFolder) }
+            state.folder?.let { Text("Vigilando: $it", style = MaterialTheme.typography.bodyMedium) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { pickFolder.launch(null) }, enabled = !state.busy) { Text(if (state.folder == null) "Elegir carpeta" else "Cambiar") }
+                if (state.folder != null) {
+                    OutlinedButton(onClick = vm::scanFolder, enabled = !state.busy) { Text("Buscar ahora") }
+                    OutlinedButton(onClick = { vm.setFolder(null) }, enabled = !state.busy) { Text("Quitar") }
+                }
+            }
+
+            Text("Copia de seguridad", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Biblioteca, progreso, estados, categorías, citas, vínculos con MAL, estadísticas y ajustes de lectura. No incluye claves ni contraseñas ni descargas.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> uri?.let(vm::exportBackup) }
+            val restoreBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::restoreBackup) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { exportBackup.launch(Backup.fileName()) }, enabled = !state.busy) { Text("Crear copia") }
+                OutlinedButton(onClick = { restoreBackup.launch(arrayOf("*/*")) }, enabled = !state.busy) { Text("Restaurar") }
+            }
+
+            Text("Bloqueo", style = MaterialTheme.typography.titleMedium)
+            val activity = context as FragmentActivity
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Pedir huella o PIN al abrir")
+                    Text("Usa el desbloqueo del móvil (huella, cara o PIN)", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = state.security.lock, onCheckedChange = { on ->
+                    when {
+                        !on -> authenticate(activity, "Quitar el bloqueo") { e -> if (e == null) vm.setSecurity { it.copy(lock = false) } }
+                        !canLock(activity) -> Toast.makeText(context, "Configura una huella o un PIN en el móvil primero", Toast.LENGTH_LONG).show()
+                        else -> authenticate(activity, "Activar el bloqueo") { e ->
+                            if (e == null) { AppLock.unlocked(); vm.setSecurity { it.copy(lock = true) } }
+                        }
+                    }
+                })
+            }
+            if (state.security.lock) {
+                Text("Volver a pedirlo tras", style = MaterialTheme.typography.bodyMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Siempre", 60 to "1 min", 300 to "5 min", 1800 to "30 min").forEach { (seconds, label) ->
+                        FilterChip(state.security.lockAfterSeconds == seconds, { vm.setSecurity { it.copy(lockAfterSeconds = seconds) } }, label = { Text(label) })
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Ocultar en apps recientes y bloquear capturas", Modifier.weight(1f))
+                    Switch(checked = state.security.hideInRecents, onCheckedChange = { v -> vm.setSecurity { it.copy(hideInRecents = v) } })
+                }
+            }
+
+            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }

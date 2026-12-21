@@ -3,6 +3,18 @@ package dev.hondana.app
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.WindowManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.hondana.app.data.AppLock
+import dev.hondana.app.data.SecurityPrefs
+import dev.hondana.app.data.SettingsRepository
+import dev.hondana.app.ui.LockScreen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
@@ -29,6 +41,8 @@ class MainActivity : FragmentActivity() {
     private val malLogin: MalLoginCoordinator by inject()
     private val local: LocalLibrary by inject()
     private val db: HondanaDatabase by inject()
+    private val settings: SettingsRepository by inject()
+    private var security = SecurityPrefs()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Antes de super.onCreate: Android recrea aquí los fragmentos guardados.
@@ -36,8 +50,27 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleIntent(intent)
+        lifecycleScope.launch {
+            settings.security.collect { prefs ->
+                security = prefs
+                // Sin capturas ni vista previa en recientes mientras el bloqueo esté activo.
+                if (prefs.lock && prefs.hideInRecents) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                if (AppLock.locked.value == null || !prefs.lock) AppLock.locked.value = prefs.lock
+            }
+        }
         setContent {
-            HondanaTheme { HondanaNavHost() }
+            HondanaTheme {
+                val locked by AppLock.locked.collectAsStateWithLifecycle()
+                Box(Modifier.fillMaxSize()) {
+                    HondanaNavHost()
+                    when (locked) {
+                        true -> LockScreen(onUnlocked = AppLock::unlocked)
+                        null -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+                        false -> Unit
+                    }
+                }
+            }
         }
     }
 
@@ -53,6 +86,16 @@ class MainActivity : FragmentActivity() {
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (AppLock.shouldLock(security, System.currentTimeMillis())) AppLock.locked.value = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) AppLock.onBackground(System.currentTimeMillis())
     }
 
     override fun onNewIntent(intent: Intent) {

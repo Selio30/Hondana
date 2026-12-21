@@ -8,7 +8,12 @@ import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.Covers
 import dev.hondana.app.data.LibraryUpdates
 import dev.hondana.app.data.LocalLibrary
+import dev.hondana.app.data.LocalFolder
+import dev.hondana.app.data.ReadingTracker
+import dev.hondana.app.data.Backup
 import dev.hondana.app.ui.feed.HistoryViewModel
+import dev.hondana.app.ui.feed.QuotesViewModel
+import dev.hondana.app.ui.stats.StatsViewModel
 import dev.hondana.app.ui.feed.UpdatesViewModel
 import dev.hondana.app.data.KeystoreSecretCipher
 import dev.hondana.app.data.SecretCipher
@@ -59,6 +64,9 @@ val appModule = module {
     single { LocalLibrary(androidContext(), get(), get()) }
     single { Covers(androidContext(), get()) }
     single { LibraryUpdates(androidContext(), get(), get(), get()) }
+    single { LocalFolder(androidContext(), get()) }
+    single { ReadingTracker(get<HondanaDatabase>().readingLogDao(), get()) }
+    single { Backup(androidContext(), get(), get()) }
     single { DownloadRepository(androidContext(), get(), get(), get(), get(), get()) }
 
     single<MalTokenStore> { DataStoreMalTokenStore(androidContext(), get()) }
@@ -70,6 +78,8 @@ val appModule = module {
     viewModelOf(::LibraryViewModel)
     viewModelOf(::UpdatesViewModel)
     viewModelOf(::HistoryViewModel)
+    viewModelOf(::QuotesViewModel)
+    viewModelOf(::StatsViewModel)
     // Parámetros de ruta explícitos: varios String no se pueden resolver por tipo.
     viewModel { (seriesId: Long) -> SeriesViewModel(seriesId, get(), get(), get(), get(), get(), get()) }
     viewModel { (seriesId: Long, chapterId: Long) ->

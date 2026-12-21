@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
-private val Context.settingsStore by preferencesDataStore("settings")
+internal val Context.settingsStore by preferencesDataStore("settings")
 
 data class ServerSettings(
     val kavitaUrl: String = "",
@@ -78,6 +78,14 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         context.settingsStore.edit { it[UPDATES] = json.encodeToString(UpdatePrefs.serializer(), prefs) }
     }
 
+    val security: Flow<SecurityPrefs> = context.settingsStore.data.map { p ->
+        p[SECURITY]?.let { runCatching { json.decodeFromString(SecurityPrefs.serializer(), it) }.getOrNull() } ?: SecurityPrefs()
+    }
+
+    suspend fun saveSecurity(prefs: SecurityPrefs) {
+        context.settingsStore.edit { it[SECURITY] = json.encodeToString(SecurityPrefs.serializer(), prefs) }
+    }
+
     suspend fun save(s: ServerSettings) {
         context.settingsStore.edit { p ->
             p.putOrRemove(KAVITA_URL, s.kavitaUrl)
@@ -140,6 +148,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         val MANGA = stringPreferencesKey("manga_reader")
         val LIBRARY = stringPreferencesKey("library_prefs")
         val UPDATES = stringPreferencesKey("update_prefs")
+        val SECURITY = stringPreferencesKey("security_prefs")
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }
 }

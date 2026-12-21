@@ -1,5 +1,10 @@
 package dev.hondana.app.ui.settings
 
+import android.net.Uri
+import android.provider.DocumentsContract
+import dev.hondana.app.data.Backup
+import dev.hondana.app.data.LocalFolder
+import dev.hondana.app.data.SecurityPrefs
 import dev.hondana.app.data.UpdatePrefs
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -27,6 +32,10 @@ data class SettingsState(
     /** Espacio ocupado por las descargas, en bytes; null mientras se calcula. */
     val downloadsBytes: Long? = null,
     val updates: UpdatePrefs = UpdatePrefs(),
+    val security: SecurityPrefs = SecurityPrefs(),
+    /** Carpeta vigilada (nombre para mostrar) o null. */
+    val folder: String? = null,
+    val busy: Boolean = false,
 )
 
 class SettingsViewModel(
@@ -35,6 +44,8 @@ class SettingsViewModel(
     private val mal: MalTracker,
     private val malLogin: MalLoginCoordinator,
     private val downloads: DownloadRepository,
+    private val backup: Backup,
+    private val localFolder: LocalFolder,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsState())
@@ -49,6 +60,13 @@ class SettingsViewModel(
         }
         viewModelScope.launch {
             settings.deleteAfterRead.collect { v -> _state.update { it.copy(deleteAfterRead = v) } }
+        }
+        viewModelScope.launch { settings.security.collect { v -> _state.update { it.copy(security = v) } } }
+        viewModelScope.launch {
+            localFolder.folder.collect { uri ->
+                val name = uri?.let { runCatching { DocumentsContract.getTreeDocumentId(it).substringAfter(':').ifEmpty { "Almacenamiento" } }.getOrNull() ?: it.toString() }
+                _state.update { it.copy(folder = name) }
+            }
         }
         viewModelScope.launch {
             settings.updates.collect { v -> _state.update { it.copy(updates = v) } }
@@ -91,6 +109,38 @@ class SettingsViewModel(
     /** Al guardarse, HondanaApp reprograma la comprobación periódica. */
     fun setUpdates(transform: (UpdatePrefs) -> UpdatePrefs) = viewModelScope.launch {
         settings.saveUpdates(transform(_state.value.updates))
+    }
+
+    fun setSecurity(transform: (SecurityPrefs) -> SecurityPrefs) = viewModelScope.launch {
+        settings.saveSecurity(transform(_state.value.security))
+    }
+
+    private fun busy(work: suspend () -> String) = viewModelScope.launch {
+        _state.update { it.copy(busy = true) }
+        val message = runCatching { work() }.getOrElse { it.userMessage() }
+        _state.update { it.copy(busy = false, status = message) }
+    }
+
+    fun exportBackup(uri: Uri) = busy { "Copia guardada: ${backup.export(uri)} series" }
+
+    fun restoreBackup(uri: Uri) = busy {
+        val r = backup.restore(uri)
+        buildString {
+            append("Copia restaurada: ${r.series} series, ${r.chapters} capítulos")
+            if (r.skippedLocal > 0) append(". ${r.skippedLocal} archivos del móvil no estaban (vuelve a importarlos)")
+        }
+    }
+
+    fun setFolder(uri: Uri?) = busy {
+        localFolder.set(uri)
+        if (uri == null) "Carpeta quitada" else scanMessage(localFolder.scan())
+    }
+
+    fun scanFolder() = busy { scanMessage(localFolder.scan()) }
+
+    private fun scanMessage(r: LocalFolder.Result) = buildString {
+        append(if (r.imported == 0) "No hay archivos nuevos" else "Añadidos ${r.imported} archivos")
+        if (r.failed.isNotEmpty()) append(". No se pudieron importar: ${r.failed.take(3).joinToString()}${if (r.failed.size > 3) "…" else ""}")
     }
 
     fun deleteAllDownloads() = viewModelScope.launch {
