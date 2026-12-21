@@ -9,6 +9,9 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import android.widget.Toast
 import dev.hondana.app.data.LocalLibrary
+import dev.hondana.app.ui.OpenRequests
+import dev.hondana.app.widget.ContinueWidget
+import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.app.data.MalLoginCoordinator
 import dev.hondana.app.data.userMessage
 import dev.hondana.app.ui.HondanaNavHost
@@ -23,6 +26,7 @@ class MainActivity : FragmentActivity() {
 
     private val malLogin: MalLoginCoordinator by inject()
     private val local: LocalLibrary by inject()
+    private val db: HondanaDatabase by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Antes de super.onCreate: Android recrea aquí los fragmentos guardados.
@@ -56,6 +60,12 @@ class MainActivity : FragmentActivity() {
 
     /** Recoge la redirección OAuth hondana://mal-auth?code=…&state=… */
     private fun handleIntent(intent: Intent?) {
+        if (intent?.action == ContinueWidget.ACTION_CONTINUE) {
+            val seriesId = intent.getLongExtra(ContinueWidget.EXTRA_SERIES_ID, -1)
+            intent.action = null
+            if (seriesId >= 0) lifecycleScope.launch { OpenRequests.continueSeries(db, seriesId) }
+            return
+        }
         val uri = intent?.data ?: return
         if (intent.action == Intent.ACTION_VIEW && uri.scheme == "content") {
             // "Abrir con Hondana": se añade a la biblioteca.

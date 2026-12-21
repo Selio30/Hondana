@@ -9,6 +9,10 @@ import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.SourceManager
 import dev.hondana.app.di.appModule
+import dev.hondana.app.widget.ContinueWidget
+import dev.hondana.core.database.HondanaDatabase
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -27,6 +31,13 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
         // Versiones anteriores guardaban API key y contraseña en claro: se cifran una sola vez.
         get<CoroutineScope>().launch { runCatching { get<SettingsRepository>().encryptLegacySecrets() }
             runCatching { get<DownloadRepository>().deleteReadIfEnabled() } }
+        // El widget "Seguir leyendo" se repinta cada vez que cambia lo último leído.
+        get<CoroutineScope>().launch {
+            get<HondanaDatabase>().seriesDao().observeContinueReading(limit = 3)
+                .map { list -> list.map { Triple(it.id, it.title, it.coverUrl) } }
+                .distinctUntilChanged()
+                .collect { ContinueWidget.refresh(this@HondanaApp) }
+        }
     }
 
     /** Coil usa el mismo OkHttp y añade la autenticación de la fuente a la que pertenece cada imagen. */

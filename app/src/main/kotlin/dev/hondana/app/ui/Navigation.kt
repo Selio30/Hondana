@@ -1,6 +1,11 @@
 package dev.hondana.app.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import dev.hondana.app.data.nextToRead
+import dev.hondana.core.database.HondanaDatabase
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -16,9 +21,28 @@ import kotlinx.serialization.Serializable
 @Serializable data class SeriesRoute(val seriesId: Long)
 @Serializable data class ReaderRoute(val seriesId: Long, val chapterId: Long)
 
+/** Aperturas del lector pedidas desde fuera de la navegación (el widget de inicio). */
+object OpenRequests {
+    /** Petición pendiente (serie, capítulo). Se guarda hasta que la navegación la atiende. */
+    val reader = MutableStateFlow<Pair<Long, Long>?>(null)
+
+    /** Abre la serie por el capítulo que toca leer. */
+    suspend fun continueSeries(db: HondanaDatabase, seriesId: Long) {
+        val chapter = db.chapterDao().forSeries(seriesId).nextToRead() ?: return
+        reader.value = seriesId to chapter.id
+    }
+}
+
 @Composable
 fun HondanaNavHost() {
     val nav = rememberNavController()
+    // Peticiones de abrir el lector que llegan de fuera (el widget).
+    LaunchedEffect(nav) {
+        OpenRequests.reader.filterNotNull().collect { (seriesId, chapterId) ->
+            OpenRequests.reader.value = null
+            nav.navigate(ReaderRoute(seriesId, chapterId)) { popUpTo<LibraryRoute>() }
+        }
+    }
     NavHost(navController = nav, startDestination = LibraryRoute) {
         composable<LibraryRoute> {
             LibraryScreen(

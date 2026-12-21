@@ -26,6 +26,7 @@
 
 # WorkManager instancia el worker por reflexión.
 -keep class dev.hondana.app.data.*Worker { <init>(...); }
+-keep class dev.hondana.app.widget.*Worker { <init>(...); }
 
 -dontwarn org.slf4j.**
 -dontwarn okhttp3.internal.platform.**
