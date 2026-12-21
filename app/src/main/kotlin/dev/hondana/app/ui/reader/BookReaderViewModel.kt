@@ -3,6 +3,7 @@ package dev.hondana.app.ui.reader
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.data.BookProgress
+import dev.hondana.app.data.userMessage
 import dev.hondana.app.data.BookRepository
 import dev.hondana.app.data.BookSettings
 import dev.hondana.app.data.ProgressRepository
@@ -106,7 +107,7 @@ class BookReaderViewModel(
                 it.copy(loading = false, publication = publication, initialLocator = resumeLocator(publication, chapter))
             }
         }.onFailure { e ->
-            _state.update { it.copy(loading = false, error = e.message ?: "No se pudo abrir el libro") }
+            _state.update { it.copy(loading = false, error = e.userMessage("No se pudo abrir el libro")) }
         }
     }
 

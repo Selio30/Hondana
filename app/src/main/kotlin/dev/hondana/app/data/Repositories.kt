@@ -21,7 +21,7 @@ class LibraryRepository(private val db: HondanaDatabase, private val sources: So
     /** Descarga la biblioteca de todas las fuentes y la vuelca en Room. Devuelve los errores por fuente. */
     suspend fun refresh(): List<String> = coroutineScope {
         sources.awaitSources().map { source ->
-            async { runCatching { refreshSource(source) }.exceptionOrNull()?.let { "${source.name}: ${it.message}" } }
+            async { runCatching { refreshSource(source) }.exceptionOrNull()?.let { "${source.name}: ${it.userMessage()}" } }
         }.awaitAll().filterNotNull()
     }
 
