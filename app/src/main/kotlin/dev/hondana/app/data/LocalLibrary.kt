@@ -38,14 +38,76 @@ class LocalLibrary(
     suspend fun import(uri: Uri, seriesHint: String? = null): Long = withContext(Dispatchers.IO) {
         val name = displayName(uri) ?: "Archivo"
         val type = typeOf(name, context.contentResolver.getType(uri))
-            ?: throw IOException("Formato no compatible: solo EPUB y CBZ")
+            ?: throw IOException("Formato no compatible: solo EPUB, CBZ y PDF")
         val id = UUID.randomUUID().toString()
         val dir = File(root, id).apply { mkdirs() }
         try {
             when (type) {
                 Type.EPUB -> importEpub(uri, name, id, dir, seriesHint)
                 Type.CBZ -> importCbz(uri, name, id, dir, seriesHint)
+                Type.PDF -> importPdf(uri, name, id, dir, seriesHint)
             }
+        } catch (e: Throwable) {
+            dir.deleteRecursively()
+            throw e
+        }
+    }
+
+    private suspend fun importPdf(uri: Uri, name: String, id: String, dir: File, seriesHint: String?): Long {
+        val file = File(dir, "book.pdf")
+        copy(uri, file)
+        val count = PdfPageFetcher.pageCount(file)
+        if (count <= 0) throw IOException("El PDF no contiene páginas")
+        val coverFile = File(dir, "cover.jpg")
+        PdfPageFetcher.renderPage(file, 0, maxWidth = 600)?.let { bitmap ->
+            coverFile.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            bitmap.recycle()
+        }
+        val title = titleFrom(name)
+        val number = if (seriesHint != null) ComicInfo.numberFromName(name) else null
+        return insert(
+            id, title, MediaKind.MANGA, ChapterFormat.PDF, file,
+            cover = coverFile.takeIf { it.exists() }, authors = "", summary = null, pages = count,
+            group = seriesHint, number = number,
+        )
+    }
+
+    /** Re-vincula un archivo local desaparecido sin perder progreso, marcadores ni citas. */
+    suspend fun relink(chapterId: Long, uri: Uri) = withContext(Dispatchers.IO) {
+        val chapter = db.chapterDao().get(chapterId) ?: throw IOException("Capítulo no encontrado")
+        val id = UUID.randomUUID().toString()
+        val dir = File(root, id).apply { mkdirs() }
+        try {
+            val target = when (chapter.format) {
+                ChapterFormat.EPUB -> File(dir, "book.epub").also { copy(uri, it) }
+                ChapterFormat.PDF -> File(dir, "book.pdf").also { copy(uri, it) }
+                ChapterFormat.IMAGES -> {
+                    val pages = File(dir, "pages").apply { mkdirs() }
+                    val extracted = File(dir, "raw").apply { mkdirs() }
+                    val entries = ArrayList<String>()
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        ZipInputStream(input.buffered()).use { zip ->
+                            var entry = zip.nextEntry
+                            while (entry != null) {
+                                if (!entry.isDirectory && isImage(entry.name) && !entry.name.startsWith("__MACOSX")) {
+                                    File(extracted, entries.size.toString()).outputStream().use { zip.copyTo(it) }
+                                    entries += entry.name
+                                }
+                                entry = zip.nextEntry
+                            }
+                        }
+                    } ?: throw IOException("No se pudo abrir el archivo")
+                    if (entries.isEmpty()) throw IOException("El CBZ no contiene imágenes")
+                    val order = entries.indices.sortedWith { a, b -> naturalCompare(entries[a], entries[b]) }
+                    order.forEachIndexed { page, index ->
+                        val ext = entries[index].substringAfterLast('.', "jpg").lowercase()
+                        File(extracted, index.toString()).renameTo(File(pages, "%04d.%s".format(page + 1, ext)))
+                    }
+                    extracted.deleteRecursively()
+                    pages
+                }
+            }
+            db.chapterDao().setDownloadedPath(chapterId, target.absolutePath)
         } catch (e: Throwable) {
             dir.deleteRecursively()
             throw e
@@ -190,7 +252,7 @@ class LocalLibrary(
             if (c.moveToFirst()) c.getString(0) else null
         } ?: uri.lastPathSegment
 
-    enum class Type { EPUB, CBZ }
+    enum class Type { EPUB, CBZ, PDF }
 
     companion object {
         const val SOURCE_ID = "local"
@@ -203,9 +265,11 @@ class LocalLibrary(
         fun typeOf(name: String, mime: String?): Type? = when (name.substringAfterLast('.', "").lowercase()) {
             "epub" -> Type.EPUB
             "cbz", "zip" -> Type.CBZ
+            "pdf" -> Type.PDF
             else -> when (mime) {
                 "application/epub+zip" -> Type.EPUB
                 "application/x-cbz", "application/vnd.comicbook+zip", "application/zip" -> Type.CBZ
+                "application/pdf" -> Type.PDF
                 else -> null
             }
         }

@@ -16,11 +16,12 @@ class LocalLibraryTest {
         )
     }
 
-    @Test fun `reconoce EPUB y CBZ por extension o tipo`() {
+    @Test fun `reconoce EPUB, CBZ y PDF por extension o tipo`() {
         assertEquals(LocalLibrary.Type.EPUB, LocalLibrary.typeOf("Libro.EPUB", null))
         assertEquals(LocalLibrary.Type.CBZ, LocalLibrary.typeOf("tomo 1.cbz", "application/octet-stream"))
         assertEquals(LocalLibrary.Type.EPUB, LocalLibrary.typeOf("descarga", "application/epub+zip"))
-        assertNull(LocalLibrary.typeOf("notas.pdf", "application/pdf"))
+        assertEquals(LocalLibrary.Type.PDF, LocalLibrary.typeOf("notas.pdf", "application/pdf"))
+        assertNull(LocalLibrary.typeOf("foto.jpg", "image/jpeg"))
     }
 
     @Test fun `titulo e imagenes`() {
