@@ -13,10 +13,10 @@ Para publicar una versión: `git tag v0.3.0 && git push origin v0.3.0`. El workf
 ## Funciones
 
 - **Biblioteca unificada** de Kavita y Suwayomi: "Seguir leyendo", búsqueda y filtro manga / novela ligera.
-- **Lector de manga**: RTL, LTR, vertical y webtoon (recordado por serie), zoom, teclas de volumen y capítulos encadenados.
-- **Lector de novela ligera** (Readium): temas Claro/Sepia/Oscuro/Negro, tipografía, márgenes, índice y modo scroll.
+- **Lector de manga**: RTL, LTR, vertical y webtoon (recordado por serie), zoom, teclas de volumen y capítulos encadenados. Doble página en horizontal, ajuste a pantalla/ancho/alto, recorte de bordes, escala de grises, invertir colores, atenuar y modo e-ink.
+- **Lector de novela ligera** (Readium): temas Claro/Sepia/Oscuro/Negro, tipografía, márgenes, índice, modo scroll y **lectura en voz alta** con resaltado de la frase.
 - **Progreso** enviado al servidor y a **MyAnimeList** (vincular serie, estado, nota y capítulos/volúmenes leídos). Si no hay red, se guarda y se envía después.
-- **Descargas offline**: capítulos y volúmenes desde la ficha (uno a uno, no leídos o todos), con progreso y reintentos. Se leen sin conexión. En Ajustes: solo Wi-Fi, espacio usado y borrar todo.
+- **Descargas offline**: capítulos y volúmenes desde la ficha (uno a uno, no leídos o todos), con progreso y reintentos. Se leen sin conexión. En Ajustes: solo Wi-Fi, borrar automáticamente lo ya leído, espacio usado y borrar todo.
 - **Credenciales cifradas** con Android Keystore (API key de Kavita, contraseña de Suwayomi y sesión de MAL). Compatible con autorrelleno de Bitwarden.
 
 ## Estado
@@ -28,7 +28,7 @@ Para publicar una versión: `git tag v0.3.0 && git push origin v0.3.0`. El workf
 | 2 | Novela ligera: EPUB de Kavita con Readium | ✅ |
 | 3 | Sincronización automática con MyAnimeList | ✅ |
 | 4 | Descargas offline y credenciales cifradas | ✅ |
-| 5 | Pulido (doble página, recorte, e-ink, TTS…) | ⏳ |
+| 5 | Pulido: doble página, recorte, filtros, e-ink y voz alta ✅ · diccionario, widgets y archivos locales ⏳ | 🔶 |
 
 Diseño completo en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 

@@ -179,7 +179,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - Ruta: `Android/data/dev.hondana.app/files/downloads/{servidor}/{serie}/{capítulo}`; se borra al desinstalar.
 - El lector usa la copia local si existe (`downloadedPath`), con o sin red; el progreso hecho offline va a `sync_queue` como siempre.
 - Ficha: icono por capítulo (descargar / progreso, toca para cancelar / descargado, toca para borrar / error, toca para reintentar) y menú "Descargar no leídos", "Descargar todo", "Borrar descargas de esta serie". Ajustes: solo Wi-Fi, espacio usado y "Borrar todo".
-- Pendiente: borrado automático de lo leído y límite de espacio.
+- Opción "Borrar lo ya leído": tras cada sincronización y al abrir la app se borran las descargas de capítulos leídos, salvo el último leído de cada serie (puede seguir abierto). Pendiente: límite de espacio.
 
 ## 6. Seguridad
 
@@ -209,7 +209,19 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - **Ficha**: botón Continuar/Empezar, orden ascendente/descendente, marcar leído/no leído y "marcar anteriores como leídos" (pulsación larga).
 - **Lector**: capítulos encadenados con pantalla de transición y precarga del siguiente; RTL/LTR/vertical/webtoon recordado por serie (webtoon automático si el género es manhwa/webtoon); zonas de toque; teclas de volumen; zoom con doble toque y pellizco; barra de páginas; saltar a capítulo anterior/siguiente; pantalla completa y pantalla siempre encendida.
 
-## 9. Cómo compilar
+## 9. Estado de la fase 5 (primer bloque)
+
+- **Lector de manga**: panel de ajustes (icono de la barra superior) con el modo de lectura de la serie y ajustes globales guardados en DataStore (`MangaSettings`):
+  - Ajuste de página: pantalla, ancho (desplazamiento vertical) o alto (desplazamiento horizontal).
+  - **Doble página**: no / solo en horizontal / siempre. Los pliegos se calculan en `Spreads`: la portada de cada capítulo puede ir sola, las páginas apaisadas (detectadas al cargar) van solas y nunca se mezclan capítulos. En RTL la primera página va a la derecha.
+  - **Recorte de bordes** blancos o negros (`CropBorders` sobre una copia reducida de la imagen, aplicado como transformación de Coil).
+  - Filtros: escala de grises, invertir colores y atenuar.
+  - **Modo e-ink**: fondo blanco y paso de página sin animación.
+- **Novela ligera**: **lectura en voz alta** con Readium TTS y el motor de voz del sistema. Resalta la frase que se lee y pasa de página con ella; frase anterior/siguiente, pausa y velocidad (0,8× a 2×, se recuerda). Por ahora suena con la app abierta (sin servicio en segundo plano).
+- **Descargas**: borrado automático de lo ya leído (ver §5).
+- Pendiente: TTS en segundo plano con notificación, diccionario, perfiles por serie más allá del modo, widgets y archivos locales.
+
+## 10. Cómo compilar
 
 1. Abrir la carpeta en Android Studio (o `./gradlew assembleDebug`).
 2. Opcional: añadir `mal.clientId=TU_CLIENT_ID` a `local.properties`.
