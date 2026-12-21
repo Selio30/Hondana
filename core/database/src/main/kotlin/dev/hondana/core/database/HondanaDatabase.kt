@@ -202,7 +202,7 @@ abstract class SeriesDao {
     )
     abstract fun observeLibrary(): Flow<List<SeriesWithUnread>>
 
-    @Query("SELECT * FROM series WHERE lastReadAtEpochMs IS NOT NULL ORDER BY lastReadAtEpochMs DESC LIMIT :limit")
+    @Query("SELECT * FROM series WHERE lastReadAtEpochMs IS NOT NULL AND inLibrary = 1 ORDER BY lastReadAtEpochMs DESC LIMIT :limit")
     abstract fun observeContinueReading(limit: Int = 15): Flow<List<SeriesEntity>>
 
     @Query("SELECT * FROM series WHERE id = :id")
@@ -261,6 +261,10 @@ abstract class SeriesDao {
 
     @Query("SELECT * FROM series")
     abstract suspend fun all(): List<SeriesEntity>
+
+    /** Mete o saca de la biblioteca sin tocar el resto de datos (progreso, categorías…). */
+    @Query("UPDATE series SET inLibrary = :inLibrary WHERE id IN (:ids)")
+    abstract suspend fun setInLibrary(ids: List<Long>, inLibrary: Boolean)
 
     @Query("UPDATE series SET lastReadAtEpochMs = :at WHERE id = :id")
     abstract suspend fun touchRead(id: Long, at: Long)
@@ -353,7 +357,7 @@ abstract class ChapterDao {
         """
         SELECT c.*, s.title AS seriesTitle, COALESCE(s.customCover, s.coverUrl) AS seriesCover, s.kind AS seriesKind
         FROM chapter c JOIN series s ON s.id = c.seriesId
-        WHERE c.readAtEpochMs IS NOT NULL AND c.readAtEpochMs = (
+        WHERE c.readAtEpochMs IS NOT NULL AND s.inLibrary = 1 AND c.readAtEpochMs = (
           SELECT MAX(c2.readAtEpochMs) FROM chapter c2 WHERE c2.seriesId = c.seriesId
         )
         ORDER BY c.readAtEpochMs DESC LIMIT :limit

@@ -40,6 +40,8 @@ data class LibraryPrefs(
     val categoryTabs: Boolean = true,
     /** Mostrar el número de series dentro de cada pestaña de categoría. */
     val showTabCount: Boolean = true,
+    /** Series de Suwayomi en la biblioteca: por defecto ocultas, Kavita ya tiene las mismas. */
+    val suwayomi: SuwayomiVisibility = SuwayomiVisibility.HIDDEN,
 ) {
     val hasFilters: Boolean
         get() = status != null || sourceId != null || tracked != TriFilter.ALL || onlyUnread || onlyDownloaded || onlyFavorites

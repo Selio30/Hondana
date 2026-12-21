@@ -1,5 +1,6 @@
 package dev.hondana.app
 
+import dev.hondana.app.data.LibraryRepository
 import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.database.cover
 import android.app.Application
@@ -43,6 +44,16 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
         // Copias de seguridad automáticas programadas.
         get<CoroutineScope>().launch {
             get<SettingsRepository>().autoBackup.distinctUntilChanged().collect { get<AutoBackup>().schedule(it) }
+        }
+        // Series de Suwayomi en la biblioteca: al arrancar se aplica el ajuste; al cambiarlo se refresca
+        // (volver a mostrarlas necesita saber cuáles siguen en Suwayomi).
+        get<CoroutineScope>().launch {
+            var first = true
+            get<SettingsRepository>().library.map { it.suwayomi }.distinctUntilChanged().collect {
+                val library = get<LibraryRepository>()
+                runCatchingCancellable { if (first) library.applySourceVisibility() else library.refresh() }
+                first = false
+            }
         }
         // Carpeta vigilada: importa lo nuevo al abrir la app.
         get<CoroutineScope>().launch { runCatchingCancellable { get<LocalFolder>().scan() } }

@@ -59,7 +59,7 @@ val appModule = module {
     single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     single { SyncScheduler(androidContext()) }
     single { ProgressRepository(get(), get(), get()) }
-    single { LibraryRepository(get(), get()) }
+    single { LibraryRepository(get(), get(), get()) }
     single { SeriesRepository(get(), get(), get()) }
     single { BookRepository(androidContext(), get(), get()) }
     single { LocalLibrary(androidContext(), get(), get()) }

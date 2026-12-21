@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.settings
 
+import dev.hondana.app.data.SuwayomiVisibility
 import dev.hondana.core.model.runCatchingCancellable
 import android.Manifest
 import android.content.Intent
@@ -86,7 +87,7 @@ private enum class SettingsSection(
     val keywords: String,
 ) {
     APPEARANCE("Apariencia", "Tema, AMOLED puro, paleta y color de portada", Icons.Default.Palette, "tema oscuro claro amoled negro color paleta portada"),
-    LIBRARY("Biblioteca", "Columnas, pestañas, gestos swipe, inicio y novedades", Icons.Default.CollectionsBookmark, "biblioteca columnas pestanas swipe gesto inicio novedades wifi"),
+    LIBRARY("Biblioteca", "Columnas, pestañas, gestos swipe, inicio y novedades", Icons.Default.CollectionsBookmark, "biblioteca columnas pestanas swipe gesto inicio novedades wifi suwayomi kavita duplicados"),
     READER("Lector", "Preferencias globales de manga y novela ligera", Icons.AutoMirrored.Filled.MenuBook, "lector manga novela epub fuente e-ink diccionario orientacion brillo"),
     SERVERS("Servidores y MyAnimeList", "Kavita, Suwayomi y cuenta MAL", Icons.Default.Cloud, "kavita suwayomi servidor url api key mal myanimelist login"),
     DOWNLOADS("Descargas", "Wi-Fi, auto-descarga, adelantar, retención y espacio", Icons.Default.Download, "descargas wifi borrar espacio cache limite concurrencia"),
@@ -231,6 +232,21 @@ private fun LibrarySection(state: SettingsState, vm: SettingsViewModel) {
     SwitchOption("Pestañas deslizables de categorías", null, lib.categoryTabs) { v -> vm.setLibrary { it.copy(categoryTabs = v) } }
     if (lib.categoryTabs) {
         SwitchOption("Mostrar número de series en pestañas", null, lib.showTabCount) { v -> vm.setLibrary { it.copy(showTabCount = v) } }
+    }
+    Text("Series de Suwayomi", style = MaterialTheme.typography.bodyMedium)
+    Text(
+        "Si Suwayomi descarga a la carpeta que lee Kavita, cada serie sale repetida. Kavita es la copia buena.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            SuwayomiVisibility.HIDDEN to "Ocultar",
+            SuwayomiVisibility.MISSING_IN_KAVITA to "Solo las que no están en Kavita",
+            SuwayomiVisibility.ALL to "Mostrar todas",
+        ).forEach { (mode, label) ->
+            FilterChip(lib.suwayomi == mode, { vm.setLibrary { it.copy(suwayomi = mode) } }, label = { Text(label) })
+        }
     }
     Text("Columnas en vertical: ${if (lib.columnsPortrait == 0) "Auto" else lib.columnsPortrait}")
     Slider(lib.columnsPortrait.toFloat(), { v -> vm.setLibrary { it.copy(columnsPortrait = v.toInt()) } }, valueRange = 0f..6f, steps = 5)

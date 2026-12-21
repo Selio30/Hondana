@@ -12,18 +12,46 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
-class LibraryRepository(private val db: HondanaDatabase, private val sources: SourceManager) {
+class LibraryRepository(
+    private val db: HondanaDatabase,
+    private val sources: SourceManager,
+    private val settings: SettingsRepository,
+) {
 
     fun observeLibrary(): Flow<List<SeriesWithUnread>> = db.seriesDao().observeLibrary()
 
     fun observeContinueReading(): Flow<List<SeriesEntity>> = db.seriesDao().observeContinueReading()
 
     /** Descarga la biblioteca de todas las fuentes y la vuelca en Room. Devuelve los errores por fuente. */
-    suspend fun refresh(): List<String> = coroutineScope {
-        sources.awaitSources().map { source ->
-            async { runCatchingCancellable { refreshSource(source) }.exceptionOrNull()?.let { "${source.name}: ${it.userMessage()}" } }
-        }.awaitAll().filterNotNull()
+    suspend fun refresh(): List<String> {
+        val hideSuwayomi = settings.library.first().suwayomi == SuwayomiVisibility.HIDDEN
+        val errors = coroutineScope {
+            sources.awaitSources()
+                // Con Suwayomi oculto no hace falta ni pedirle la biblioteca.
+                .filterNot { hideSuwayomi && it.id == SourceManager.SUWAYOMI_ID }
+                .map { source ->
+                    async { runCatchingCancellable { refreshSource(source) }.exceptionOrNull()?.let { "${source.name}: ${it.userMessage()}" } }
+                }.awaitAll().filterNotNull()
+        }
+        applySourceVisibility()
+        return errors
+    }
+
+    /**
+     * Saca de la biblioteca las series de Suwayomi que [LibraryPrefs.suwayomi] no quiere ver.
+     * Solo cambia `inLibrary`: el progreso, las categorías y los vínculos con MAL se conservan.
+     * Volver a mostrarlas lo hace [refresh], que es quien sabe cuáles siguen en Suwayomi.
+     */
+    suspend fun applySourceVisibility() {
+        val mode = settings.library.first().suwayomi
+        val kavitaTitles = db.seriesDao().allForSource(SourceManager.KAVITA_ID)
+            .filter { it.inLibrary }
+            .mapTo(HashSet()) { SourceVisibility.normalize(it.title) }
+        val hide = db.seriesDao().allForSource(SourceManager.SUWAYOMI_ID)
+            .filter { it.inLibrary && !SourceVisibility.showSuwayomi(it.title, mode, kavitaTitles) }
+        if (hide.isNotEmpty()) db.seriesDao().setInLibrary(hide.map { it.id }, false)
     }
 
     private suspend fun refreshSource(source: MediaSource) {
