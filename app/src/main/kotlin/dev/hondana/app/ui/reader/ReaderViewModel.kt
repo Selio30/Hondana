@@ -2,6 +2,8 @@ package dev.hondana.app.ui.reader
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.hondana.app.data.DownloadRepository
+import dev.hondana.app.data.userMessage
 import dev.hondana.app.data.ProgressRepository
 import dev.hondana.app.data.SeriesRepository
 import dev.hondana.app.data.SourceManager
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 /** Elemento del lector: una página o la pantalla de transición entre capítulos. */
 sealed interface ReaderItem {
@@ -110,10 +113,15 @@ class ReaderViewModel(
                 val start = resume.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
                 _state.update { it.copy(loading = false, items = items, startIndex = start, currentIndex = start) }
             }
-            .onFailure { e -> _state.update { it.copy(loading = false, message = "No se pudo cargar el capítulo: ${e.message}") } }
+            .onFailure { e -> _state.update { it.copy(loading = false, message = "No se pudo cargar el capítulo: ${e.userMessage()}") } }
     }
 
     private suspend fun pagesFor(series: SeriesEntity, chapter: ChapterEntity): List<ReaderItem.Page> {
+        // Descargado: se lee del móvil, sin red ni servidor.
+        val local = chapter.downloadedPath?.let { DownloadRepository.localPages(File(it)) }.orEmpty()
+        if (local.isNotEmpty()) {
+            return local.mapIndexed { i, file -> ReaderItem.Page(chapter.id, i, local.size, PageRef(i, file.toURI().toString())) }
+        }
         val source = sources.await(series.sourceId) ?: error("Fuente ${series.sourceId} no configurada")
         val refs = source.getPages(chapter.toModel(series))
         if (refs.isNotEmpty()) db.chapterDao().setPageCountIfUnknown(chapter.id, refs.size)

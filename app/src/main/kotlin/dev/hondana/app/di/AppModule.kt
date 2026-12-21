@@ -4,6 +4,9 @@ import androidx.room.Room
 import dev.hondana.app.BuildConfig
 import dev.hondana.app.data.BookRepository
 import dev.hondana.app.data.DataStoreMalTokenStore
+import dev.hondana.app.data.DownloadRepository
+import dev.hondana.app.data.KeystoreSecretCipher
+import dev.hondana.app.data.SecretCipher
 import dev.hondana.app.data.LibraryRepository
 import dev.hondana.app.data.ProgressRepository
 import dev.hondana.app.data.SeriesRepository
@@ -37,7 +40,8 @@ val appModule = module {
     single {
         Room.databaseBuilder(androidContext(), HondanaDatabase::class.java, "hondana.db").build()
     }
-    single { SettingsRepository(androidContext()) }
+    single<SecretCipher> { KeystoreSecretCipher() }
+    single { SettingsRepository(androidContext(), get()) }
     single { SourceManager(get(), get()) }
     /** Ámbito de aplicación para trabajo que debe sobrevivir a una pantalla (p. ej. guardar progreso al salir). */
     single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
@@ -46,8 +50,9 @@ val appModule = module {
     single { LibraryRepository(get(), get()) }
     single { SeriesRepository(get(), get(), get()) }
     single { BookRepository(androidContext(), get(), get()) }
+    single { DownloadRepository(androidContext(), get(), get(), get(), get(), get()) }
 
-    single<MalTokenStore> { DataStoreMalTokenStore(androidContext()) }
+    single<MalTokenStore> { DataStoreMalTokenStore(androidContext(), get()) }
     single { MalOAuth(BuildConfig.MAL_CLIENT_ID, MAL_REDIRECT_URI, get()) }
     single { MalTracker(get(), get(), get()) }
     single { MalLoginCoordinator(get(), get()) }
@@ -55,7 +60,7 @@ val appModule = module {
 
     viewModelOf(::LibraryViewModel)
     // Parámetros de ruta explícitos: varios String no se pueden resolver por tipo.
-    viewModel { (seriesId: Long) -> SeriesViewModel(seriesId, get(), get()) }
+    viewModel { (seriesId: Long) -> SeriesViewModel(seriesId, get(), get(), get()) }
     viewModel { (seriesId: Long, chapterId: Long) ->
         ReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get())
     }

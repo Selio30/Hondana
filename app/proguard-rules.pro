@@ -25,7 +25,7 @@
 -keep class dev.hondana.app.ui.*Route$Companion { *; }
 
 # WorkManager instancia el worker por reflexión.
--keep class dev.hondana.app.data.SyncWorker { <init>(...); }
+-keep class dev.hondana.app.data.*Worker { <init>(...); }
 
 -dontwarn org.slf4j.**
 -dontwarn okhttp3.internal.platform.**

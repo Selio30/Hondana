@@ -205,6 +205,13 @@ abstract class ChapterDao {
     @Query("UPDATE chapter SET locator = :locator WHERE id = :id")
     abstract suspend fun updateLocator(id: Long, locator: String?)
 
+    /** Ruta del capítulo descargado (carpeta de páginas o EPUB); null si no está en el móvil. */
+    @Query("UPDATE chapter SET downloadedPath = :path WHERE id = :id")
+    abstract suspend fun setDownloadedPath(id: Long, path: String?)
+
+    @Query("SELECT * FROM chapter WHERE downloadedPath IS NOT NULL")
+    abstract suspend fun downloaded(): List<ChapterEntity>
+
     @Query("UPDATE chapter SET pageCount = :count WHERE id = :id AND (pageCount IS NULL OR pageCount = 0)")
     abstract suspend fun setPageCountIfUnknown(id: Long, count: Int)
 

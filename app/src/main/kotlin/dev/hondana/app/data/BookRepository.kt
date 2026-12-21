@@ -39,6 +39,8 @@ class BookRepository(
 
     /** Archivo EPUB local del capítulo, descargándolo si aún no está. */
     suspend fun file(series: SeriesEntity, chapter: ChapterEntity): File = withContext(Dispatchers.IO) {
+        // Descargado para leer sin conexión: se usa tal cual.
+        chapter.downloadedPath?.let(::File)?.takeIf { it.isFile && it.length() > 0 }?.let { return@withContext it }
         val target = cachedFile(chapter)
         if (target.isFile && target.length() > 0) return@withContext target
 
