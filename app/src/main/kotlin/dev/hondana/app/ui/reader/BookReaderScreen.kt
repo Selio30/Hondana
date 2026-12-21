@@ -2,6 +2,16 @@
 
 package dev.hondana.app.ui.reader
 
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import dev.hondana.app.data.Quotes
+import dev.hondana.core.database.AnnotationEntity
+import kotlinx.coroutines.flow.first
+import org.readium.r2.navigator.DecorableNavigator
+import org.readium.r2.navigator.HyperlinkNavigator
+import org.readium.r2.shared.publication.Locator
 import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -115,8 +125,15 @@ fun BookReaderScreen(
     var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
     val scope = rememberCoroutineScope()
     val palette = state.settings.theme.palette()
+    val annotations by vm.annotations.collectAsStateWithLifecycle()
+    val search by vm.search.collectAsStateWithLifecycle()
+    val current by vm.currentLocator.collectAsStateWithLifecycle()
+    var editing by remember { mutableStateOf<AnnotationEntity?>(null) }
+    var footnote by remember { mutableStateOf<String?>(null) }
+    val bookmarked = remember(current, annotations) { vm.bookmarkAt(current, annotations) != null }
 
     ImmersiveMode(hideBars = !showUi)
+    TrackReading(seriesId, current?.locations?.position ?: current?.locations?.totalProgression)
 
     Box(Modifier.fillMaxSize().background(palette.background)) {
         val publication = state.publication
@@ -126,8 +143,20 @@ fun BookReaderScreen(
             else -> BookNavigator(
                 vm = vm,
                 state = state,
+                annotations = annotations,
                 onNavigator = { navigator = it },
                 onToggleUi = { showUi = !showUi },
+                onFootnote = { footnote = it },
+                onEditAnnotation = { editing = it },
+            )
+        }
+        ReaderBrightness(state.settings.brightness)
+        if (publication != null && state.settings.brightnessEdge) {
+            BrightnessEdge(
+                value = state.settings.brightness,
+                modifier = Modifier.align(Alignment.CenterStart),
+                onChange = { v -> vm.updateSettings { it.copy(brightness = v) } },
+                onTap = { if (state.settings.scroll) showUi = !showUi else navigator?.goBackward(animated = true) },
             )
         }
 
@@ -142,6 +171,10 @@ fun BookReaderScreen(
                 },
                 onToc = { sheet = BookSheet.Toc },
                 onSettings = { sheet = BookSheet.Settings },
+                bookmarked = bookmarked,
+                onBookmark = { vm.toggleBookmark(navigator?.currentLocator?.value) },
+                onNotes = { sheet = BookSheet.Notes },
+                onSearch = { sheet = BookSheet.Search },
             )
         }
         AnimatedVisibility(
@@ -193,11 +226,48 @@ fun BookReaderScreen(
             }
         }
         BookSheet.Settings -> SettingsSheet(state.settings, onDismiss = { sheet = null }, onChange = vm::updateSettings)
+        BookSheet.Notes -> NotesSheet(
+            annotations = annotations,
+            onDismiss = { sheet = null },
+            onOpen = { a ->
+                sheet = null
+                showUi = false
+                a.toLocator()?.let { navigator?.go(it) }
+            },
+            onEdit = { editing = it },
+            onDelete = { vm.deleteAnnotation(it.id) },
+        )
+        BookSheet.Search -> SearchSheet(
+            search = search,
+            onQuery = vm::search,
+            onDismiss = { sheet = null },
+            onOpen = { locator ->
+                sheet = null
+                showUi = false
+                scope.launch {
+                    navigator?.go(locator)
+                    navigator?.applyDecorations(listOf(Decoration("hit", locator, Decoration.Style.Highlight(tint = SEARCH_TINT))), SEARCH_GROUP)
+                }
+            },
+        )
         null -> Unit
     }
+    editing?.let { annotation ->
+        AnnotationDialog(
+            annotation = annotation,
+            onDismiss = { editing = null },
+            onSave = { vm.updateAnnotation(it); editing = null },
+            onDelete = { vm.deleteAnnotation(annotation.id); editing = null },
+        )
+    }
+    footnote?.let { FootnoteDialog(it) { footnote = null } }
 }
 
-private enum class BookSheet { Toc, Settings }
+private enum class BookSheet { Toc, Settings, Notes, Search }
+
+private const val SEARCH_GROUP = "search"
+private const val ANNOTATION_GROUP = "annotations"
+private val SEARCH_TINT = 0xFFFF9800.toInt()
 
 private const val SPEECH_GROUP = "speech"
 
@@ -210,14 +280,20 @@ private const val SPEECH_TINT = 0xFFFFC107.toInt()
 private fun BookNavigator(
     vm: BookReaderViewModel,
     state: BookUi,
+    annotations: List<AnnotationEntity>,
     onNavigator: (EpubNavigatorFragment?) -> Unit,
     onToggleUi: () -> Unit,
+    onFootnote: (String) -> Unit,
+    onEditAnnotation: (AnnotationEntity) -> Unit,
 ) {
     val context = LocalContext.current
     val factory = vm.navigatorFactory ?: return
     val toggleUi by rememberUpdatedState(onToggleUi)
     val scope = rememberCoroutineScope()
     val scroll by rememberUpdatedState(state.settings.scroll)
+    val footnote by rememberUpdatedState(onFootnote)
+    val edit by rememberUpdatedState(onEditAnnotation)
+    val currentAnnotations by rememberUpdatedState(annotations)
     var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
 
     // El fragmento de Readium se crea con la fábrica del libro abierto (ver BookFragmentFactory).
@@ -227,9 +303,24 @@ private fun BookNavigator(
             initialPreferences = state.settings.toEpubPreferences(),
             listener = object : EpubNavigatorFragment.Listener {
                 override fun onExternalLinkActivated(url: AbsoluteUrl) = openExternal(context, url)
+
+                // Las notas al pie se muestran en una ventana en lugar de saltar a ellas.
+                override fun shouldFollowInternalLink(link: Link, context: HyperlinkNavigator.LinkContext?): Boolean {
+                    val note = (context as? HyperlinkNavigator.FootnoteContext)?.noteContent ?: return true
+                    footnote(note)
+                    return false
+                }
             },
             configuration = EpubNavigatorFragment.Configuration().apply {
-                selectionActionModeCallback = dictionaryCallback(scope, { navigator }, { state.publication?.metadata?.language?.code })
+                selectionActionModeCallback = dictionaryCallback(
+                    scope, { navigator }, { state.publication?.metadata?.language?.code },
+                    onHighlight = { selection, withNote ->
+                        scope.launch {
+                            val id = vm.addHighlight(selection, HIGHLIGHT_COLORS[0])
+                            if (withNote) currentAnnotationsAfterInsert(vm, id)?.let(edit)
+                        }
+                    },
+                )
             },
         )
         true
@@ -242,7 +333,11 @@ private fun BookNavigator(
                 val nav = navigator ?: return false
                 val width = nav.view?.width?.takeIf { it > 0 } ?: return false
                 val x = event.point.x / width
+                val height = nav.view?.height?.takeIf { it > 0 } ?: return false
+                val y = event.point.y / height
                 when {
+                    // Esquina superior derecha: cambio rápido día/noche.
+                    x > 0.85f && y < 0.1f -> vm.updateSettings { it.toggleNight() }
                     scroll || x in 0.3f..0.7f -> toggleUi()
                     x < 0.3f -> nav.goBackward(animated = true)
                     else -> if (!nav.goForward(animated = true)) vm.onReachedEnd()
@@ -262,6 +357,28 @@ private fun BookNavigator(
     }
 
     LaunchedEffect(navigator) { navigator?.currentLocator?.collect(vm::onLocator) }
+    // Citas subrayadas; al tocar una se abre su nota.
+    LaunchedEffect(navigator, annotations) {
+        val nav = navigator ?: return@LaunchedEffect
+        nav.applyDecorations(
+            annotations.filter { it.kind == Quotes.HIGHLIGHT }.mapNotNull { a ->
+                a.toLocator()?.let { Decoration(a.id.toString(), it, Decoration.Style.Highlight(tint = a.color ?: HIGHLIGHT_COLORS[0], isActive = !a.note.isNullOrBlank())) }
+            },
+            ANNOTATION_GROUP,
+        )
+    }
+    DisposableEffect(navigator) {
+        val nav = navigator
+        val listener = object : DecorableNavigator.Listener {
+            override fun onDecorationActivated(event: DecorableNavigator.OnActivatedEvent): Boolean {
+                val annotation = currentAnnotations.firstOrNull { it.id.toString() == event.decoration.id } ?: return false
+                edit(annotation)
+                return true
+            }
+        }
+        nav?.addDecorationListener(ANNOTATION_GROUP, listener)
+        onDispose { nav?.removeDecorationListener(listener) }
+    }
     // Lectura en voz alta: resalta la frase que se lee y pasa de página con ella.
     LaunchedEffect(navigator) {
         val nav = navigator ?: return@LaunchedEffect
@@ -294,8 +411,11 @@ private fun dictionaryCallback(
     scope: CoroutineScope,
     navigator: () -> EpubNavigatorFragment?,
     bookLanguage: () -> String?,
+    onHighlight: (selection: Locator, withNote: Boolean) -> Unit,
 ) = object : ActionMode.Callback {
     override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+        menu.add(Menu.NONE, HIGHLIGHT_ITEM, 0, "Subrayar")
+        menu.add(Menu.NONE, NOTE_ITEM, 0, "Nota")
         // Con un menú propio, Readium no añade los del sistema: se ponen aquí Copiar y Compartir.
         menu.add(Menu.NONE, COPY_ITEM, 0, "Copiar")
         menu.add(Menu.NONE, SHARE_ITEM, 1, "Compartir")
@@ -306,10 +426,16 @@ private fun dictionaryCallback(
     override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
 
     override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
-        if (item.itemId !in setOf(COPY_ITEM, SHARE_ITEM, DICTIONARY_ITEM)) return false
+        if (item.itemId !in setOf(COPY_ITEM, SHARE_ITEM, DICTIONARY_ITEM, HIGHLIGHT_ITEM, NOTE_ITEM)) return false
         val nav = navigator() ?: return false
         scope.launch {
-            val text = nav.currentSelection()?.locator?.text?.highlight.orEmpty().trim()
+            val selection = nav.currentSelection()?.locator
+            if (item.itemId == HIGHLIGHT_ITEM || item.itemId == NOTE_ITEM) {
+                selection?.let { onHighlight(it, item.itemId == NOTE_ITEM) }
+                nav.clearSelection()
+                return@launch
+            }
+            val text = selection?.text?.highlight.orEmpty().trim()
             val context = nav.requireContext()
             when (item.itemId) {
                 COPY_ITEM -> context.getSystemService(ClipboardManager::class.java)
@@ -333,13 +459,30 @@ private fun dictionaryCallback(
 private const val DICTIONARY_ITEM = 0x48444943
 private const val COPY_ITEM = DICTIONARY_ITEM + 1
 private const val SHARE_ITEM = DICTIONARY_ITEM + 2
+private const val HIGHLIGHT_ITEM = DICTIONARY_ITEM + 3
+private const val NOTE_ITEM = DICTIONARY_ITEM + 4
+
+/** La cita recién creada, para abrir su nota. */
+private suspend fun currentAnnotationsAfterInsert(vm: BookReaderViewModel, id: Long): AnnotationEntity? =
+    vm.annotations.first { list -> list.any { it.id == id } }.firstOrNull { it.id == id }
 
 private fun openExternal(context: Context, url: AbsoluteUrl) {
     runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url.toString())) }
 }
 
 @Composable
-private fun TopBar(title: String, subtitle: String, onBack: () -> Unit, onSpeak: () -> Unit, onToc: () -> Unit, onSettings: () -> Unit) {
+private fun TopBar(
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit,
+    onSpeak: () -> Unit,
+    onToc: () -> Unit,
+    onSettings: () -> Unit,
+    bookmarked: Boolean,
+    onBookmark: () -> Unit,
+    onNotes: () -> Unit,
+    onSearch: () -> Unit,
+) {
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver") }
@@ -347,8 +490,16 @@ private fun TopBar(title: String, subtitle: String, onBack: () -> Unit, onSpeak:
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, contentDescription = "Buscar en el libro") }
+            IconButton(onClick = onBookmark) {
+                Icon(
+                    if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    contentDescription = if (bookmarked) "Quitar marcador" else "Añadir marcador",
+                )
+            }
             IconButton(onClick = onSpeak) { Icon(Icons.Filled.Headphones, contentDescription = "Leer en voz alta") }
             IconButton(onClick = onToc) { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Índice") }
+            IconButton(onClick = onNotes) { Icon(Icons.Filled.FormatQuote, contentDescription = "Marcadores y citas") }
             IconButton(onClick = onSettings) { Icon(Icons.Filled.TextFields, contentDescription = "Ajustes de lectura") }
         }
     }
@@ -531,6 +682,23 @@ private fun SettingsSheet(settings: BookSettings, onDismiss: () -> Unit, onChang
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SwitchRow("Texto justificado", settings.justify) { v -> onChange { it.copy(justify = v) } }
             SwitchRow("Desplazamiento continuo (sin páginas)", settings.scroll) { v -> onChange { it.copy(scroll = v) } }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Label(settings.brightness?.let { "Brillo: ${(it * 100).toInt()} %" } ?: "Brillo: el del sistema")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Slider(
+                    value = settings.brightness ?: 0.6f,
+                    onValueChange = { v -> onChange { it.copy(brightness = v) } },
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { onChange { it.copy(brightness = null) } }, enabled = settings.brightness != null) { Text("Sistema") }
+            }
+            SwitchRow("Cambiar el brillo deslizando por el borde izquierdo", settings.brightnessEdge) { v -> onChange { it.copy(brightnessEdge = v) } }
+            Text(
+                "Toca la esquina superior derecha de la página para cambiar entre tema de día y de noche.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
     }
 }

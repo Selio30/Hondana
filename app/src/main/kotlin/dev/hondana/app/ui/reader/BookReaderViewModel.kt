@@ -1,6 +1,13 @@
 package dev.hondana.app.ui.reader
 
 import android.app.Application
+import dev.hondana.app.data.Quotes
+import dev.hondana.core.database.AnnotationEntity
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.services.search.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.data.BookProgress
@@ -51,6 +58,18 @@ data class BookUi(
  * La posición exacta (Locator) se guarda en el móvil; al servidor se envía la página equivalente de Kavita.
  */
 @OptIn(FlowPreview::class)
+data class SearchUi(
+    val query: String = "",
+    val running: Boolean = false,
+    val results: List<Locator> = emptyList(),
+    val error: String? = null,
+)
+
+fun AnnotationEntity.toLocator(): Locator? = runCatching { Locator.fromJSON(JSONObject(locator)) }.getOrNull()
+
+private const val BOOKMARK_TOLERANCE = 0.002
+private const val MAX_RESULTS = 300
+
 class BookReaderViewModel(
     private val seriesId: Long,
     private val chapterId: Long,
@@ -153,6 +172,96 @@ class BookReaderViewModel(
     fun onReachedEnd() {
         _state.update { it.copy(finished = true) }
         locator.value?.let { viewModelScope.launch { save(it, forceCompleted = true) } }
+    }
+
+    // ---- Marcadores y citas ----
+
+    val annotations: StateFlow<List<AnnotationEntity>> = db.annotationDao().observeForChapter(chapterId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Posición actual en JSON, para comparar con los marcadores. */
+    val currentLocator: StateFlow<Locator?> get() = locator
+
+    /** Marcador en la página visible (mismo recurso y progresión casi igual). */
+    fun bookmarkAt(current: Locator?, list: List<AnnotationEntity>): AnnotationEntity? {
+        current ?: return null
+        val progression = current.locations.totalProgression ?: return null
+        return list.firstOrNull { a ->
+            a.kind == Quotes.BOOKMARK && a.toLocator()?.let { l ->
+                l.href == current.href && kotlin.math.abs((l.locations.totalProgression ?: -1.0) - progression) < BOOKMARK_TOLERANCE
+            } == true
+        }
+    }
+
+    fun toggleBookmark(at: Locator?) = viewModelScope.launch {
+        val current = at ?: locator.value ?: return@launch
+        val existing = bookmarkAt(current, annotations.value)
+        if (existing != null) {
+            db.annotationDao().delete(existing.id)
+            _state.update { it.copy(message = "Marcador quitado") }
+        } else {
+            db.annotationDao().insert(
+                AnnotationEntity(
+                    chapterId = chapterId, kind = Quotes.BOOKMARK, locator = current.toJSON().toString(),
+                    text = current.text.highlight?.trim().orEmpty().ifEmpty { _state.value.sectionTitle.orEmpty() },
+                    createdAtEpochMs = System.currentTimeMillis(),
+                ),
+            )
+            _state.update { it.copy(message = "Marcador añadido") }
+        }
+    }
+
+    /** Subraya la selección. Devuelve el id para poder abrir enseguida la nota. */
+    suspend fun addHighlight(selection: Locator, color: Int, note: String? = null): Long =
+        db.annotationDao().insert(
+            AnnotationEntity(
+                chapterId = chapterId, kind = Quotes.HIGHLIGHT, locator = selection.toJSON().toString(),
+                text = selection.text.highlight?.trim().orEmpty(), note = note, color = color,
+                createdAtEpochMs = System.currentTimeMillis(),
+            ),
+        )
+
+    fun updateAnnotation(annotation: AnnotationEntity) = viewModelScope.launch { db.annotationDao().update(annotation) }
+
+    fun deleteAnnotation(id: Long) = viewModelScope.launch { db.annotationDao().delete(id) }
+
+    // ---- Búsqueda en el libro ----
+
+    private val _search = MutableStateFlow(SearchUi())
+    val search: StateFlow<SearchUi> = _search
+    private var searchJob: Job? = null
+
+    @OptIn(ExperimentalReadiumApi::class)
+    fun search(query: String) {
+        searchJob?.cancel()
+        val publication = _state.value.publication ?: return
+        val q = query.trim()
+        if (q.length < 2) {
+            _search.value = SearchUi(query = query)
+            return
+        }
+        _search.value = SearchUi(query = query, running = true)
+        searchJob = viewModelScope.launch {
+            val iterator = publication.search(q)
+            if (iterator == null) {
+                _search.update { it.copy(running = false, error = "Este libro no permite buscar") }
+                return@launch
+            }
+            try {
+                while (_search.value.results.size < MAX_RESULTS) {
+                    val page = iterator.next().getOrNull() ?: break
+                    _search.update { it.copy(results = it.results + page.locators) }
+                }
+            } finally {
+                iterator.close()
+                _search.update { it.copy(running = false) }
+            }
+        }
+    }
+
+    fun clearSearch() {
+        searchJob?.cancel()
+        _search.value = SearchUi()
     }
 
     fun updateSettings(transform: (BookSettings) -> BookSettings) {

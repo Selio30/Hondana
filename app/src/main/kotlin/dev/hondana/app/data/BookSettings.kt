@@ -21,7 +21,21 @@ data class BookSettings(
     val scroll: Boolean = false,
     /** Velocidad de la lectura en voz alta (1.0 = normal). */
     val ttsSpeed: Double = 1.0,
+    /** Brillo propio del lector (0–1, por debajo de 0,2 oscurece más que el mínimo del sistema); null = el del sistema. */
+    val brightness: Float? = null,
+    /** Deslizar por el borde izquierdo cambia el brillo. */
+    val brightnessEdge: Boolean = true,
+    /** Tema al que vuelve el toque en la esquina superior derecha (día ↔ noche). */
+    val previousTheme: BookTheme? = null,
 ) {
+    /** Cambio rápido día/noche: de un tema claro a oscuro y vuelta al anterior. */
+    fun toggleNight(): BookSettings {
+        val dark = theme == BookTheme.DARK || theme == BookTheme.BLACK
+        val target = previousTheme?.takeIf { (it == BookTheme.DARK || it == BookTheme.BLACK) != dark }
+            ?: if (dark) BookTheme.SEPIA else BookTheme.DARK
+        return copy(theme = target, previousTheme = theme)
+    }
+
     fun withFontSize(value: Double) = copy(fontSize = value.coerceIn(MIN_FONT, MAX_FONT).round2())
     fun withLineHeight(value: Double) = copy(lineHeight = value.coerceIn(1.0, 2.2).round2())
     fun withMargins(value: Double) = copy(margins = value.coerceIn(0.0, 3.0).round2())
