@@ -1,0 +1,65 @@
+package dev.hondana.source.kavita
+
+import dev.hondana.core.model.MediaKind
+import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class KavitaSourceTest {
+
+    private val server = MockWebServer()
+    private var authCalls = 0
+
+    @Before fun setUp() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                if (path.startsWith("/api/Plugin/authenticate")) {
+                    authCalls++
+                    return MockResponse().setBody("""{"username":"u","token":"jwt$authCalls"}""")
+                }
+                // Simula un JWT caducado: el primero se rechaza.
+                if (request.getHeader("Authorization") == "Bearer jwt1") return MockResponse().setResponseCode(401)
+                return when {
+                    path.startsWith("/api/Library/libraries") ->
+                        MockResponse().setBody("""[{"id":1,"name":"Manga","type":0},{"id":2,"name":"Novelas","type":4}]""")
+                    path.startsWith("/api/Series/v2") -> MockResponse()
+                        .setHeader("Pagination", """{"currentPage":1,"itemsPerPage":50,"totalItems":2,"totalPages":1}""")
+                        .setBody("""[{"id":10,"name":"Frieren","libraryId":1},{"id":11,"name":"Mushoku Tensei","libraryId":2,"format":3}]""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+    }
+
+    @After fun tearDown() = server.shutdown()
+
+    @Test fun `renueva el token ante 401 y mapea series`() = runTest {
+        val source = KavitaSource(KavitaConfig("k1", "Kavita", server.url("/").toString(), "key"), OkHttpClient())
+
+        val page = source.getSeries(library = null, page = 1)
+
+        assertEquals(2, authCalls)
+        assertFalse(page.hasNextPage)
+        assertEquals(listOf("Frieren", "Mushoku Tensei"), page.items.map { it.title })
+        assertEquals(MediaKind.MANGA, page.items[0].kind)
+        assertEquals(MediaKind.LIGHT_NOVEL, page.items[1].kind)
+        assertEquals("1/10", page.items[0].key.remoteId)
+        assertTrue(page.items[0].coverUrl!!.contains("seriesId=10"))
+    }
+
+    @Test fun `cabecera de paginacion`() {
+        assertTrue(KavitaSource.hasNextPage("""{"totalPages":3}""", 1, 50))
+        assertFalse(KavitaSource.hasNextPage("""{"totalPages":3}""", 3, 50))
+    }
+}
