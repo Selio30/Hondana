@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # historial y tags completos para las notas de la Release
 
       - uses: actions/setup-java@v4
         with:
@@ -90,9 +92,13 @@ jobs:
           files: "**/build/test-results/**/*.xml"
           check_name: Resultados de tests
 
+      - name: Notas de la Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: bash .github/scripts/release-notes.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" > release-notes.md && cat release-notes.md
+
       - name: Publicar Release
         if: startsWith(github.ref, 'refs/tags/v') && steps.apk.outputs.file != '' && steps.signing.outputs.signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ steps.apk.outputs.file }}
-          generate_release_notes: true
+          body_path: release-notes.md
