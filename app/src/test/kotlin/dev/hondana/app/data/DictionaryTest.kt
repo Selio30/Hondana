@@ -1,0 +1,22 @@
+package dev.hondana.app.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class DictionaryTest {
+
+    @Test fun `una palabra en espanol va a la RAE sin signos y en minusculas`() {
+        assertEquals("https://dle.rae.es/cong%C3%A9neres", Dictionary.urlFor(" «Congéneres», ", "es"))
+    }
+
+    @Test fun `otros idiomas van a Wiktionary`() {
+        assertEquals("https://en.wiktionary.org/wiki/Special:Search?search=gamer", Dictionary.urlFor("Gamer.", "en-US"))
+        assertEquals("https://ja.wiktionary.org/wiki/Special:Search?search=Old%20Deus", Dictionary.urlFor("Old Deus", "ja"))
+    }
+
+    @Test fun `sin idioma se usa espanol y sin letras no hay busqueda`() {
+        assertEquals("https://dle.rae.es/sangre", Dictionary.urlFor("sangre", null))
+        assertNull(Dictionary.urlFor(" 123 … ", "es"))
+    }
+}

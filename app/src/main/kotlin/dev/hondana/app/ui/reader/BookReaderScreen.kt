@@ -72,6 +72,11 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 import android.widget.Toast
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
+import dev.hondana.app.data.Dictionary
+import kotlinx.coroutines.CoroutineScope
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
@@ -208,6 +213,7 @@ private fun BookNavigator(
     val context = LocalContext.current
     val factory = vm.navigatorFactory ?: return
     val toggleUi by rememberUpdatedState(onToggleUi)
+    val scope = rememberCoroutineScope()
     val scroll by rememberUpdatedState(state.settings.scroll)
     var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
 
@@ -218,6 +224,9 @@ private fun BookNavigator(
             initialPreferences = state.settings.toEpubPreferences(),
             listener = object : EpubNavigatorFragment.Listener {
                 override fun onExternalLinkActivated(url: AbsoluteUrl) = openExternal(context, url)
+            },
+            configuration = EpubNavigatorFragment.Configuration().apply {
+                selectionActionModeCallback = dictionaryCallback(scope, { navigator }, { state.publication?.metadata?.language?.code })
             },
         )
         true
@@ -273,6 +282,41 @@ private fun BookNavigator(
     }
     DisposableEffect(Unit) { onDispose { onNavigator(null) } }
 }
+
+/**
+ * Añade "Diccionario" al menú de texto seleccionado (junto a Copiar, Compartir, Traducir…). Busca la
+ * selección en la RAE o en Wiktionary según el idioma del libro.
+ */
+private fun dictionaryCallback(
+    scope: CoroutineScope,
+    navigator: () -> EpubNavigatorFragment?,
+    bookLanguage: () -> String?,
+) = object : ActionMode.Callback {
+    override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+        menu.add(Menu.NONE, DICTIONARY_ITEM, 0, "Diccionario")
+        return true
+    }
+
+    override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
+
+    override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+        if (item.itemId != DICTIONARY_ITEM) return false
+        val nav = navigator() ?: return false
+        scope.launch {
+            val text = nav.currentSelection()?.locator?.text?.highlight.orEmpty()
+            Dictionary.urlFor(text, bookLanguage())?.let { url ->
+                CustomTabsIntent.Builder().build().launchUrl(nav.requireContext(), Uri.parse(url))
+            }
+            nav.clearSelection()
+        }
+        mode.finish()
+        return true
+    }
+
+    override fun onDestroyActionMode(mode: ActionMode) = Unit
+}
+
+private const val DICTIONARY_ITEM = 0x48444943
 
 private fun openExternal(context: Context, url: AbsoluteUrl) {
     runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url.toString())) }
