@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.reader
 
+import android.app.Application
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.data.BookProgress
@@ -40,6 +41,9 @@ data class BookUi(
     /** Título de la sección que se está leyendo (del índice del libro). */
     val sectionTitle: String? = null,
     val finished: Boolean = false,
+    /** Lectura en voz alta en curso, o null. */
+    val speech: SpeechUi? = null,
+    val message: String? = null,
 )
 
 /**
@@ -55,6 +59,7 @@ class BookReaderViewModel(
     private val progress: ProgressRepository,
     private val settings: SettingsRepository,
     private val appScope: CoroutineScope,
+    app: Application,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(BookUi())
@@ -67,7 +72,12 @@ class BookReaderViewModel(
     /** Último progreso enviado al servidor, para no repetir escrituras. */
     private var sent: Pair<Int, Boolean>? = null
 
+    private val speech = BookSpeech(app, viewModelScope)
+    /** Frase que se está leyendo en voz alta, para resaltarla y seguirla. */
+    val speechUtterance: StateFlow<Locator?> = speech.utterance
+
     init {
+        viewModelScope.launch { speech.ui.collect { s -> _state.update { it.copy(speech = s) } } }
         viewModelScope.launch { settings.book.collect { s -> _state.update { it.copy(settings = s) } } }
         viewModelScope.launch { locator.filterNotNull().debounce(1_000).collect { save(it) } }
         load()
@@ -151,6 +161,27 @@ class BookReaderViewModel(
         viewModelScope.launch { settings.saveBook(updated) }
     }
 
+    /** Empieza a leer en voz alta desde [from] (lo primero visible en pantalla). */
+    fun startSpeech(from: Locator?) = viewModelScope.launch {
+        val publication = _state.value.publication ?: return@launch
+        speech.start(publication, from ?: locator.value, _state.value.settings.ttsSpeed)?.let { error ->
+            _state.update { it.copy(message = error) }
+        }
+    }
+
+    fun toggleSpeech() = speech.toggle()
+    fun previousSentence() = speech.previous()
+    fun nextSentence() = speech.next()
+    fun stopSpeech() = speech.stop()
+
+    fun cycleSpeechSpeed() {
+        val speed = BookSpeech.nextSpeed(_state.value.speech?.speed ?: _state.value.settings.ttsSpeed)
+        speech.setSpeed(speed)
+        updateSettings { it.copy(ttsSpeed = speed) }
+    }
+
+    fun clearMessage() = _state.update { it.copy(message = null) }
+
     private suspend fun save(value: Locator, forceCompleted: Boolean = false) {
         val publication = _state.value.publication ?: return
         val chapter = db.chapterDao().get(chapterId) ?: return
@@ -168,6 +199,7 @@ class BookReaderViewModel(
     }
 
     override fun onCleared() {
+        speech.stop()
         val last = locator.value
         val publication = _state.value.publication
         appScope.launch {

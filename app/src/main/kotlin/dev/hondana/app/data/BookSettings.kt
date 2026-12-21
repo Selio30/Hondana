@@ -19,6 +19,8 @@ data class BookSettings(
     val justify: Boolean = true,
     /** Desplazamiento vertical continuo en lugar de páginas. */
     val scroll: Boolean = false,
+    /** Velocidad de la lectura en voz alta (1.0 = normal). */
+    val ttsSpeed: Double = 1.0,
 ) {
     fun withFontSize(value: Double) = copy(fontSize = value.coerceIn(MIN_FONT, MAX_FONT).round2())
     fun withLineHeight(value: Double) = copy(lineHeight = value.coerceIn(1.0, 2.2).round2())

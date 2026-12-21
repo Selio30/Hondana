@@ -28,6 +28,7 @@ import dev.hondana.core.network.HttpClients
 import dev.hondana.tracker.mal.MalOAuth
 import dev.hondana.tracker.mal.MalTokenStore
 import dev.hondana.tracker.mal.MalTracker
+import org.koin.android.ext.koin.androidApplication
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
@@ -62,10 +63,10 @@ val appModule = module {
     // Parámetros de ruta explícitos: varios String no se pueden resolver por tipo.
     viewModel { (seriesId: Long) -> SeriesViewModel(seriesId, get(), get(), get()) }
     viewModel { (seriesId: Long, chapterId: Long) ->
-        ReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get())
+        ReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get(), get())
     }
     viewModel { (seriesId: Long, chapterId: Long) ->
-        BookReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get())
+        BookReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get(), androidApplication())
     }
     viewModelOf(::SettingsViewModel)
 }

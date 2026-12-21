@@ -103,6 +103,7 @@ dependencies {
     implementation(libs.readium.shared)
     implementation(libs.readium.streamer)
     implementation(libs.readium.navigator)
+    implementation(libs.readium.navigator.media.tts)
     implementation(libs.androidx.fragment.compose)
 
     implementation(libs.coil.compose)

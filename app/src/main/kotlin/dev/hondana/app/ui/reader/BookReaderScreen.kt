@@ -71,6 +71,14 @@ import dev.hondana.app.data.BookTheme
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
+import android.widget.Toast
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import org.readium.r2.navigator.Decoration
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.input.InputListener
@@ -120,6 +128,10 @@ fun BookReaderScreen(
                 title = state.series?.title.orEmpty(),
                 subtitle = state.chapter?.title.orEmpty(),
                 onBack = onBack,
+                onSpeak = {
+                    showUi = false
+                    scope.launch { vm.startSpeech(navigator?.firstVisibleElementLocator()) }
+                },
                 onToc = { sheet = BookSheet.Toc },
                 onSettings = { sheet = BookSheet.Settings },
             )
@@ -138,7 +150,18 @@ fun BookReaderScreen(
                 onOpenChapter = onOpenChapter,
             )
         }
-        if (!showUi && state.finished && state.next != null) {
+        state.speech?.let { speech ->
+            SpeechBar(
+                speech = speech,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (showUi) 150.dp else 16.dp),
+                onPrevious = vm::previousSentence,
+                onToggle = vm::toggleSpeech,
+                onNext = vm::nextSentence,
+                onSpeed = vm::cycleSpeechSpeed,
+                onStop = vm::stopSpeech,
+            )
+        }
+        if (!showUi && state.speech == null && state.finished && state.next != null) {
             NextVolumeCard(
                 next = state.next!!.title,
                 palette = palette,
@@ -146,6 +169,11 @@ fun BookReaderScreen(
                 onClick = { onOpenChapter(state.next!!.id) },
             )
         }
+    }
+
+    val context = LocalContext.current
+    LaunchedEffect(state.message) {
+        state.message?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show(); vm.clearMessage() }
     }
 
     when (sheet) {
@@ -162,6 +190,13 @@ fun BookReaderScreen(
 }
 
 private enum class BookSheet { Toc, Settings }
+
+private const val SPEECH_GROUP = "speech"
+
+/** 1.0 → "1", 1.25 → "1,25". */
+internal fun speedLabel(speed: Double): String =
+    String.format(java.util.Locale.ROOT, "%.2f", speed).trimEnd('0').trimEnd('.').replace('.', ',')
+private const val SPEECH_TINT = 0xFFFFC107.toInt()
 
 @Composable
 private fun BookNavigator(
@@ -215,6 +250,18 @@ private fun BookNavigator(
     }
 
     LaunchedEffect(navigator) { navigator?.currentLocator?.collect(vm::onLocator) }
+    // Lectura en voz alta: resalta la frase que se lee y pasa de página con ella.
+    LaunchedEffect(navigator) {
+        val nav = navigator ?: return@LaunchedEffect
+        vm.speechUtterance.collect { utterance ->
+            if (utterance == null) {
+                nav.applyDecorations(emptyList(), SPEECH_GROUP)
+            } else {
+                nav.applyDecorations(listOf(Decoration("speech", utterance, Decoration.Style.Highlight(tint = SPEECH_TINT))), SPEECH_GROUP)
+                nav.go(utterance, animated = false)
+            }
+        }
+    }
     LaunchedEffect(navigator, state.settings) { navigator?.submitPreferences(state.settings.toEpubPreferences()) }
     VolumeKeyHandler { direction ->
         val nav = navigator ?: return@VolumeKeyHandler
@@ -232,7 +279,7 @@ private fun openExternal(context: Context, url: AbsoluteUrl) {
 }
 
 @Composable
-private fun TopBar(title: String, subtitle: String, onBack: () -> Unit, onToc: () -> Unit, onSettings: () -> Unit) {
+private fun TopBar(title: String, subtitle: String, onBack: () -> Unit, onSpeak: () -> Unit, onToc: () -> Unit, onSettings: () -> Unit) {
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver") }
@@ -240,8 +287,33 @@ private fun TopBar(title: String, subtitle: String, onBack: () -> Unit, onToc: (
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            IconButton(onClick = onSpeak) { Icon(Icons.Filled.Headphones, contentDescription = "Leer en voz alta") }
             IconButton(onClick = onToc) { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Índice") }
             IconButton(onClick = onSettings) { Icon(Icons.Filled.TextFields, contentDescription = "Ajustes de lectura") }
+        }
+    }
+}
+
+/** Controles de la lectura en voz alta: frase anterior, pausa, frase siguiente, velocidad y parar. */
+@Composable
+private fun SpeechBar(
+    speech: SpeechUi,
+    modifier: Modifier,
+    onPrevious: () -> Unit,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+    onSpeed: () -> Unit,
+    onStop: () -> Unit,
+) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp, shadowElevation = 6.dp, modifier = modifier) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onPrevious) { Icon(Icons.Filled.FastRewind, "Frase anterior") }
+            IconButton(onClick = onToggle) {
+                Icon(if (speech.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (speech.playing) "Pausar" else "Seguir leyendo")
+            }
+            IconButton(onClick = onNext) { Icon(Icons.Filled.FastForward, "Frase siguiente") }
+            TextButton(onClick = onSpeed) { Text("${speedLabel(speech.speed)}×") }
+            IconButton(onClick = onStop) { Icon(Icons.Filled.Close, "Parar la lectura") }
         }
     }
 }
