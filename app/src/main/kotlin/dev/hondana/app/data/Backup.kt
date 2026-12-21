@@ -1,0 +1,291 @@
+package dev.hondana.app.data
+
+import android.content.Context
+import android.net.Uri
+import androidx.room.withTransaction
+import dev.hondana.core.database.AnnotationEntity
+import dev.hondana.core.database.CategoryEntity
+import dev.hondana.core.database.ChapterEntity
+import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.core.database.ReadingLogEntity
+import dev.hondana.core.database.SeriesCategoryEntity
+import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.database.TrackLinkEntity
+import dev.hondana.core.model.ChapterFormat
+import dev.hondana.core.model.MediaKind
+import dev.hondana.core.model.ReadingMode
+import dev.hondana.core.model.ReadingStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.IOException
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
+
+/**
+ * Copia de seguridad de lo que es del usuario: biblioteca, progreso, estados, categorías, citas,
+ * vínculos con MAL, estadísticas y ajustes de lectura. NO incluye API keys ni contraseñas, ni los
+ * archivos descargados. Se guarda como JSON comprimido (.hondana).
+ */
+class Backup(private val context: Context, private val db: HondanaDatabase, private val settings: SettingsRepository) {
+
+    data class Report(val series: Int, val chapters: Int, val skippedLocal: Int)
+
+    suspend fun export(target: Uri): Int = withContext(Dispatchers.IO) {
+        val file = snapshot()
+        context.contentResolver.openOutputStream(target)?.use { out ->
+            GZIPOutputStream(out).use { it.write(JSON.encodeToString(BackupFile.serializer(), file).toByteArray()) }
+        } ?: throw IOException("No se pudo escribir la copia")
+        file.series.size
+    }
+
+    suspend fun restore(source: Uri): Report = withContext(Dispatchers.IO) {
+        val text = context.contentResolver.openInputStream(source)?.use { input ->
+            val buffered = input.buffered()
+            buffered.mark(2)
+            val gzip = buffered.read() == 0x1f && buffered.read() == 0x8b
+            buffered.reset()
+            (if (gzip) GZIPInputStream(buffered) else buffered).readBytes().decodeToString()
+        } ?: throw IOException("No se pudo leer la copia")
+        val file = runCatching { JSON.decodeFromString(BackupFile.serializer(), text) }
+            .getOrElse { throw IOException("No es una copia de Hondana válida") }
+        if (file.version > VERSION) throw IOException("La copia es de una versión más nueva de Hondana")
+        apply(file)
+    }
+
+    internal suspend fun snapshot(): BackupFile {
+        val series = db.seriesDao().all().filter { it.inLibrary }
+        val chapters = db.chapterDao().all().groupBy { it.seriesId }
+        val categories = db.categoryDao().all()
+        val links = db.categoryDao().allLinks().groupBy({ it.seriesId }, { it.categoryId })
+        val annotations = db.annotationDao().all().groupBy { it.chapterId }
+        val tracks = db.trackLinkDao().all().groupBy { it.seriesId }
+        val logs = db.readingLogDao().all()
+        val categoryName = categories.associate { it.id to it.name }
+        val seriesKey = series.associate { it.id to "${it.sourceId}/${it.remoteId}" }
+        return BackupFile(
+            version = VERSION,
+            createdAtEpochMs = System.currentTimeMillis(),
+            categories = categories.sortedBy { it.position }.map { it.name },
+            series = series.map { s ->
+                val seriesChapters = chapters[s.id].orEmpty()
+                BSeries(
+                    sourceId = s.sourceId, remoteId = s.remoteId, title = s.title, kind = s.kind.name, coverUrl = s.coverUrl,
+                    readingStatus = s.readingStatus?.name, favorite = s.favorite, readingMode = s.readingMode?.name,
+                    addedAtEpochMs = s.addedAtEpochMs, lastReadAtEpochMs = s.lastReadAtEpochMs,
+                    categories = links[s.id].orEmpty().mapNotNull(categoryName::get),
+                    chapters = seriesChapters.map { c ->
+                        BChapter(c.remoteId, c.title, c.number, c.volume, c.isRead, c.lastPageRead, c.readAtEpochMs, c.locator, c.format.name, c.pageCount)
+                    },
+                    annotations = seriesChapters.flatMap { c ->
+                        annotations[c.id].orEmpty().map { a -> BAnnotation(c.remoteId, a.kind, a.locator, a.text, a.note, a.color, a.createdAtEpochMs) }
+                    },
+                    tracks = tracks[s.id].orEmpty().map { t ->
+                        BTrack(t.tracker, t.remoteId, t.status, t.chaptersRead, t.volumesRead, t.score, t.title, t.totalChapters, t.totalVolumes)
+                    },
+                )
+            },
+            readingLog = logs.mapNotNull { l -> seriesKey[l.seriesId]?.let { BLog(l.day, it, l.durationMs, l.pages) } },
+            settings = BSettings(
+                book = JSON.encodeToString(BookSettings.serializer(), settings.book.first()),
+                manga = JSON.encodeToString(MangaSettings.serializer(), settings.manga.first()),
+                library = JSON.encodeToString(LibraryPrefs.serializer(), settings.library.first()),
+                updates = JSON.encodeToString(UpdatePrefs.serializer(), settings.updates.first()),
+            ),
+        )
+    }
+
+    /** Fusiona la copia con lo que hay: no borra nada; lo leído en cualquiera de los dos queda leído. */
+    internal suspend fun apply(file: BackupFile): Report {
+        var seriesCount = 0
+        var chapterCount = 0
+        var skipped = 0
+        db.withTransaction {
+            val categoryIds = HashMap<String, Long>()
+            db.categoryDao().all().forEach { categoryIds[it.name.lowercase()] = it.id }
+            file.categories.forEachIndexed { i, name ->
+                categoryIds.getOrPut(name.lowercase()) { db.categoryDao().insert(CategoryEntity(name = name, position = categoryIds.size + i)) }
+            }
+            val seriesIds = HashMap<String, Long>()
+            for (b in file.series) {
+                val existing = db.seriesDao().find(b.sourceId, b.remoteId)
+                if (existing == null && b.sourceId == LocalLibrary.SOURCE_ID) {
+                    // Los archivos del móvil no viajan en la copia.
+                    skipped++
+                    continue
+                }
+                val kind = enumOrNull<MediaKind>(b.kind) ?: MediaKind.MANGA
+                val seriesId = if (existing != null) {
+                    db.seriesDao().update(
+                        existing.copy(
+                            inLibrary = true,
+                            readingStatus = enumOrNull<ReadingStatus>(b.readingStatus) ?: existing.readingStatus,
+                            favorite = existing.favorite || b.favorite,
+                            readingMode = enumOrNull<ReadingMode>(b.readingMode) ?: existing.readingMode,
+                            lastReadAtEpochMs = maxOfNullable(existing.lastReadAtEpochMs, b.lastReadAtEpochMs),
+                            addedAtEpochMs = existing.addedAtEpochMs ?: b.addedAtEpochMs,
+                        ),
+                    )
+                    existing.id
+                } else {
+                    db.seriesDao().insert(
+                        SeriesEntity(
+                            sourceId = b.sourceId, remoteId = b.remoteId, title = b.title, kind = kind, coverUrl = b.coverUrl,
+                            readingStatus = enumOrNull<ReadingStatus>(b.readingStatus), favorite = b.favorite,
+                            readingMode = enumOrNull<ReadingMode>(b.readingMode), addedAtEpochMs = b.addedAtEpochMs,
+                            lastReadAtEpochMs = b.lastReadAtEpochMs,
+                        ),
+                    )
+                }
+                seriesIds["${b.sourceId}/${b.remoteId}"] = seriesId
+                seriesCount++
+                b.categories.forEach { name -> categoryIds[name.lowercase()]?.let { db.categoryDao().link(SeriesCategoryEntity(seriesId, it)) } }
+
+                val current = db.chapterDao().forSeries(seriesId).associateBy { it.remoteId }
+                val updates = ArrayList<ChapterEntity>()
+                val inserts = ArrayList<ChapterEntity>()
+                for (c in b.chapters) {
+                    val have = current[c.remoteId]
+                    if (have != null) {
+                        val merged = mergeChapter(have, c)
+                        if (merged != have) updates += merged
+                    } else {
+                        inserts += ChapterEntity(
+                            seriesId = seriesId, sourceId = b.sourceId, remoteId = c.remoteId, title = c.title, number = c.number,
+                            volume = c.volume, pageCount = c.pageCount, isRead = c.isRead, lastPageRead = c.lastPageRead,
+                            format = enumOrNull<ChapterFormat>(c.format) ?: ChapterFormat.IMAGES, readAtEpochMs = c.readAtEpochMs, locator = c.locator,
+                        )
+                    }
+                    chapterCount++
+                }
+                if (updates.isNotEmpty()) db.chapterDao().updateAll(updates)
+                if (inserts.isNotEmpty()) db.chapterDao().insertAll(inserts)
+
+                val chapterIds = db.chapterDao().forSeries(seriesId).associate { it.remoteId to it.id }
+                val existingNotes = chapterIds.values.flatMap { db.annotationDao().observeForChapter(it).first() }
+                    .mapTo(HashSet()) { it.chapterId to it.locator }
+                for (a in b.annotations) {
+                    val chapterId = chapterIds[a.chapterRemoteId] ?: continue
+                    if ((chapterId to a.locator) in existingNotes) continue
+                    db.annotationDao().insert(AnnotationEntity(chapterId = chapterId, kind = a.kind, locator = a.locator, text = a.text, note = a.note, color = a.color, createdAtEpochMs = a.createdAtEpochMs))
+                }
+                for (t in b.tracks) {
+                    if (db.trackLinkDao().get(seriesId, t.tracker) == null) {
+                        db.trackLinkDao().upsert(
+                            TrackLinkEntity(seriesId, t.tracker, t.remoteId, t.status, t.chaptersRead, t.volumesRead, t.score, 0, t.title, t.totalChapters, t.totalVolumes),
+                        )
+                    }
+                }
+            }
+            for (l in file.readingLog) {
+                val seriesId = seriesIds[l.series] ?: continue
+                val have = db.readingLogDao().get(l.day, seriesId)
+                // Si ya hay registro de ese día (la misma copia restaurada dos veces), se queda el mayor.
+                if (have == null || have.durationMs < l.durationMs) db.readingLogDao().upsert(ReadingLogEntity(l.day, seriesId, l.durationMs, l.pages))
+            }
+        }
+        file.settings?.let { s ->
+            runCatching { settings.saveBook(JSON.decodeFromString(BookSettings.serializer(), s.book)) }
+            runCatching { settings.saveManga(JSON.decodeFromString(MangaSettings.serializer(), s.manga)) }
+            runCatching { settings.saveLibrary(JSON.decodeFromString(LibraryPrefs.serializer(), s.library)) }
+            runCatching { settings.saveUpdates(JSON.decodeFromString(UpdatePrefs.serializer(), s.updates)) }
+        }
+        return Report(seriesCount, chapterCount, skipped)
+    }
+
+    companion object {
+        const val VERSION = 1
+        val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+        fun fileName(now: java.time.LocalDate = java.time.LocalDate.now()) = "hondana-$now.hondana"
+
+        /** Lo leído y la página más avanzada ganan. */
+        fun mergeChapter(have: ChapterEntity, c: BChapter): ChapterEntity {
+            val backupAhead = c.isRead && !have.isRead || (!have.isRead && c.lastPageRead > have.lastPageRead)
+            return have.copy(
+                isRead = have.isRead || c.isRead,
+                lastPageRead = maxOf(have.lastPageRead, c.lastPageRead),
+                readAtEpochMs = maxOfNullable(have.readAtEpochMs, c.readAtEpochMs),
+                locator = if (backupAhead) c.locator ?: have.locator else have.locator ?: c.locator,
+            )
+        }
+
+        private fun maxOfNullable(a: Long?, b: Long?): Long? = if (a == null) b else if (b == null) a else maxOf(a, b)
+
+        private inline fun <reified T : Enum<T>> enumOrNull(name: String?): T? = name?.let { n -> enumValues<T>().firstOrNull { it.name == n } }
+    }
+}
+
+@Serializable
+data class BackupFile(
+    val version: Int,
+    val createdAtEpochMs: Long,
+    val categories: List<String> = emptyList(),
+    val series: List<BSeries> = emptyList(),
+    val readingLog: List<BLog> = emptyList(),
+    val settings: BSettings? = null,
+)
+
+@Serializable
+data class BSeries(
+    val sourceId: String,
+    val remoteId: String,
+    val title: String,
+    val kind: String,
+    val coverUrl: String? = null,
+    val readingStatus: String? = null,
+    val favorite: Boolean = false,
+    val readingMode: String? = null,
+    val addedAtEpochMs: Long? = null,
+    val lastReadAtEpochMs: Long? = null,
+    val categories: List<String> = emptyList(),
+    val chapters: List<BChapter> = emptyList(),
+    val annotations: List<BAnnotation> = emptyList(),
+    val tracks: List<BTrack> = emptyList(),
+)
+
+@Serializable
+data class BChapter(
+    val remoteId: String,
+    val title: String,
+    val number: Float,
+    val volume: Float? = null,
+    val isRead: Boolean = false,
+    val lastPageRead: Int = 0,
+    val readAtEpochMs: Long? = null,
+    val locator: String? = null,
+    val format: String = "IMAGES",
+    val pageCount: Int? = null,
+)
+
+@Serializable
+data class BAnnotation(
+    val chapterRemoteId: String,
+    val kind: String,
+    val locator: String,
+    val text: String,
+    val note: String? = null,
+    val color: Int? = null,
+    val createdAtEpochMs: Long,
+)
+
+@Serializable
+data class BTrack(
+    val tracker: String,
+    val remoteId: Long,
+    val status: String,
+    val chaptersRead: Int,
+    val volumesRead: Int,
+    val score: Int,
+    val title: String = "",
+    val totalChapters: Int? = null,
+    val totalVolumes: Int? = null,
+)
+
+@Serializable
+data class BLog(val day: Long, val series: String, val durationMs: Long, val pages: Int)
+
+@Serializable
+data class BSettings(val book: String, val manga: String, val library: String, val updates: String)

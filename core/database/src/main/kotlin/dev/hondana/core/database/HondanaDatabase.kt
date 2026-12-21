@@ -407,6 +407,9 @@ interface TrackLinkDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(link: TrackLinkEntity)
+
+    @Query("SELECT * FROM track_link")
+    suspend fun all(): List<TrackLinkEntity>
 }
 
 @Dao
