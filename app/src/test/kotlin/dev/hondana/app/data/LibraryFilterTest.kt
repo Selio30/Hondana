@@ -19,22 +19,28 @@ class LibraryFilterTest {
         favorite: Boolean = false,
         lastRead: Long? = null,
         kind: MediaKind = MediaKind.MANGA,
+        sourceId: String = "s",
+        genres: String = "",
+        chapterCount: Int = 10,
+        tracked: Boolean = false,
+        trackScore: Int? = null,
     ) = SeriesWithUnread(
         SeriesEntity(
-            id = id, sourceId = "s", remoteId = "$id", title = title, kind = kind, coverUrl = null,
-            readingStatus = status, favorite = favorite, lastReadAtEpochMs = lastRead,
+            id = id, sourceId = sourceId, remoteId = "$id", title = title, kind = kind, coverUrl = null,
+            genres = genres, readingStatus = status, favorite = favorite, lastReadAtEpochMs = lastRead,
         ),
-        unreadCount = unread, chapterCount = 10, downloadedCount = downloaded, categoryIds = categories,
+        unreadCount = unread, chapterCount = chapterCount, downloadedCount = downloaded, categoryIds = categories,
+        tracked = tracked, trackScore = trackScore,
     )
 
     private val all = listOf(
-        item(1, "beta", unread = 3, categories = "1,2", status = ReadingStatus.READING, lastRead = 100),
-        item(2, "Alpha", downloaded = 2, favorite = true, lastRead = 300),
-        item(3, "gamma", unread = 1, categories = "2", status = ReadingStatus.COMPLETED, kind = MediaKind.LIGHT_NOVEL),
+        item(1, "beta", unread = 3, categories = "1,2", status = ReadingStatus.READING, lastRead = 100, sourceId = "kavita", genres = "Acción, Fantasía", chapterCount = 20, tracked = true, trackScore = 7),
+        item(2, "Alpha", downloaded = 2, favorite = true, lastRead = 300, sourceId = "suwayomi", genres = "Acción, Drama", chapterCount = 50, tracked = true, trackScore = 9),
+        item(3, "gamma", unread = 1, categories = "2", status = ReadingStatus.COMPLETED, kind = MediaKind.LIGHT_NOVEL, sourceId = "kavita", genres = "Romance", chapterCount = 5),
     )
 
-    private fun ids(prefs: LibraryPrefs, query: String = "", category: Long? = null) =
-        LibraryFilter.apply(all, prefs, query, category).map { it.series.id }
+    private fun ids(prefs: LibraryPrefs, query: String = "", category: Long? = null, genre: String? = null) =
+        LibraryFilter.apply(all, prefs, query, category, genre).map { it.series.id }
 
     @Test
     fun `ordena por título sin distinguir mayúsculas y puede invertirse`() {
@@ -58,5 +64,14 @@ class LibraryFilterTest {
         assertEquals(listOf(2L), ids(LibraryPrefs(onlyDownloaded = true)))
         assertEquals(listOf(2L), ids(LibraryPrefs(onlyFavorites = true)))
         assertEquals(listOf(3L), ids(LibraryPrefs(), query = "GAM"))
+    }
+
+    @Test
+    fun `filtra por fuente, seguimiento y género, y ordena por nota MAL y capítulos`() {
+        assertEquals(listOf(1L, 3L), ids(LibraryPrefs(sourceId = "kavita")))
+        assertEquals(listOf(2L), ids(LibraryPrefs(sourceId = "suwayomi")))
+        assertEquals(listOf(2L, 1L), ids(LibraryPrefs(tracked = TriFilter.ONLY, sort = LibrarySort.TRACKER_SCORE)))
+        assertEquals(listOf(3L), ids(LibraryPrefs(tracked = TriFilter.EXCLUDE)))
+        assertEquals(listOf(2L, 1L), ids(LibraryPrefs(sort = LibrarySort.TOTAL_CHAPTERS), genre = "Acción"))
     }
 }

@@ -5,9 +5,12 @@ import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingStatus
 import kotlinx.serialization.Serializable
 
-enum class LibraryDisplay { COMFORTABLE, COMPACT, LIST }
+enum class LibraryDisplay { COMFORTABLE, COMPACT, COVER_ONLY, LIST }
 
-enum class LibrarySort { TITLE, LAST_READ, UNREAD, ADDED, UPDATED }
+enum class LibrarySort { TITLE, LAST_READ, UNREAD, ADDED, UPDATED, TRACKER_SCORE, TOTAL_CHAPTERS, RANDOM }
+
+/** Modo de exploración en la biblioteca (estilo ReadEra). */
+enum class LibraryExplore { SERIES, AUTHORS, FORMATS, COLLECTIONS }
 
 /** Cómo se ve y se filtra la biblioteca. Se guarda en DataStore. */
 @Serializable
@@ -18,14 +21,28 @@ data class LibraryPrefs(
     val badgeUnread: Boolean = true,
     val badgeDownloaded: Boolean = true,
     val badgeLocal: Boolean = true,
+    /** Muestra una etiqueta discreta del servidor (Kavita / Suwayomi / Local). */
+    val badgeSource: Boolean = true,
     val kind: MediaKind? = null,
+    /** Filtrar por fuente ("kavita", "suwayomi", "local"); null = todas. */
+    val sourceId: String? = null,
     val status: ReadingStatus? = null,
+    val tracked: TriFilter = TriFilter.ALL,
     val onlyUnread: Boolean = false,
     val onlyDownloaded: Boolean = false,
     val onlyFavorites: Boolean = false,
     val showContinue: Boolean = true,
+    /** Columnas en vertical (0 = automático). */
+    val columnsPortrait: Int = 0,
+    /** Columnas en horizontal (0 = automático). */
+    val columnsLandscape: Int = 0,
+    /** Mostrar categorías como pestañas deslizables arriba. */
+    val categoryTabs: Boolean = true,
+    /** Mostrar el número de series dentro de cada pestaña de categoría. */
+    val showTabCount: Boolean = true,
 ) {
-    val hasFilters: Boolean get() = status != null || onlyUnread || onlyDownloaded || onlyFavorites
+    val hasFilters: Boolean
+        get() = status != null || sourceId != null || tracked != TriFilter.ALL || onlyUnread || onlyDownloaded || onlyFavorites
 }
 
 /** Comprobación de capítulos nuevos en segundo plano. */
@@ -34,8 +51,13 @@ data class UpdatePrefs(
     /** Cada cuántas horas; 0 = nunca. */
     val intervalHours: Int = 24,
     val onlyWifi: Boolean = true,
+    val onlyCharging: Boolean = false,
+    /** Solo comprobar series en las que ya se ha leído o empezado algo. */
+    val onlyStarted: Boolean = false,
     /** No mira las series terminadas (por el servidor o marcadas como completadas). */
     val skipCompleted: Boolean = true,
+    /** Categorías incluidas; vacío = todas. */
+    val includedCategoryIds: Set<Long> = emptySet(),
 )
 
 object LibraryFilter {
@@ -44,27 +66,45 @@ object LibraryFilter {
     fun unread(item: SeriesWithUnread): Int = if (item.chapterCount > 0) item.unreadCount else item.series.remoteUnread ?: 0
 
     /** Filtra y ordena. [category] null = todas. */
-    fun apply(all: List<SeriesWithUnread>, prefs: LibraryPrefs, query: String, category: Long?): List<SeriesWithUnread> {
+    fun apply(
+        all: List<SeriesWithUnread>,
+        prefs: LibraryPrefs,
+        query: String,
+        category: Long?,
+        genre: String? = null,
+        randomSeed: Int = 0,
+    ): List<SeriesWithUnread> {
+        val q = query.trim()
         val filtered = all.filter { item ->
             val s = item.series
             (category == null || category in item.categories) &&
                 (prefs.kind == null || s.kind == prefs.kind) &&
+                (prefs.sourceId == null || s.sourceId == prefs.sourceId) &&
                 (prefs.status == null || s.readingStatus == prefs.status) &&
+                prefs.tracked.matches(item.tracked) &&
                 (!prefs.onlyUnread || unread(item) > 0) &&
                 (!prefs.onlyDownloaded || item.downloadedCount > 0) &&
                 (!prefs.onlyFavorites || s.favorite) &&
-                (query.isBlank() || s.title.contains(query.trim(), ignoreCase = true))
+                (genre.isNullOrBlank() || s.genres.split(',').any { it.trim().equals(genre.trim(), ignoreCase = true) }) &&
+                (q.isBlank() || s.title.contains(q, ignoreCase = true) || s.authors.contains(q, ignoreCase = true) || s.genres.contains(q, ignoreCase = true))
         }
         val byTitle = compareBy<SeriesWithUnread, String>(String.CASE_INSENSITIVE_ORDER) { it.series.title }
-        val comparator: Comparator<SeriesWithUnread> = when (prefs.sort) {
-            LibrarySort.TITLE -> byTitle
-            // Lo más reciente primero de forma natural; "descendente" lo invierte.
-            LibrarySort.LAST_READ -> compareByDescending<SeriesWithUnread> { it.series.lastReadAtEpochMs ?: 0L }.then(byTitle)
-            LibrarySort.UNREAD -> compareByDescending<SeriesWithUnread> { unread(it) }.then(byTitle)
-            LibrarySort.ADDED -> compareByDescending<SeriesWithUnread> { it.series.addedAtEpochMs ?: 0L }.then(byTitle)
-            LibrarySort.UPDATED -> compareByDescending<SeriesWithUnread> { it.latestFetchedAtEpochMs ?: 0L }.then(byTitle)
+        val sorted = if (prefs.sort == LibrarySort.RANDOM) {
+            filtered.sortedBy { (it.series.id.hashCode() xor randomSeed) * 2654435761L }
+        } else {
+            val comparator: Comparator<SeriesWithUnread> = when (prefs.sort) {
+                LibrarySort.TITLE -> byTitle
+                // Lo más reciente primero de forma natural; "descendente" lo invierte.
+                LibrarySort.LAST_READ -> compareByDescending<SeriesWithUnread> { it.series.lastReadAtEpochMs ?: 0L }.then(byTitle)
+                LibrarySort.UNREAD -> compareByDescending<SeriesWithUnread> { unread(it) }.then(byTitle)
+                LibrarySort.ADDED -> compareByDescending<SeriesWithUnread> { it.series.addedAtEpochMs ?: 0L }.then(byTitle)
+                LibrarySort.UPDATED -> compareByDescending<SeriesWithUnread> { it.latestFetchedAtEpochMs ?: 0L }.then(byTitle)
+                LibrarySort.TRACKER_SCORE -> compareByDescending<SeriesWithUnread> { it.trackScore ?: 0 }.then(byTitle)
+                LibrarySort.TOTAL_CHAPTERS -> compareByDescending<SeriesWithUnread> { it.chapterCount }.then(byTitle)
+                LibrarySort.RANDOM -> byTitle
+            }
+            filtered.sortedWith(comparator)
         }
-        val sorted = filtered.sortedWith(comparator)
         return if (prefs.descending) sorted.reversed() else sorted
     }
 }

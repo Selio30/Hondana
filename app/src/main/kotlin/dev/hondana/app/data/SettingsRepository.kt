@@ -86,6 +86,41 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         context.settingsStore.edit { it[SECURITY] = json.encodeToString(SecurityPrefs.serializer(), prefs) }
     }
 
+    /** Apariencia, comportamiento global, modo incógnito y acciones de capítulos. */
+    val app: Flow<AppPrefs> = context.settingsStore.data.map { p ->
+        p[APP]?.let { runCatching { json.decodeFromString(AppPrefs.serializer(), it) }.getOrNull() } ?: AppPrefs()
+    }
+
+    suspend fun saveApp(prefs: AppPrefs) {
+        context.settingsStore.edit { it[APP] = json.encodeToString(AppPrefs.serializer(), prefs) }
+    }
+
+    /** Preferencias avanzadas de descargas (migra los campos legacy solo Wi-Fi / borrar leídos). */
+    val downloads: Flow<DownloadPrefs> = context.settingsStore.data.map { p ->
+        p[DOWNLOADS]?.let { runCatching { json.decodeFromString(DownloadPrefs.serializer(), it) }.getOrNull() }
+            ?: DownloadPrefs(
+                onlyWifi = p[DOWNLOAD_WIFI] ?: true,
+                deleteAfterRead = p[DELETE_READ] ?: false,
+            )
+    }
+
+    suspend fun saveDownloads(prefs: DownloadPrefs) {
+        context.settingsStore.edit {
+            it[DOWNLOADS] = json.encodeToString(DownloadPrefs.serializer(), prefs)
+            it[DOWNLOAD_WIFI] = prefs.onlyWifi
+            it[DELETE_READ] = prefs.deleteAfterRead
+        }
+    }
+
+    /** Copias de seguridad automáticas programadas. */
+    val autoBackup: Flow<AutoBackupPrefs> = context.settingsStore.data.map { p ->
+        p[AUTO_BACKUP]?.let { runCatching { json.decodeFromString(AutoBackupPrefs.serializer(), it) }.getOrNull() } ?: AutoBackupPrefs()
+    }
+
+    suspend fun saveAutoBackup(prefs: AutoBackupPrefs) {
+        context.settingsStore.edit { it[AUTO_BACKUP] = json.encodeToString(AutoBackupPrefs.serializer(), prefs) }
+    }
+
     suspend fun save(s: ServerSettings) {
         context.settingsStore.edit { p ->
             p.putOrRemove(KAVITA_URL, s.kavitaUrl)
@@ -149,6 +184,9 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         val LIBRARY = stringPreferencesKey("library_prefs")
         val UPDATES = stringPreferencesKey("update_prefs")
         val SECURITY = stringPreferencesKey("security_prefs")
+        val APP = stringPreferencesKey("app_prefs")
+        val DOWNLOADS = stringPreferencesKey("download_prefs")
+        val AUTO_BACKUP = stringPreferencesKey("auto_backup_prefs")
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }
 }

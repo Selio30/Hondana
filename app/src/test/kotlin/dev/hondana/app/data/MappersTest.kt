@@ -33,10 +33,11 @@ class MappersTest {
     }
 
     @Test fun `se conservan los datos solo locales`() {
-        val local = chapter(1).copy(downloadedPath = "/x", locator = "cfi")
+        val local = chapter(1).copy(downloadedPath = "/x", locator = "cfi", bookmarked = true)
         val merged = mergeChapter(local, chapter(1, pages = null), false)
         assertEquals("/x", merged.downloadedPath)
         assertEquals("cfi", merged.locator)
+        assertTrue(merged.bookmarked)
         assertEquals(20, merged.pageCount)
     }
 

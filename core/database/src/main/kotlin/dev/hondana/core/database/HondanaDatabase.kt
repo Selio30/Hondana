@@ -50,6 +50,12 @@ data class SeriesEntity(
     @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
     /** Cuándo entró en la biblioteca, para ordenar por "añadidas recientemente". */
     val addedAtEpochMs: Long? = null,
+    /** Notas personales del usuario sobre la serie. */
+    val notes: String? = null,
+    /** Perfil del lector de manga específico para esta serie (JSON). */
+    val readerProfile: String? = null,
+    /** Preferencias de filtro/orden de capítulos específicas para esta serie (JSON). */
+    val chapterPrefs: String? = null,
 )
 
 /** Portada a mostrar: la elegida por el usuario o la del servidor. */
@@ -78,6 +84,8 @@ data class ChapterEntity(
     val downloadedPath: String? = null,
     /** Cuándo apareció el capítulo en una comprobación de novedades (null = ya estaba). */
     val fetchedAtEpochMs: Long? = null,
+    /** Marcador de capítulo (estilo Mihon): permite filtrar o proteger del borrado automático. */
+    @ColumnInfo(defaultValue = "0") val bookmarked: Boolean = false,
 )
 
 /** Categoría de la biblioteca, creada por el usuario. */
@@ -169,6 +177,10 @@ data class SeriesWithUnread(
     val latestFetchedAtEpochMs: Long? = null,
     /** Ids de categoría separados por comas (GROUP_CONCAT), o null si no tiene. */
     val categoryIds: String? = null,
+    /** Mayor puntuación en tracker (MAL), si está vinculada. */
+    val trackScore: Int? = null,
+    /** Si tiene al menos un tracker vinculado. */
+    val tracked: Boolean = false,
 ) {
     val categories: Set<Long> get() = categoryIds?.split(',')?.mapNotNullTo(HashSet()) { it.trim().toLongOrNull() }.orEmpty()
 }
@@ -182,7 +194,9 @@ abstract class SeriesDao {
           (SELECT COUNT(*) FROM chapter c WHERE c.seriesId = s.id) AS chapterCount,
           (SELECT COUNT(*) FROM chapter c WHERE c.seriesId = s.id AND c.downloadedPath IS NOT NULL) AS downloadedCount,
           (SELECT MAX(c.fetchedAtEpochMs) FROM chapter c WHERE c.seriesId = s.id) AS latestFetchedAtEpochMs,
-          (SELECT GROUP_CONCAT(sc.categoryId) FROM series_category sc WHERE sc.seriesId = s.id) AS categoryIds
+          (SELECT GROUP_CONCAT(sc.categoryId) FROM series_category sc WHERE sc.seriesId = s.id) AS categoryIds,
+          (SELECT MAX(t.score) FROM track_link t WHERE t.seriesId = s.id) AS trackScore,
+          (SELECT COUNT(*) > 0 FROM track_link t WHERE t.seriesId = s.id) AS tracked
         FROM series s WHERE s.inLibrary = 1 ORDER BY s.title COLLATE NOCASE
         """,
     )
@@ -223,6 +237,24 @@ abstract class SeriesDao {
 
     @Query("UPDATE series SET favorite = :favorite WHERE id = :id")
     abstract suspend fun setFavorite(id: Long, favorite: Boolean)
+
+    @Query("UPDATE series SET favorite = :favorite WHERE id IN (:ids)")
+    abstract suspend fun setFavoriteAll(ids: List<Long>, favorite: Boolean)
+
+    @Query("UPDATE series SET readingStatus = :status WHERE id IN (:ids)")
+    abstract suspend fun setReadingStatusAll(ids: List<Long>, status: ReadingStatus?)
+
+    @Query("UPDATE series SET notes = :notes WHERE id = :id")
+    abstract suspend fun setNotes(id: Long, notes: String?)
+
+    @Query("UPDATE series SET readerProfile = :profile WHERE id = :id")
+    abstract suspend fun setReaderProfile(id: Long, profile: String?)
+
+    @Query("UPDATE series SET chapterPrefs = :prefs WHERE id = :id")
+    abstract suspend fun setChapterPrefs(id: Long, prefs: String?)
+
+    @Query("UPDATE series SET title = :title, authors = :authors, genres = :genres, summary = :summary WHERE id = :id")
+    abstract suspend fun updateMetadata(id: Long, title: String, authors: String, genres: String, summary: String?)
 
     @Query("SELECT * FROM series WHERE inLibrary = 1")
     abstract suspend fun library(): List<SeriesEntity>
@@ -291,6 +323,9 @@ abstract class ChapterDao {
 
     @Query("UPDATE chapter SET isRead = :read, lastPageRead = CASE WHEN :read THEN COALESCE(pageCount, lastPageRead) ELSE 0 END WHERE id IN (:ids)")
     abstract suspend fun setRead(ids: List<Long>, read: Boolean)
+
+    @Query("UPDATE chapter SET bookmarked = :bookmarked WHERE id IN (:ids)")
+    abstract suspend fun setBookmarked(ids: List<Long>, bookmarked: Boolean)
 
     /** Posición exacta dentro del capítulo (Locator de Readium en JSON para los EPUB). */
     @Query("UPDATE chapter SET locator = :locator WHERE id = :id")
@@ -499,13 +534,15 @@ abstract class ReadingLogDao {
         SeriesEntity::class, ChapterEntity::class, SyncQueueEntity::class, TrackLinkEntity::class,
         CategoryEntity::class, SeriesCategoryEntity::class, AnnotationEntity::class, ReadingLogEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
     autoMigrations = [
         // v2: título y totales de la entrada del tracker, para mostrarlos sin conexión.
         AutoMigration(from = 1, to = 2),
         // v3: portada propia, estado y favoritos, novedades, categorías, citas y estadísticas.
         AutoMigration(from = 2, to = 3),
+        // v4: notas de serie, perfil de lector/capítulos por serie y marcadores de capítulo.
+        AutoMigration(from = 3, to = 4),
     ],
 )
 abstract class HondanaDatabase : RoomDatabase() {

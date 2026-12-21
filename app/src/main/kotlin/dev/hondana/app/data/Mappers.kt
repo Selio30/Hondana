@@ -64,6 +64,7 @@ fun mergeChapter(local: ChapterEntity, remote: ChapterEntity, hasPendingLocalCha
         locator = local.locator,
         downloadedPath = local.downloadedPath,
         readAtEpochMs = local.readAtEpochMs,
+        bookmarked = local.bookmarked,
         pageCount = remote.pageCount?.takeIf { it > 0 } ?: local.pageCount,
     )
     return if (hasPendingLocalChange) {

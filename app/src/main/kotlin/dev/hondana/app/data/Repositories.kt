@@ -90,9 +90,17 @@ class SeriesRepository(
 }
 
 /** Guarda el progreso en local al instante y lo encola para enviarlo al servidor. */
-class ProgressRepository(private val db: HondanaDatabase, private val scheduler: SyncScheduler) {
+class ProgressRepository(
+    private val db: HondanaDatabase,
+    private val scheduler: SyncScheduler,
+    private val settings: SettingsRepository? = null,
+) {
+
+    @Volatile
+    var incognito: Boolean = false
 
     suspend fun save(chapter: ChapterEntity, pagesRead: Int, completed: Boolean) {
+        if (incognito) return
         val now = System.currentTimeMillis()
         val read = completed || chapter.isRead
         db.chapterDao().updateProgress(chapter.id, pagesRead, read, now)
