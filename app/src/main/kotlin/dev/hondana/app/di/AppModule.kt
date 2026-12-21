@@ -1,0 +1,58 @@
+package dev.hondana.app.di
+
+import androidx.room.Room
+import dev.hondana.app.BuildConfig
+import dev.hondana.app.data.DataStoreMalTokenStore
+import dev.hondana.app.data.LibraryRepository
+import dev.hondana.app.data.ProgressRepository
+import dev.hondana.app.data.SeriesRepository
+import dev.hondana.app.data.SyncScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import dev.hondana.app.data.MalLoginCoordinator
+import dev.hondana.app.data.SettingsRepository
+import dev.hondana.app.data.SourceManager
+import dev.hondana.app.ui.library.LibraryViewModel
+import dev.hondana.app.ui.reader.ReaderViewModel
+import dev.hondana.app.ui.series.SeriesViewModel
+import dev.hondana.app.ui.settings.SettingsViewModel
+import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.core.network.HttpClients
+import dev.hondana.tracker.mal.MalOAuth
+import dev.hondana.tracker.mal.MalTokenStore
+import dev.hondana.tracker.mal.MalTracker
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.module.dsl.viewModel
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.module
+
+const val MAL_REDIRECT_URI = "hondana://mal-auth"
+
+val appModule = module {
+    single { HttpClients.base(debug = BuildConfig.DEBUG) }
+    single {
+        Room.databaseBuilder(androidContext(), HondanaDatabase::class.java, "hondana.db").build()
+    }
+    single { SettingsRepository(androidContext()) }
+    single { SourceManager(get(), get()) }
+    /** Ámbito de aplicación para trabajo que debe sobrevivir a una pantalla (p. ej. guardar progreso al salir). */
+    single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+    single { SyncScheduler(androidContext()) }
+    single { ProgressRepository(get(), get()) }
+    single { LibraryRepository(get(), get()) }
+    single { SeriesRepository(get(), get(), get()) }
+
+    single<MalTokenStore> { DataStoreMalTokenStore(androidContext()) }
+    single { MalOAuth(BuildConfig.MAL_CLIENT_ID, MAL_REDIRECT_URI, get()) }
+    single { MalTracker(get(), get(), get()) }
+    single { MalLoginCoordinator(get(), get()) }
+
+    viewModelOf(::LibraryViewModel)
+    // Parámetros de ruta explícitos: varios String no se pueden resolver por tipo.
+    viewModel { (seriesId: Long) -> SeriesViewModel(seriesId, get()) }
+    viewModel { (seriesId: Long, chapterId: Long) ->
+        ReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get())
+    }
+    viewModelOf(::SettingsViewModel)
+}

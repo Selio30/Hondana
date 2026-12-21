@@ -1,0 +1,56 @@
+package dev.hondana.app.data
+
+import dev.hondana.core.database.ChapterEntity
+import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.model.MediaKind
+import dev.hondana.core.model.ReadingMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MappersTest {
+
+    private fun chapter(id: Long, read: Boolean = false, page: Int = 0, pages: Int? = 20) = ChapterEntity(
+        id = id, seriesId = 1, sourceId = "s", remoteId = "r$id", title = "Cap $id", number = id.toFloat(),
+        volume = null, pageCount = pages, isRead = read, lastPageRead = page,
+    )
+
+    @Test fun `sin cambios pendientes gana el progreso mas avanzado`() {
+        val merged = mergeChapter(chapter(1, page = 12), chapter(1, page = 5).copy(id = 0), hasPendingLocalChange = false)
+        assertEquals(12, merged.lastPageRead)
+        assertEquals(1L, merged.id)
+
+        val fromOtherDevice = mergeChapter(chapter(1, page = 3), chapter(1, read = true, page = 20), false)
+        assertTrue(fromOtherDevice.isRead)
+        assertEquals(20, fromOtherDevice.lastPageRead)
+    }
+
+    @Test fun `con cambio pendiente manda el local aunque sea menor`() {
+        val merged = mergeChapter(chapter(1, read = false, page = 0), chapter(1, read = true, page = 20), hasPendingLocalChange = true)
+        assertFalse(merged.isRead)
+        assertEquals(0, merged.lastPageRead)
+    }
+
+    @Test fun `se conservan los datos solo locales`() {
+        val local = chapter(1).copy(downloadedPath = "/x", locator = "cfi")
+        val merged = mergeChapter(local, chapter(1, pages = null), false)
+        assertEquals("/x", merged.downloadedPath)
+        assertEquals("cfi", merged.locator)
+        assertEquals(20, merged.pageCount)
+    }
+
+    @Test fun `continuar por el capitulo en curso o el primero sin leer`() {
+        assertEquals(2L, listOf(chapter(1, read = true), chapter(2, page = 4), chapter(3)).nextToRead()?.id)
+        assertEquals(3L, listOf(chapter(1, read = true), chapter(2, read = true), chapter(3)).nextToRead()?.id)
+        assertEquals(2L, listOf(chapter(1, read = true), chapter(2, read = true)).nextToRead()?.id)
+    }
+
+    @Test fun `modo de lectura por defecto`() {
+        val base = SeriesEntity(sourceId = "s", remoteId = "1", title = "T", kind = MediaKind.MANGA, coverUrl = null)
+        assertEquals(ReadingMode.PAGED_RTL, base.effectiveReadingMode())
+        assertEquals(ReadingMode.WEBTOON, base.copy(genres = "Action, Manhwa").effectiveReadingMode())
+        assertEquals(ReadingMode.VERTICAL, base.copy(kind = MediaKind.LIGHT_NOVEL).effectiveReadingMode())
+        assertEquals(ReadingMode.PAGED_LTR, base.copy(readingMode = ReadingMode.PAGED_LTR).effectiveReadingMode())
+    }
+}

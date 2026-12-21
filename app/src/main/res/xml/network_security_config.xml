@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Kavita y Suwayomi suelen servirse por HTTP dentro de la LAN o de Tailscale.
+  Se permite texto plano; fuera de casa usa HTTPS (proxy inverso) o VPN.
+  TODO fase 4: restringir a rangos privados/Tailscale cuando se conozcan las URLs definitivas.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <!-- Permite certificados propios instalados por el usuario (CA del homelab). -->
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -1,0 +1,118 @@
+package dev.hondana.app.data
+
+import dev.hondana.core.database.ChapterEntity
+import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.database.SeriesWithUnread
+import dev.hondana.core.database.SyncQueueEntity
+import dev.hondana.core.model.ReadingMode
+import dev.hondana.source.api.MediaSource
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+
+class LibraryRepository(private val db: HondanaDatabase, private val sources: SourceManager) {
+
+    fun observeLibrary(): Flow<List<SeriesWithUnread>> = db.seriesDao().observeLibrary()
+
+    fun observeContinueReading(): Flow<List<SeriesEntity>> = db.seriesDao().observeContinueReading()
+
+    /** Descarga la biblioteca de todas las fuentes y la vuelca en Room. Devuelve los errores por fuente. */
+    suspend fun refresh(): List<String> = coroutineScope {
+        sources.awaitSources().map { source ->
+            async { runCatching { refreshSource(source) }.exceptionOrNull()?.let { "${source.name}: ${it.message}" } }
+        }.awaitAll().filterNotNull()
+    }
+
+    private suspend fun refreshSource(source: MediaSource) {
+        val all = mutableListOf<SeriesEntity>()
+        var page = 1
+        while (page <= MAX_PAGES) {
+            val result = source.getSeries(library = null, page = page)
+            all += result.items.map { it.toEntity() }
+            if (!result.hasNextPage || result.items.isEmpty()) break
+            page++
+        }
+        db.seriesDao().syncSource(source.id, all.distinctBy { it.remoteId })
+    }
+
+    private companion object {
+        const val MAX_PAGES = 100
+    }
+}
+
+class SeriesRepository(
+    private val db: HondanaDatabase,
+    private val sources: SourceManager,
+    private val progress: ProgressRepository,
+) {
+    fun observeSeries(id: Long): Flow<SeriesEntity?> = db.seriesDao().observe(id)
+
+    fun observeChapters(seriesId: Long): Flow<List<ChapterEntity>> = db.chapterDao().observeForSeries(seriesId)
+
+    /** Refresca ficha y capítulos desde el servidor, fusionando con el progreso local. */
+    suspend fun refresh(seriesId: Long) {
+        val series = db.seriesDao().get(seriesId) ?: error("Serie no encontrada")
+        val source = sources.await(series.sourceId) ?: error("Fuente ${series.sourceId} no configurada")
+        val detail = source.getSeriesDetail(series.key)
+        val remoteChapters = source.getChapters(series.key).map { it.toEntity(seriesId) }
+
+        db.seriesDao().update(
+            series.copy(
+                title = detail.title,
+                kind = detail.kind,
+                coverUrl = detail.coverUrl ?: series.coverUrl,
+                summary = detail.summary,
+                authors = detail.authors.joinToString(", "),
+                genres = detail.genres.joinToString(", "),
+                status = detail.status,
+                externalLinks = detail.externalLinks.joinToString("\n"),
+                detailsSyncedAtEpochMs = System.currentTimeMillis(),
+            ),
+        )
+        val pending = db.syncQueueDao().pending(limit = 10_000).mapTo(HashSet()) { it.chapterId }
+        db.chapterDao().syncSeries(seriesId, remoteChapters) { local, remote ->
+            mergeChapter(local, remote, hasPendingLocalChange = local.id in pending)
+        }
+    }
+
+    suspend fun setReadingMode(seriesId: Long, mode: ReadingMode?) = db.seriesDao().setReadingMode(seriesId, mode)
+
+    suspend fun setRead(chapters: List<ChapterEntity>, read: Boolean) {
+        db.chapterDao().setRead(chapters.map { it.id }, read)
+        chapters.forEach { ch ->
+            val pages = if (read) ch.pageCount ?: ch.lastPageRead else 0
+            progress.enqueue(ch.id, pages, read)
+        }
+    }
+}
+
+/** Guarda el progreso en local al instante y lo encola para enviarlo al servidor. */
+class ProgressRepository(private val db: HondanaDatabase, private val scheduler: SyncScheduler) {
+
+    suspend fun save(chapter: ChapterEntity, pagesRead: Int, completed: Boolean) {
+        val now = System.currentTimeMillis()
+        val read = completed || chapter.isRead
+        db.chapterDao().updateProgress(chapter.id, pagesRead, read, now)
+        db.seriesDao().touchRead(chapter.seriesId, now)
+        enqueue(chapter.id, pagesRead, read)
+    }
+
+    suspend fun enqueue(chapterId: Long, pagesRead: Int, completed: Boolean) {
+        db.syncQueueDao().enqueue(
+            SyncQueueEntity(
+                chapterId = chapterId,
+                target = TARGET_SERVER,
+                page = pagesRead,
+                completed = completed,
+                createdAtEpochMs = System.currentTimeMillis(),
+            ),
+        )
+        scheduler.schedule()
+    }
+
+    companion object {
+        const val TARGET_SERVER = "server"
+    }
+}

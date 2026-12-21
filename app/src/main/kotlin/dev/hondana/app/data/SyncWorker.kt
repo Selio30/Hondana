@@ -1,0 +1,67 @@
+package dev.hondana.app.data
+
+import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.core.model.ReadingProgress
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+import java.util.concurrent.TimeUnit
+
+class SyncScheduler(private val context: Context) {
+    /** Programa el envío de la cola en cuanto haya red; las llamadas seguidas se agrupan. */
+    fun schedule() {
+        val request = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setInitialDelay(3, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+    }
+
+    private companion object {
+        const val WORK_NAME = "progress-sync"
+    }
+}
+
+/** Envía al servidor el progreso pendiente de la cola persistente. */
+class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
+
+    private val db: HondanaDatabase by inject()
+    private val sources: SourceManager by inject()
+
+    override suspend fun doWork(): Result {
+        var failures = 0
+        for (item in db.syncQueueDao().pending()) {
+            if (item.target != ProgressRepository.TARGET_SERVER) continue // trackers: fase 3
+            val chapter = db.chapterDao().get(item.chapterId)
+            val series = chapter?.let { db.seriesDao().get(it.seriesId) }
+            val source = series?.let { sources.await(it.sourceId) }
+            if (chapter == null || series == null) {
+                db.syncQueueDao().remove(item.id) // el capítulo ya no existe
+                continue
+            }
+            if (source == null) {
+                failures++ // fuente desconfigurada: se reintenta cuando vuelva
+                continue
+            }
+            val model = chapter.toModel(series)
+            runCatching {
+                source.updateProgress(model, ReadingProgress(model.key, item.page, item.completed))
+            }.onSuccess {
+                db.syncQueueDao().remove(item.id)
+            }.onFailure {
+                failures++
+                db.syncQueueDao().markAttempt(item.id)
+            }
+        }
+        return if (failures == 0) Result.success() else Result.retry()
+    }
+}

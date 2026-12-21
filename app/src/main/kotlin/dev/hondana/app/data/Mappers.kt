@@ -1,0 +1,90 @@
+package dev.hondana.app.data
+
+import dev.hondana.core.database.ChapterEntity
+import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.model.Chapter
+import dev.hondana.core.model.MediaKind
+import dev.hondana.core.model.ReadingMode
+import dev.hondana.core.model.RemoteKey
+import dev.hondana.core.model.Series
+
+val SeriesEntity.key: RemoteKey get() = RemoteKey(sourceId, remoteId)
+
+fun Series.toEntity(): SeriesEntity = SeriesEntity(
+    sourceId = key.sourceId,
+    remoteId = key.remoteId,
+    title = title,
+    kind = kind,
+    coverUrl = coverUrl,
+    summary = summary,
+    authors = authors.joinToString(", "),
+    genres = genres.joinToString(", "),
+    status = status,
+    externalLinks = externalLinks.joinToString("\n"),
+    remoteUnread = unreadCount,
+)
+
+fun Chapter.toEntity(seriesId: Long): ChapterEntity = ChapterEntity(
+    seriesId = seriesId,
+    sourceId = key.sourceId,
+    remoteId = key.remoteId,
+    title = title,
+    number = number,
+    volume = volume,
+    pageCount = pageCount,
+    isRead = isRead,
+    lastPageRead = lastPageRead,
+    format = format,
+    uploadedAtEpochMs = uploadedAtEpochMs,
+)
+
+fun ChapterEntity.toModel(series: SeriesEntity): Chapter = Chapter(
+    key = RemoteKey(sourceId, remoteId),
+    seriesKey = series.key,
+    title = title,
+    number = number,
+    volume = volume,
+    pageCount = pageCount,
+    isRead = isRead,
+    lastPageRead = lastPageRead,
+    uploadedAtEpochMs = uploadedAtEpochMs,
+    format = format,
+)
+
+/**
+ * Combina un capítulo local con su versión remota.
+ * - Si hay un cambio local pendiente de enviar, manda el local.
+ * - Si no, gana el progreso más avanzado (puede venir de otro dispositivo).
+ * Los datos solo locales (descarga, locator) se conservan siempre.
+ */
+fun mergeChapter(local: ChapterEntity, remote: ChapterEntity, hasPendingLocalChange: Boolean): ChapterEntity {
+    val base = remote.copy(
+        id = local.id,
+        seriesId = local.seriesId,
+        locator = local.locator,
+        downloadedPath = local.downloadedPath,
+        readAtEpochMs = local.readAtEpochMs,
+        pageCount = remote.pageCount?.takeIf { it > 0 } ?: local.pageCount,
+    )
+    return if (hasPendingLocalChange) {
+        base.copy(isRead = local.isRead, lastPageRead = local.lastPageRead)
+    } else {
+        base.copy(
+            isRead = local.isRead || remote.isRead,
+            lastPageRead = maxOf(local.lastPageRead, remote.lastPageRead),
+        )
+    }
+}
+
+/** Modo de lectura por defecto si la serie no tiene uno guardado. */
+fun SeriesEntity.effectiveReadingMode(): ReadingMode = readingMode ?: when {
+    kind == MediaKind.LIGHT_NOVEL -> ReadingMode.VERTICAL
+    WEBTOON_HINTS.any { genres.contains(it, ignoreCase = true) } -> ReadingMode.WEBTOON
+    else -> ReadingMode.PAGED_RTL
+}
+
+private val WEBTOON_HINTS = listOf("webtoon", "manhwa", "manhua", "long strip", "full color")
+
+/** Capítulo por el que continuar: el primero en curso o, si no, el primero sin leer. */
+fun List<ChapterEntity>.nextToRead(): ChapterEntity? =
+    firstOrNull { !it.isRead && it.lastPageRead > 0 } ?: firstOrNull { !it.isRead } ?: lastOrNull()
