@@ -139,6 +139,8 @@ fun ReaderScreen(
     fun actionAt(pos: Offset, size: IntSize, vertical: Boolean): TapAction =
         TapZones.actionAt(settings.tapLayout, settings.tapInvert, pos.x / size.width.coerceAtLeast(1), pos.y / size.height.coerceAtLeast(1), rtl, vertical)
 
+    state.series?.let { TrackReading(it.id, state.currentIndex) }
+
     // Destello al pasar página (pantallas e-ink): cada N cambios de página, un instante en negro o blanco.
     var flashOn by remember { mutableStateOf(false) }
     var turns by remember { mutableIntStateOf(0) }
