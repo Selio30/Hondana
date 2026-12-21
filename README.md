@@ -8,7 +8,7 @@ Lector Android de **manga** y **novela ligera** para un homelab con **Kavita** y
 - **Última compilación**: en [Actions](../../actions/workflows/android.yml) → abre la última ejecución → artefacto `hondana-apk`.
 - **Resultados de los tests**: en cada ejecución de Actions, la pestaña *Resultados de tests* y el artefacto `informes-tests` (informe HTML por módulo).
 
-Para publicar una versión: `git tag v0.4.0 && git push origin v0.4.0`. El workflow adjunta el APK firmado a la Release y escribe las notas con los cambios desde la versión anterior.
+Para publicar una versión: `git tag v0.5.0 && git push origin v0.5.0`. El workflow adjunta el APK firmado a la Release y escribe las notas con los cambios desde la versión anterior.
 
 ## Funciones
 
