@@ -14,7 +14,31 @@ enum class WidePages { KEEP, SPLIT, ROTATE }
 /** Mezcla del filtro de color con la página. */
 enum class TintMode { NORMAL, MULTIPLY, SCREEN, OVERLAY, LIGHTEN, DARKEN }
 
-/** Ajustes del lector de manga. Son globales; el modo de lectura sigue siendo por serie. */
+/** Bloqueo de orientación del lector (compartido entre manga y EPUB). */
+enum class ReaderOrientation { FREE, PORTRAIT, LANDSCAPE, LOCKED_PORTRAIT, LOCKED_LANDSCAPE, REVERSE_PORTRAIT }
+
+/** Color de fondo del lector de manga. */
+enum class ReaderBackground { BLACK, GRAY, WHITE, AUTO }
+
+/** Posición del navegador vertical rápido en modo webtoon/vertical. */
+enum class VerticalNavPosition { OFF, RIGHT, LEFT }
+
+/** Velocidad de la animación de zoom por doble toque. */
+enum class AnimSpeed { NONE, FAST, NORMAL }
+
+/** Posición inicial del zoom al abrir una página con escala > 1. */
+enum class ZoomStart { AUTO, LEFT, RIGHT, CENTER }
+
+/** Ajustes del lector que se pueden fijar por serie (null = usar ajuste global). */
+@Serializable
+data class SeriesReaderProfile(
+    val orientation: ReaderOrientation? = null,
+    val scale: PageScale? = null,
+    val cropBorders: Boolean? = null,
+    val doublePage: DoublePage? = null,
+)
+
+/** Ajustes del lector de manga. Son globales; el modo y [SeriesReaderProfile] son por serie. */
 @Serializable
 data class MangaSettings(
     val scale: PageScale = PageScale.FIT_SCREEN,
@@ -41,8 +65,43 @@ data class MangaSettings(
     val flashWhite: Boolean = false,
     /** Cada cuántas páginas destella. */
     val flashEvery: Int = 1,
+    val orientation: ReaderOrientation = ReaderOrientation.FREE,
+    val background: ReaderBackground = ReaderBackground.BLACK,
+    /** Mostrar el número de página discreto aunque las barras estén ocultas. */
+    val showPageNumber: Boolean = true,
+    /** Extender el contenido en la zona del notch/cámara. */
+    val cutoutShort: Boolean = true,
+    /** Margen lateral en modo webtoon/vertical (porcentaje 0–25 %). */
+    val webtoonSidePadding: Int = 0,
+    /** Impide reducir el zoom por debajo de 1× en webtoon/vertical. */
+    val webtoonDisableZoomOut: Boolean = false,
+    /** Navegador vertical rápido en el borde izquierdo o derecho. */
+    val verticalNavigator: VerticalNavPosition = VerticalNavPosition.OFF,
+    /** Saltar capítulos ya leídos al avanzar automáticamente. */
+    val skipReadChapters: Boolean = false,
+    /** Invertir botones de volumen (subir = siguiente, bajar = anterior). */
+    val invertVolumeKeys: Boolean = false,
+    /** Velocidad de animación al hacer doble toque para zoom. */
+    val doubleTapAnimSpeed: AnimSpeed = AnimSpeed.NORMAL,
+    /** Posición inicial del zoom. */
+    val zoomStart: ZoomStart = ZoomStart.AUTO,
+    /** Al tocar Siguiente/Anterior con zoom activo, desplaza la página antes de cambiar. */
+    val navigatePan: Boolean = true,
+    /** Mostrar siempre la pantalla de transición entre capítulos. */
+    val alwaysShowTransition: Boolean = true,
 ) {
     fun withDim(value: Float) = copy(dim = value.coerceIn(0f, MAX_DIM))
+
+    /** Aplica las anulaciones específicas de la serie sobre los ajustes globales. */
+    fun mergedWith(profile: SeriesReaderProfile?): MangaSettings {
+        if (profile == null) return this
+        return copy(
+            orientation = profile.orientation ?: orientation,
+            scale = profile.scale ?: scale,
+            cropBorders = profile.cropBorders ?: cropBorders,
+            doublePage = profile.doublePage ?: doublePage,
+        )
+    }
 
     companion object {
         const val MAX_DIM = 0.8f

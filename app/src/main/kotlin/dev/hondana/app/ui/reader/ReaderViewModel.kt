@@ -1,17 +1,21 @@
 package dev.hondana.app.ui.reader
 
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.data.Covers
 import dev.hondana.app.data.DownloadRepository
+import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.MangaSettings
-import dev.hondana.app.data.SettingsRepository
-import dev.hondana.app.data.userMessage
 import dev.hondana.app.data.ProgressRepository
+import dev.hondana.app.data.SeriesReaderProfile
 import dev.hondana.app.data.SeriesRepository
+import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.SourceManager
 import dev.hondana.app.data.effectiveReadingMode
 import dev.hondana.app.data.toModel
+import dev.hondana.app.data.userMessage
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
@@ -23,12 +27,16 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import java.io.File
+
+private val profileJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 /** Elemento del lector: una página o la pantalla de transición entre capítulos. */
 sealed interface ReaderItem {
@@ -49,14 +57,23 @@ data class ReaderUi(
     val chapters: List<ChapterEntity> = emptyList(),
     val loadingNext: Boolean = false,
     val message: String? = null,
+    val missingLocalFile: Boolean = false,
+    val globalSettings: MangaSettings = MangaSettings(),
+    val profile: SeriesReaderProfile = SeriesReaderProfile(),
     val settings: MangaSettings = MangaSettings(),
 ) {
     val current: ReaderItem? get() = items.getOrNull(currentIndex)
     val currentChapter: ChapterEntity? get() = current?.let { c -> chapters.firstOrNull { it.id == c.chapterId } }
     val previousChapter: ChapterEntity?
-        get() = currentChapter?.let { c -> chapters.getOrNull(chapters.indexOfFirst { it.id == c.id } - 1) }
+        get() = currentChapter?.let { c ->
+            val idx = chapters.indexOfFirst { it.id == c.id }
+            if (idx <= 0) null else chapters.subList(0, idx).lastOrNull { !settings.skipReadChapters || !it.isRead } ?: chapters.getOrNull(idx - 1)
+        }
     val nextChapter: ChapterEntity?
-        get() = currentChapter?.let { c -> chapters.getOrNull(chapters.indexOfFirst { it.id == c.id } + 1) }
+        get() = currentChapter?.let { c ->
+            val idx = chapters.indexOfFirst { it.id == c.id }
+            if (idx < 0) null else chapters.drop(idx + 1).firstOrNull { !settings.skipReadChapters || !it.isRead } ?: chapters.getOrNull(idx + 1)
+        }
 
     /** Rango de índices de [items] que ocupan las páginas del capítulo actual. */
     fun pageRange(chapterId: Long): IntRange {
@@ -67,8 +84,7 @@ data class ReaderUi(
 }
 
 /**
- * Lector de imágenes. Los capítulos se encadenan: al acercarse al final se añaden las páginas del
- * siguiente detrás de una pantalla de transición, sin salir del lector.
+ * Lector de imágenes y PDFs. Los capítulos se encadenan con pantalla de transición y precarga.
  */
 @OptIn(FlowPreview::class)
 class ReaderViewModel(
@@ -81,6 +97,8 @@ class ReaderViewModel(
     private val appScope: CoroutineScope,
     private val settingsRepository: SettingsRepository,
     private val covers: Covers,
+    private val downloads: DownloadRepository,
+    private val local: LocalLibrary,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ReaderUi())
@@ -90,16 +108,34 @@ class ReaderViewModel(
     private var appendJob: Job? = null
     /** Último progreso guardado por capítulo, para no repetir escrituras. */
     private val saved = HashMap<Long, Int>()
+    private var lastAheadChapterId: Long = -1
 
     init {
         viewModelScope.launch { load() }
-        viewModelScope.launch { settingsRepository.manga.collect { m -> _state.update { it.copy(settings = m) } } }
+        viewModelScope.launch {
+            combine(settingsRepository.manga, db.seriesDao().observe(seriesId)) { global, s ->
+                val prof = s?.readerProfile?.let {
+                    runCatching { profileJson.decodeFromString(SeriesReaderProfile.serializer(), it) }.getOrNull()
+                } ?: SeriesReaderProfile()
+                Triple(global, prof, s)
+            }.collect { (global, prof, s) ->
+                _state.update {
+                    it.copy(
+                        series = s ?: it.series,
+                        globalSettings = global,
+                        profile = prof,
+                        settings = global.mergedWith(prof),
+                    )
+                }
+            }
+        }
         viewModelScope.launch {
             position.filterNotNull().distinctUntilChanged().debounce(800).collect { save(it) }
         }
     }
 
     private suspend fun load() {
+        _state.update { it.copy(loading = true, message = null, missingLocalFile = false) }
         val series = db.seriesDao().get(seriesId)
         val chapters = db.chapterDao().forSeries(seriesId)
         val chapter = chapters.firstOrNull { it.id == initialChapterId }
@@ -107,10 +143,30 @@ class ReaderViewModel(
             _state.update { it.copy(loading = false, message = "Capítulo no encontrado") }
             return
         }
-        _state.update { it.copy(series = series, chapters = chapters, mode = series.effectiveReadingMode()) }
+        val prof = series.readerProfile?.let {
+            runCatching { profileJson.decodeFromString(SeriesReaderProfile.serializer(), it) }.getOrNull()
+        } ?: SeriesReaderProfile()
+        _state.update {
+            it.copy(
+                series = series,
+                chapters = chapters,
+                mode = series.effectiveReadingMode(),
+                profile = prof,
+                settings = it.globalSettings.mergedWith(prof),
+            )
+        }
         if (chapter.format == ChapterFormat.EPUB) {
-            // ReaderHost abre los EPUB en el lector de novela; aquí solo llegaría por error.
             _state.update { it.copy(loading = false, message = "Este volumen es un EPUB: ábrelo desde la ficha de la serie.") }
+            return
+        }
+        if (chapter.sourceId == LocalLibrary.SOURCE_ID && chapter.downloadedPath?.let { File(it).exists() } != true) {
+            _state.update {
+                it.copy(
+                    loading = false,
+                    missingLocalFile = true,
+                    message = "El archivo local no se encuentra en el móvil.",
+                )
+            }
             return
         }
         runCatching { pagesFor(series, chapter) }
@@ -119,15 +175,35 @@ class ReaderViewModel(
                 val resume = if (chapter.isRead || chapter.lastPageRead <= 0) 0 else chapter.lastPageRead - 1
                 val start = resume.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
                 _state.update { it.copy(loading = false, items = items, startIndex = start, currentIndex = start) }
+                triggerDownloadAhead(chapter.id)
             }
             .onFailure { e -> _state.update { it.copy(loading = false, message = "No se pudo cargar el capítulo: ${e.userMessage()}") } }
     }
 
+    fun relinkLocalFile(uri: Uri) = viewModelScope.launch {
+        runCatching { local.relink(initialChapterId, uri) }
+            .onSuccess { load() }
+            .onFailure { e -> _state.update { it.copy(message = e.userMessage("No se pudo vincular el archivo")) } }
+    }
+
     private suspend fun pagesFor(series: SeriesEntity, chapter: ChapterEntity): List<ReaderItem.Page> {
+        // PDF local: se renderiza página a página con PdfPageFetcher nativo.
+        if (chapter.format == ChapterFormat.PDF) {
+            val path = chapter.downloadedPath ?: error("Archivo PDF no disponible")
+            val file = File(path)
+            if (!file.exists()) error("El archivo PDF no existe")
+            val count = chapter.pageCount?.takeIf { it > 0 } ?: dev.hondana.app.data.PdfPageFetcher.pageCount(file).also {
+                if (it > 0) db.chapterDao().setPageCountIfUnknown(chapter.id, it)
+            }
+            val encoded = Uri.encode(file.absolutePath)
+            return (0 until count).map { i ->
+                ReaderItem.Page(chapter.id, i, count, PageRef(i, "hondana-pdf://$encoded?page=$i"))
+            }
+        }
         // Descargado: se lee del móvil, sin red ni servidor.
-        val local = chapter.downloadedPath?.let { DownloadRepository.localPages(File(it)) }.orEmpty()
-        if (local.isNotEmpty()) {
-            return local.mapIndexed { i, file -> ReaderItem.Page(chapter.id, i, local.size, PageRef(i, file.toURI().toString())) }
+        val localPages = chapter.downloadedPath?.let { DownloadRepository.localPages(File(it)) }.orEmpty()
+        if (localPages.isNotEmpty()) {
+            return localPages.mapIndexed { i, file -> ReaderItem.Page(chapter.id, i, localPages.size, PageRef(i, file.toURI().toString())) }
         }
         val source = sources.await(series.sourceId) ?: error("Fuente ${series.sourceId} no configurada")
         val refs = source.getPages(chapter.toModel(series))
@@ -135,8 +211,12 @@ class ReaderViewModel(
         return refs.mapIndexed { i, ref -> ReaderItem.Page(chapter.id, i, refs.size, ref) }
     }
 
-    private fun transitionAfter(chapter: ChapterEntity, chapters: List<ChapterEntity>): ReaderItem.Transition =
-        ReaderItem.Transition(chapter.id, chapter, chapters.getOrNull(chapters.indexOfFirst { it.id == chapter.id } + 1))
+    private fun transitionAfter(chapter: ChapterEntity, chapters: List<ChapterEntity>): ReaderItem.Transition {
+        val idx = chapters.indexOfFirst { it.id == chapter.id }
+        val skipRead = _state.value.settings.skipReadChapters
+        val next = if (idx < 0) null else chapters.drop(idx + 1).firstOrNull { !skipRead || !it.isRead }
+        return ReaderItem.Transition(chapter.id, chapter, next)
+    }
 
     /** Lo llama la UI cada vez que cambia el elemento visible. */
     fun onPosition(index: Int) {
@@ -144,9 +224,15 @@ class ReaderViewModel(
         val item = s.items.getOrNull(index) ?: return
         _state.update { it.copy(currentIndex = index) }
         position.value = item
-        // Al llegar a la transición el capítulo cuenta como terminado aunque no se espere al debounce.
+        triggerDownloadAhead(item.chapterId)
         if (item is ReaderItem.Transition) viewModelScope.launch { save(item) }
         if (s.items.size - index <= PRELOAD_THRESHOLD) appendNextChapter()
+    }
+
+    private fun triggerDownloadAhead(chapterId: Long) {
+        if (chapterId == lastAheadChapterId) return
+        lastAheadChapterId = chapterId
+        viewModelScope.launch { downloads.downloadAhead(seriesId, chapterId) }
     }
 
     private fun appendNextChapter() {
@@ -176,10 +262,18 @@ class ReaderViewModel(
             is ReaderItem.Transition -> (chapter.pageCount ?: chapter.lastPageRead) to true
         }
         if (saved[chapter.id] == pagesRead) return
-        // Nunca retroceder un capítulo ya leído al volver a hojearlo.
         if (chapter.isRead && !completed) return
         saved[chapter.id] = pagesRead
         progress.save(chapter, pagesRead, completed)
+    }
+
+    fun toggleCurrentBookmark() = viewModelScope.launch {
+        val ch = _state.value.currentChapter ?: return@launch
+        val next = !ch.bookmarked
+        db.chapterDao().setBookmarked(listOf(ch.id), next)
+        _state.update { state ->
+            state.copy(chapters = state.chapters.map { if (it.id == ch.id) it.copy(bookmarked = next) else it })
+        }
     }
 
     fun setMode(mode: ReadingMode) {
@@ -187,17 +281,21 @@ class ReaderViewModel(
         viewModelScope.launch { seriesRepository.setReadingMode(seriesId, mode) }
     }
 
+    fun setSeriesProfile(transform: (SeriesReaderProfile) -> SeriesReaderProfile) = viewModelScope.launch {
+        val updated = transform(_state.value.profile)
+        db.seriesDao().setReaderProfile(seriesId, profileJson.encodeToString(SeriesReaderProfile.serializer(), updated))
+    }
+
     /** Usa la página como portada de la serie. */
-    suspend fun setCover(bitmap: android.graphics.Bitmap) = covers.set(seriesId, bitmap)
+    suspend fun setCover(bitmap: Bitmap) = covers.set(seriesId, bitmap)
 
     fun updateSettings(transform: (MangaSettings) -> MangaSettings) {
-        val updated = transform(_state.value.settings)
-        _state.update { it.copy(settings = updated) }
-        viewModelScope.launch { settingsRepository.saveManga(updated) }
+        val updatedGlobal = transform(_state.value.globalSettings)
+        _state.update { it.copy(globalSettings = updatedGlobal, settings = updatedGlobal.mergedWith(it.profile)) }
+        viewModelScope.launch { settingsRepository.saveManga(updatedGlobal) }
     }
 
     override fun onCleared() {
-        // Guarda la posición final aunque el debounce no haya llegado a dispararse.
         val last = position.value ?: return
         appScope.launch { save(last) }
     }

@@ -3,134 +3,246 @@ package dev.hondana.app.ui.reader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import dev.hondana.app.data.TapAction
-import dev.hondana.app.data.TapInvert
-import dev.hondana.app.data.TapLayout
-import dev.hondana.app.data.TapZones
-import dev.hondana.app.data.TintMode
-import dev.hondana.app.data.WidePages
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.hondana.app.data.AnimSpeed
 import dev.hondana.app.data.DoublePage
 import dev.hondana.app.data.MangaSettings
 import dev.hondana.app.data.PageScale
+import dev.hondana.app.data.ReaderBackground
+import dev.hondana.app.data.ReaderOrientation
+import dev.hondana.app.data.SeriesReaderProfile
+import dev.hondana.app.data.TapAction
+import dev.hondana.app.data.TapInvert
+import dev.hondana.app.data.TapLayout
+import dev.hondana.app.data.TapZones
+import dev.hondana.app.data.TintMode
+import dev.hondana.app.data.VerticalNavPosition
+import dev.hondana.app.data.WidePages
+import dev.hondana.app.data.ZoomStart
 import dev.hondana.core.model.ReadingMode
 
-/** Panel de ajustes del lector de manga. El modo es de la serie; el resto, de todo el lector. */
+/** Panel de ajustes del lector de manga organizado en 3 pestañas (estilo Mihon). */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ReaderSettingsSheet(
     mode: ReadingMode,
     settings: MangaSettings,
+    profile: SeriesReaderProfile,
     onMode: (ReadingMode) -> Unit,
+    onProfile: ((SeriesReaderProfile) -> SeriesReaderProfile) -> Unit,
     onChange: ((MangaSettings) -> MangaSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var tab by remember { mutableIntStateOf(0) }
+    val tabs = listOf("Modo de lectura", "General", "Filtro de color")
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Section("Modo de lectura (esta serie)")
-            Chips(ReadingMode.entries, mode, { it.label() }, onMode)
-
-            val paged = mode == ReadingMode.PAGED_RTL || mode == ReadingMode.PAGED_LTR
-            if (paged) {
-                Section("Ajuste de página")
-                Chips(PageScale.entries, settings.scale, { it.label() }) { v -> onChange { it.copy(scale = v) } }
-                Section("Doble página")
-                Chips(DoublePage.entries, settings.doublePage, { it.label() }) { v -> onChange { it.copy(doublePage = v) } }
-                if (settings.doublePage != DoublePage.OFF) {
-                    Toggle("Portada sola", "La primera página de cada capítulo no se empareja", settings.coverAlone) { v ->
-                        onChange { it.copy(coverAlone = v) }
-                    }
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            PrimaryTabRow(selectedTabIndex = tab) {
+                tabs.forEachIndexed { i, title ->
+                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title, maxLines = 1) })
                 }
-                Section("Páginas apaisadas (en una página)")
-                Chips(WidePages.entries, settings.widePages, { it.label() }) { v -> onChange { it.copy(widePages = v) } }
             }
-
-            Section("Zonas de toque")
-            Chips(TapLayout.entries, settings.tapLayout, { it.label() }) { v -> onChange { it.copy(tapLayout = v) } }
-            if (settings.tapLayout != TapLayout.OFF) {
-                Chips(TapInvert.entries, settings.tapInvert, { it.label() }) { v -> onChange { it.copy(tapInvert = v) } }
-                TapPreview(
-                    TapZones.preview(
-                        settings.tapLayout, settings.tapInvert,
-                        rtl = mode == ReadingMode.PAGED_RTL,
-                        vertical = mode == ReadingMode.VERTICAL || mode == ReadingMode.WEBTOON,
-                    ),
-                )
-            }
-
-            Section("Imagen")
-            Toggle("Recortar bordes", "Quita los márgenes blancos o negros", settings.cropBorders) { v -> onChange { it.copy(cropBorders = v) } }
-            Toggle("Escala de grises", null, settings.grayscale) { v -> onChange { it.copy(grayscale = v) } }
-            Toggle("Invertir colores", "Páginas en negativo para leer a oscuras", settings.invert) { v -> onChange { it.copy(invert = v) } }
-            Text("Atenuar: ${(settings.dim / MangaSettings.MAX_DIM * 100).toInt()} %", style = MaterialTheme.typography.bodyMedium)
-            Slider(
-                value = settings.dim,
-                onValueChange = { v -> onChange { it.withDim(v) } },
-                valueRange = 0f..MangaSettings.MAX_DIM,
-            )
-
-            Section("Filtro de color")
-            Text(
-                if (settings.tintAlpha <= 0f) "Apagado" else "Intensidad: ${(settings.tintAlpha * 100).toInt()} %",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Slider(value = settings.tintAlpha, onValueChange = { v -> onChange { it.copy(tintAlpha = v) } }, valueRange = 0f..0.8f)
-            if (settings.tintAlpha > 0f) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TINTS.forEach { (color, name) ->
-                        Box(
-                            Modifier.size(36.dp).clip(CircleShape).background(Color(color))
-                                .border(if (settings.tintColor == color) 3.dp else 1.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                .clickable { onChange { it.copy(tintColor = color) } }
-                                .semantics { contentDescription = name },
-                        )
-                    }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (tab) {
+                    0 -> ReadingModeTab(mode, settings, profile, onMode, onProfile, onChange)
+                    1 -> GeneralTab(settings, onChange)
+                    2 -> FilterTab(settings, onChange)
                 }
-                Chips(TintMode.entries, settings.tintMode, { it.label() }) { v -> onChange { it.copy(tintMode = v) } }
-            }
-
-            Section("Pantallas e-ink")
-            Toggle("Modo e-ink", "Sin animaciones y con fondo blanco", settings.eink) { v -> onChange { it.copy(eink = v) } }
-            Toggle("Destello al pasar página", "Limpia el fantasma de la página anterior", settings.flash) { v -> onChange { it.copy(flash = v) } }
-            if (settings.flash) {
-                Chips(listOf(false, true), settings.flashWhite, { if (it) "Blanco" else "Negro" }) { v -> onChange { it.copy(flashWhite = v) } }
-                Chips(listOf(1, 2, 3, 5), settings.flashEvery, { if (it == 1) "Cada página" else "Cada $it" }) { v -> onChange { it.copy(flashEvery = v) } }
             }
         }
+    }
+}
+
+@Composable
+private fun ReadingModeTab(
+    mode: ReadingMode,
+    settings: MangaSettings,
+    profile: SeriesReaderProfile,
+    onMode: (ReadingMode) -> Unit,
+    onProfile: ((SeriesReaderProfile) -> SeriesReaderProfile) -> Unit,
+    onChange: ((MangaSettings) -> MangaSettings) -> Unit,
+) {
+    Section("Modo de lectura (esta serie)")
+    Chips(ReadingMode.entries, mode, { it.label() }, onMode)
+
+    Section("Orientación (esta serie / global)")
+    Chips(ReaderOrientation.entries, settings.orientation, { it.label() }) { v ->
+        onProfile { it.copy(orientation = v) }
+    }
+
+    val paged = mode == ReadingMode.PAGED_RTL || mode == ReadingMode.PAGED_LTR
+    if (paged) {
+        Section("Ajuste de página")
+        Chips(PageScale.entries, settings.scale, { it.label() }) { v ->
+            onChange { it.copy(scale = v) }
+            onProfile { it.copy(scale = v) }
+        }
+        Section("Doble página")
+        Chips(DoublePage.entries, settings.doublePage, { it.label() }) { v ->
+            onChange { it.copy(doublePage = v) }
+            onProfile { it.copy(doublePage = v) }
+        }
+        if (settings.doublePage != DoublePage.OFF) {
+            Toggle("Portada sola", "La primera página de cada capítulo no se empareja", settings.coverAlone) { v ->
+                onChange { it.copy(coverAlone = v) }
+            }
+        }
+        Section("Páginas apaisadas (en una página)")
+        Chips(WidePages.entries, settings.widePages, { it.label() }) { v -> onChange { it.copy(widePages = v) } }
+        Section("Posición inicial del zoom")
+        Chips(ZoomStart.entries, settings.zoomStart, { it.label() }) { v -> onChange { it.copy(zoomStart = v) } }
+        Toggle("Desplazar con zoom al tocar", "Recorre la página antes de pasar a la siguiente", settings.navigatePan) { v ->
+            onChange { it.copy(navigatePan = v) }
+        }
+    } else {
+        Section("Webtoon / Vertical")
+        Text("Margen lateral: ${settings.webtoonSidePadding} %", style = MaterialTheme.typography.bodyMedium)
+        Slider(
+            value = settings.webtoonSidePadding.toFloat(),
+            onValueChange = { v -> onChange { it.copy(webtoonSidePadding = v.toInt()) } },
+            valueRange = 0f..25f,
+            steps = 4,
+        )
+        Toggle("Bloquear zoom reducido", "Impide alejar más de 1× en webtoon", settings.webtoonDisableZoomOut) { v ->
+            onChange { it.copy(webtoonDisableZoomOut = v) }
+        }
+        Section("Navegador vertical rápido")
+        Chips(VerticalNavPosition.entries, settings.verticalNavigator, { it.label() }) { v ->
+            onChange { it.copy(verticalNavigator = v) }
+        }
+    }
+
+    Toggle("Recortar bordes", "Quita los márgenes blancos o negros", settings.cropBorders) { v ->
+        onChange { it.copy(cropBorders = v) }
+        onProfile { it.copy(cropBorders = v) }
+    }
+    if (profile != SeriesReaderProfile()) {
+        FilterChip(
+            selected = false,
+            onClick = { onProfile { SeriesReaderProfile() } },
+            label = { Text("Usar ajustes globales para esta serie") },
+        )
+    }
+}
+
+@Composable
+private fun GeneralTab(
+    settings: MangaSettings,
+    onChange: ((MangaSettings) -> MangaSettings) -> Unit,
+) {
+    Section("Fondo del lector")
+    Chips(ReaderBackground.entries, settings.background, { it.label() }) { v -> onChange { it.copy(background = v) } }
+
+    Toggle("Mostrar número de página", "Visible discretamente aunque las barras estén ocultas", settings.showPageNumber) { v ->
+        onChange { it.copy(showPageNumber = v) }
+    }
+    Toggle("Aprovechar zona de cámara/notch", null, settings.cutoutShort) { v -> onChange { it.copy(cutoutShort = v) } }
+    Toggle("Saltar capítulos ya leídos", null, settings.skipReadChapters) { v -> onChange { it.copy(skipReadChapters = v) } }
+    Toggle("Invertir botones de volumen", "Subir volumen avanza; bajar retrocede", settings.invertVolumeKeys) { v ->
+        onChange { it.copy(invertVolumeKeys = v) }
+    }
+
+    Section("Velocidad del zoom por doble toque")
+    Chips(AnimSpeed.entries, settings.doubleTapAnimSpeed, { it.label() }) { v -> onChange { it.copy(doubleTapAnimSpeed = v) } }
+
+    Section("Zonas de toque")
+    Chips(TapLayout.entries, settings.tapLayout, { it.label() }) { v -> onChange { it.copy(tapLayout = v) } }
+    if (settings.tapLayout != TapLayout.OFF) {
+        Chips(TapInvert.entries, settings.tapInvert, { it.label() }) { v -> onChange { it.copy(tapInvert = v) } }
+        TapPreview(TapZones.preview(settings.tapLayout, settings.tapInvert, rtl = true, vertical = false))
+    }
+
+    Section("Pantallas e-ink")
+    Toggle("Modo e-ink", "Sin animaciones y con fondo blanco", settings.eink) { v -> onChange { it.copy(eink = v) } }
+    Toggle("Destello al pasar página", "Limpia el fantasma de la página anterior", settings.flash) { v -> onChange { it.copy(flash = v) } }
+    if (settings.flash) {
+        Chips(listOf(false, true), settings.flashWhite, { if (it) "Blanco" else "Negro" }) { v -> onChange { it.copy(flashWhite = v) } }
+        Chips(listOf(1, 2, 3, 5), settings.flashEvery, { if (it == 1) "Cada página" else "Cada $it" }) { v -> onChange { it.copy(flashEvery = v) } }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilterTab(
+    settings: MangaSettings,
+    onChange: ((MangaSettings) -> MangaSettings) -> Unit,
+) {
+    Section("Imagen")
+    Toggle("Escala de grises", null, settings.grayscale) { v -> onChange { it.copy(grayscale = v) } }
+    Toggle("Invertir colores", "Páginas en negativo para leer a oscuras", settings.invert) { v -> onChange { it.copy(invert = v) } }
+    Text("Atenuar: ${(settings.dim / MangaSettings.MAX_DIM * 100).toInt()} %", style = MaterialTheme.typography.bodyMedium)
+    Slider(
+        value = settings.dim,
+        onValueChange = { v -> onChange { it.withDim(v) } },
+        valueRange = 0f..MangaSettings.MAX_DIM,
+    )
+
+    Section("Filtro de color")
+    Text(
+        if (settings.tintAlpha <= 0f) "Apagado" else "Intensidad: ${(settings.tintAlpha * 100).toInt()} %",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    Slider(value = settings.tintAlpha, onValueChange = { v -> onChange { it.copy(tintAlpha = v) } }, valueRange = 0f..0.8f)
+    if (settings.tintAlpha > 0f) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TINTS.forEach { (color, name) ->
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color(color))
+                        .border(if (settings.tintColor == color) 3.dp else 1.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                        .clickable { onChange { it.copy(tintColor = color) } }
+                        .semantics { contentDescription = name },
+                )
+            }
+        }
+        Chips(TintMode.entries, settings.tintMode, { it.label() }) { v -> onChange { it.copy(tintMode = v) } }
     }
 }
 
@@ -192,10 +304,10 @@ private fun <T> Chips(values: List<T>, selected: T, label: (T) -> String, onSele
 
 @Composable
 private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onChange)
     }
@@ -249,4 +361,30 @@ private fun TintMode.label() = when (this) {
     TintMode.OVERLAY -> "Superponer"
     TintMode.LIGHTEN -> "Aclarar"
     TintMode.DARKEN -> "Oscurecer"
+}
+
+private fun ReaderBackground.label() = when (this) {
+    ReaderBackground.BLACK -> "Negro"
+    ReaderBackground.GRAY -> "Gris"
+    ReaderBackground.WHITE -> "Blanco"
+    ReaderBackground.AUTO -> "Automático"
+}
+
+private fun VerticalNavPosition.label() = when (this) {
+    VerticalNavPosition.OFF -> "No"
+    VerticalNavPosition.RIGHT -> "Derecha"
+    VerticalNavPosition.LEFT -> "Izquierda"
+}
+
+private fun AnimSpeed.label() = when (this) {
+    AnimSpeed.NONE -> "Sin anim."
+    AnimSpeed.FAST -> "Rápida"
+    AnimSpeed.NORMAL -> "Normal"
+}
+
+private fun ZoomStart.label() = when (this) {
+    ZoomStart.AUTO -> "Auto"
+    ZoomStart.LEFT -> "Izquierda"
+    ZoomStart.RIGHT -> "Derecha"
+    ZoomStart.CENTER -> "Centro"
 }
