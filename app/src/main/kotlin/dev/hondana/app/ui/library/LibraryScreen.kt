@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.library
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import android.content.res.Configuration
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -582,7 +584,7 @@ private fun SeriesTile(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerLow)
-                    .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                    .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Seleccionar").semantics { this.selected = selected }
                     .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -593,7 +595,7 @@ private fun SeriesTile(
                     )
                     if (selected) {
                         Icon(
-                            Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary,
+                            Icons.Default.CheckCircle, "Seleccionada", tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).background(Color.White, RoundedCornerShape(50)),
                         )
                     }
@@ -638,7 +640,7 @@ private fun SeriesTile(
             }
         }
         LibraryDisplay.COVER_ONLY -> Box(
-            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Seleccionar").semantics { this.selected = selected },
         ) {
             AsyncImage(
                 model = s.cover, contentDescription = s.title, contentScale = ContentScale.Crop,
@@ -649,7 +651,7 @@ private fun SeriesTile(
             if (selected) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))
         }
         LibraryDisplay.COMPACT -> Box(
-            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Seleccionar").semantics { this.selected = selected },
         ) {
             AsyncImage(
                 model = s.cover, contentDescription = s.title, contentScale = ContentScale.Crop,
@@ -657,7 +659,7 @@ private fun SeriesTile(
             )
             Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { cornerBadges() }
             Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (s.favorite) Icon(Icons.Default.Favorite, null, tint = Color(0xFFE91E63), modifier = Modifier.size(14.dp))
+                if (s.favorite) Icon(Icons.Default.Favorite, "Favorito", tint = Color(0xFFE91E63), modifier = Modifier.size(14.dp))
                 sourceBadge()
             }
             Text(
@@ -674,7 +676,7 @@ private fun SeriesTile(
             if (selected) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))
         }
         LibraryDisplay.COMFORTABLE -> Column(
-            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Seleccionar").semantics { this.selected = selected },
         ) {
             Box {
                 AsyncImage(
@@ -683,7 +685,7 @@ private fun SeriesTile(
                 )
                 Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { cornerBadges() }
                 Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (s.favorite) Icon(Icons.Default.Favorite, null, tint = Color(0xFFE91E63), modifier = Modifier.size(14.dp))
+                    if (s.favorite) Icon(Icons.Default.Favorite, "Favorito", tint = Color(0xFFE91E63), modifier = Modifier.size(14.dp))
                     sourceBadge()
                 }
                 if (selected) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))

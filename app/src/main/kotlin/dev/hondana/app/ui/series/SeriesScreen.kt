@@ -715,7 +715,7 @@ private fun ChapterRow(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .combinedClickable(onClick = onOpen, onLongClick = onLongClick)
+                    .combinedClickable(onClick = onOpen, onClickLabel = "Leer", onLongClick = onLongClick, onLongClickLabel = "Más opciones")
                     .alpha(if (chapter.isRead) 0.5f else 1f),
             )
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

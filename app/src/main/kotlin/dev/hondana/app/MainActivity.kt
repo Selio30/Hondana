@@ -96,17 +96,23 @@ class MainActivity : FragmentActivity() {
     }
 
     /** Teclas de volumen para pasar página en el lector (solo mientras está abierto). */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val direction = when (event.keyCode) {
-            KeyEvent.KEYCODE_VOLUME_DOWN -> 1
-            KeyEvent.KEYCODE_VOLUME_UP -> -1
-            else -> 0
-        }
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val direction = volumeDirection(keyCode)
         if (direction != 0 && VolumeKeys.enabled) {
-            if (event.action == KeyEvent.ACTION_DOWN) VolumeKeys.emit(direction)
+            VolumeKeys.emit(direction)
             return true
         }
-        return super.dispatchKeyEvent(event)
+        return super.onKeyDown(keyCode, event)
+    }
+
+    /** Se consume también la tecla al soltarla, para que el sistema no cambie el volumen. */
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        if (volumeDirection(keyCode) != 0 && VolumeKeys.enabled) true else super.onKeyUp(keyCode, event)
+
+    private fun volumeDirection(keyCode: Int) = when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_DOWN -> 1
+        KeyEvent.KEYCODE_VOLUME_UP -> -1
+        else -> 0
     }
 
     override fun onStart() {

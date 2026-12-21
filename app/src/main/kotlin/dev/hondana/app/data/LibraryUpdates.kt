@@ -161,7 +161,6 @@ class LibraryUpdates(
         private const val PARALLEL = 3
 
         fun ensureChannel(context: Context) {
-            if (Build.VERSION.SDK_INT < 26) return
             val manager = context.getSystemService(NotificationManager::class.java)
             if (manager.getNotificationChannel(CHANNEL) == null) {
                 manager.createNotificationChannel(NotificationChannel(CHANNEL, "Capítulos nuevos", NotificationManager.IMPORTANCE_DEFAULT))

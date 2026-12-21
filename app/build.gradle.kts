@@ -25,7 +25,7 @@ android {
     defaultConfig {
         applicationId = "dev.hondana.app"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = (System.getenv("HONDANA_VERSION_CODE") ?: "1").toInt()
         versionName = "0.6.0"
         buildConfigField("String", "MAL_CLIENT_ID", "\"${localProps.getProperty("mal.clientId", "")}\"")
@@ -61,6 +61,13 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    lint {
+        // Los errores rompen el CI; las versiones nuevas las propone Dependabot.
+        abortOnError = true
+        checkDependencies = true
+        disable += setOf("NewerVersionAvailable", "GradleDependency", "AndroidGradlePluginVersion")
+        sarifReport = true
     }
 }
 

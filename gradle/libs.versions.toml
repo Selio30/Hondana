@@ -1,11 +1,11 @@
 [versions]
 agp = "9.5.3"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 ksp = "2.3.16"
 coroutines = "1.11.0"
 serialization = "1.13.0"
-okhttp = "4.12.0"
-retrofit = "2.11.0"
+okhttp = "5.5.1"
+retrofit = "3.0.0"
 composeBom = "2026.12.00"
 activityCompose = "1.13.1"
 coreKtx = "1.20.0"
@@ -19,7 +19,7 @@ work = "2.12.0"
 browser = "1.10.0"
 junit = "4.13.2"
 readium = "3.4.0"
-media3 = "1.11.0"
+media3 = "1.11.2"
 fragment = "1.9.2"
 desugar = "2.1.5"
 
@@ -52,7 +52,7 @@ compose-material3 = { module = "androidx.compose.material3:material3" }
 compose-material-icons = { module = "androidx.compose.material:material-icons-extended" }
 compose-foundation = { module = "androidx.compose.foundation:foundation" }
 
-androidx-biometric = { module = "androidx.biometric:biometric", version = "1.1.0" }
+androidx-biometric = { module = "androidx.biometric:biometric", version = "1.4.0" }
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }

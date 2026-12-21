@@ -1,0 +1,27 @@
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # Kotlin, KSP y Compose van juntos para no romper el compilador.
+      kotlin:
+        patterns: ["org.jetbrains.kotlin*", "com.google.devtools.ksp*", "androidx.compose*"]
+      androidx:
+        patterns: ["androidx.*"]
+      readium:
+        patterns: ["org.readium.*"]
+      red:
+        patterns: ["com.squareup.*"]
+    commit-message:
+      prefix: "build"
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci"

@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.stats
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,7 +44,6 @@ import kotlinx.coroutines.flow.stateIn
 import org.koin.compose.viewmodel.koinViewModel
 import java.time.LocalDate
 import java.time.format.TextStyle
-import java.util.Locale
 
 data class StatsUi(val summary: StatsSummary, val titles: Map<Long, String>, val chaptersRead: Int, val librarySize: Int)
 
@@ -144,10 +144,11 @@ private fun DaysChart(days: List<Pair<LocalDate, Long>>) {
                 )
             }
         }
+        val locale = LocalConfiguration.current.locales[0]
         Row(Modifier.fillMaxWidth()) {
             days.forEach { (d, _) ->
                 Text(
-                    d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                    d.dayOfWeek.getDisplayName(TextStyle.NARROW, locale),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.labelSmall,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
