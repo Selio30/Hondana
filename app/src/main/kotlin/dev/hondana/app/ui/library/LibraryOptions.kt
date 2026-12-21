@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.library
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,56 +64,56 @@ internal fun LibraryOptionsSheet(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            OptionTitle("Explorar por")
+            OptionTitle(stringResource(R.string.explorar_por))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LibraryExplore.entries.forEach { m ->
                     FilterChip(explore == m, { onExplore(m); onDismiss() }, label = { Text(m.label()) })
                 }
             }
 
-            OptionTitle("Ordenar por")
+            OptionTitle(stringResource(R.string.ordenar_por))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LibrarySort.entries.forEach { sort ->
                     FilterChip(prefs.sort == sort, { onChange { it.copy(sort = sort) } }, label = { Text(sort.label()) })
                 }
             }
-            OptionSwitch("Orden inverso", prefs.descending) { v -> onChange { it.copy(descending = v) } }
+            OptionSwitch(stringResource(R.string.orden_inverso), prefs.descending) { v -> onChange { it.copy(descending = v) } }
 
             if (sources.size > 1) {
-                OptionTitle("Fuente / Servidor")
+                OptionTitle(stringResource(R.string.fuente_servidor))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(prefs.sourceId == null, { onChange { it.copy(sourceId = null) } }, label = { Text("Todas") })
+                    FilterChip(prefs.sourceId == null, { onChange { it.copy(sourceId = null) } }, label = { Text(stringResource(R.string.todas)) })
                     sources.forEach { (id, label) ->
                         FilterChip(prefs.sourceId == id, { onChange { it.copy(sourceId = id) } }, label = { Text(label) })
                     }
                 }
             }
 
-            OptionTitle("Estado")
+            OptionTitle(stringResource(R.string.estado))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(prefs.status == null, { onChange { it.copy(status = null) } }, label = { Text("Todos") })
+                FilterChip(prefs.status == null, { onChange { it.copy(status = null) } }, label = { Text(stringResource(R.string.todos)) })
                 ReadingStatus.entries.forEach { st ->
                     FilterChip(prefs.status == st, { onChange { it.copy(status = st) } }, label = { Text(st.label()) })
                 }
             }
 
-            OptionTitle("Seguimiento (MAL)")
+            OptionTitle(stringResource(R.string.seguimiento_mal))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TriFilter.entries.forEach { t ->
                     val label = when (t) {
-                        TriFilter.ALL -> "Todas"
-                        TriFilter.ONLY -> "Vinculadas"
-                        TriFilter.EXCLUDE -> "Sin vincular"
+                        TriFilter.ALL -> stringResource(R.string.todas)
+                        TriFilter.ONLY -> stringResource(R.string.vinculadas)
+                        TriFilter.EXCLUDE -> stringResource(R.string.sin_vincular)
                     }
                     FilterChip(prefs.tracked == t, { onChange { it.copy(tracked = t) } }, label = { Text(label) })
                 }
             }
 
-            OptionSwitch("Solo con capítulos sin leer", prefs.onlyUnread) { v -> onChange { it.copy(onlyUnread = v) } }
-            OptionSwitch("Solo con descargas", prefs.onlyDownloaded) { v -> onChange { it.copy(onlyDownloaded = v) } }
-            OptionSwitch("Solo favoritos", prefs.onlyFavorites) { v -> onChange { it.copy(onlyFavorites = v) } }
+            OptionSwitch(stringResource(R.string.solo_con_capitulos_sin_leer), prefs.onlyUnread) { v -> onChange { it.copy(onlyUnread = v) } }
+            OptionSwitch(stringResource(R.string.solo_con_descargas), prefs.onlyDownloaded) { v -> onChange { it.copy(onlyDownloaded = v) } }
+            OptionSwitch(stringResource(R.string.solo_favoritos), prefs.onlyFavorites) { v -> onChange { it.copy(onlyFavorites = v) } }
 
-            OptionTitle("Vista")
+            OptionTitle(stringResource(R.string.vista))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LibraryDisplay.entries.forEach { d ->
                     FilterChip(prefs.display == d, { onChange { it.copy(display = d) } }, label = { Text(d.label()) })
@@ -139,17 +141,17 @@ internal fun LibraryOptionsSheet(
                     steps = 7,
                 )
             }
-            OptionSwitch("Mostrar «Seguir leyendo»", prefs.showContinue) { v -> onChange { it.copy(showContinue = v) } }
-            OptionSwitch("Pestañas deslizables de categorías", prefs.categoryTabs) { v -> onChange { it.copy(categoryTabs = v) } }
+            OptionSwitch(stringResource(R.string.mostrar_seguir_leyendo), prefs.showContinue) { v -> onChange { it.copy(showContinue = v) } }
+            OptionSwitch(stringResource(R.string.pestanas_deslizables_de_categorias), prefs.categoryTabs) { v -> onChange { it.copy(categoryTabs = v) } }
             if (prefs.categoryTabs) {
-                OptionSwitch("Mostrar contador en las pestañas", prefs.showTabCount) { v -> onChange { it.copy(showTabCount = v) } }
+                OptionSwitch(stringResource(R.string.mostrar_contador_en_las_pestanas), prefs.showTabCount) { v -> onChange { it.copy(showTabCount = v) } }
             }
 
-            OptionTitle("Distintivos")
-            OptionSwitch("Sin leer", prefs.badgeUnread) { v -> onChange { it.copy(badgeUnread = v) } }
-            OptionSwitch("Descargados", prefs.badgeDownloaded) { v -> onChange { it.copy(badgeDownloaded = v) } }
-            OptionSwitch("Servidor (K / S / L)", prefs.badgeSource) { v -> onChange { it.copy(badgeSource = v) } }
-            OptionSwitch("Archivos del móvil", prefs.badgeLocal) { v -> onChange { it.copy(badgeLocal = v) } }
+            OptionTitle(stringResource(R.string.distintivos))
+            OptionSwitch(stringResource(R.string.sin_leer), prefs.badgeUnread) { v -> onChange { it.copy(badgeUnread = v) } }
+            OptionSwitch(stringResource(R.string.descargados), prefs.badgeDownloaded) { v -> onChange { it.copy(badgeDownloaded = v) } }
+            OptionSwitch(stringResource(R.string.servidor_k_s_l), prefs.badgeSource) { v -> onChange { it.copy(badgeSource = v) } }
+            OptionSwitch(stringResource(R.string.archivos_del_movil), prefs.badgeLocal) { v -> onChange { it.copy(badgeLocal = v) } }
         }
     }
 }
@@ -210,8 +212,8 @@ internal fun ExploreList(
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Agrupado: ${mode.label()}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = onBackToSeries) { Text("Ver series") }
+                Text(stringResource(R.string.agrupado, mode.label()), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = onBackToSeries) { Text(stringResource(R.string.ver_series)) }
             }
             HorizontalDivider()
         }

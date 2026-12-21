@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.library
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import android.content.res.Configuration
@@ -106,7 +108,7 @@ internal fun LibraryGrid(
         if (showCategoryChips) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { FilterChip(catId == null, { onCategory(null) }, label = { Text("Todas") }) }
+                    item { FilterChip(catId == null, { onCategory(null) }, label = { Text(stringResource(R.string.todas)) }) }
                     items(state.categories, key = { it.id }) { c ->
                         FilterChip(catId == c.id, { onCategory(c.id) }, label = { Text(c.name) })
                     }
@@ -116,7 +118,7 @@ internal fun LibraryGrid(
         if (prefs.showContinue && state.continueReading.isNotEmpty() && state.query.isBlank() && catId == null && state.genre == null) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
-                    Text("Seguir leyendo", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.widget_continue_title), style = MaterialTheme.typography.titleMedium)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                         items(state.continueReading, key = { it.id }) { series ->
                             ContinueCover(
@@ -133,9 +135,9 @@ internal fun LibraryGrid(
         // Chips rápidos de tipo y servidor (resuelve duplicados Kavita vs Suwayomi)
         item(span = { GridItemSpan(maxLineSpan) }) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { FilterChip(state.filter == null, { onFilterKind(null) }, label = { Text("Todo") }) }
-                item { FilterChip(state.filter == MediaKind.MANGA, { onFilterKind(MediaKind.MANGA) }, label = { Text("Manga") }) }
-                item { FilterChip(state.filter == MediaKind.LIGHT_NOVEL, { onFilterKind(MediaKind.LIGHT_NOVEL) }, label = { Text("Novela") }) }
+                item { FilterChip(state.filter == null, { onFilterKind(null) }, label = { Text(stringResource(R.string.todo)) }) }
+                item { FilterChip(state.filter == MediaKind.MANGA, { onFilterKind(MediaKind.MANGA) }, label = { Text(stringResource(R.string.manga)) }) }
+                item { FilterChip(state.filter == MediaKind.LIGHT_NOVEL, { onFilterKind(MediaKind.LIGHT_NOVEL) }, label = { Text(stringResource(R.string.novela)) }) }
                 if (state.sources.size > 1) {
                     items(state.sources, key = { it.first }) { (id, label) ->
                         val active = prefs.sourceId == id
@@ -148,8 +150,8 @@ internal fun LibraryGrid(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     if (state.query.isNotBlank() || prefs.hasFilters || catId != null || state.genre != null)
-                        "Nada coincide con la búsqueda o los filtros."
-                    else "La biblioteca está vacía.",
+                        stringResource(R.string.nada_coincide_con_la_busqueda_o)
+                    else stringResource(R.string.la_biblioteca_esta_vacia),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(vertical = 24.dp),
                 )
@@ -239,7 +241,7 @@ internal fun SeriesTile(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerLow)
-                    .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Seleccionar").semantics { this.selected = selected }
+                    .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.seleccionar)).semantics { this.selected = selected }
                     .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -250,7 +252,7 @@ internal fun SeriesTile(
                     )
                     if (selected) {
                         Icon(
-                            Icons.Default.CheckCircle, "Seleccionada", tint = MaterialTheme.colorScheme.primary,
+                            Icons.Default.CheckCircle, stringResource(R.string.seleccionada), tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).background(Color.White, RoundedCornerShape(50)),
                         )
                     }
@@ -262,7 +264,7 @@ internal fun SeriesTile(
                     }
                     val detail = listOfNotNull(
                         LibraryViewModel.sourceLabel(s.sourceId),
-                        if (s.kind == MediaKind.MANGA) "Manga" else "Novela",
+                        if (s.kind == MediaKind.MANGA) stringResource(R.string.manga) else stringResource(R.string.novela),
                         s.readingStatus?.label(),
                         if (item.chapterCount > 0) "$readCount/${item.chapterCount}" else null,
                     ).joinToString(" · ")
@@ -279,13 +281,13 @@ internal fun SeriesTile(
                             IconButton(onClick = onToggleFav, modifier = Modifier.size(32.dp)) {
                                 Icon(
                                     if (s.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    "Favorito",
+                                    stringResource(R.string.favorito),
                                     tint = if (s.favorite) Color(0xFFE91E63) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
                             IconButton(onClick = onOrganize, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Outlined.Category, "Estado y categorías", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Category, stringResource(R.string.estado_y_categorias), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             }
                             Spacer(Modifier.weight(1f))
                             cornerBadges()
@@ -295,7 +297,7 @@ internal fun SeriesTile(
             }
         }
         LibraryDisplay.COVER_ONLY -> Box(
-            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Seleccionar").semantics { this.selected = selected },
+            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.seleccionar)).semantics { this.selected = selected },
         ) {
             AsyncImage(
                 model = s.cover, contentDescription = s.title, contentScale = ContentScale.Crop,
@@ -306,7 +308,7 @@ internal fun SeriesTile(
             if (selected) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))
         }
         LibraryDisplay.COMPACT -> Box(
-            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Seleccionar").semantics { this.selected = selected },
+            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.seleccionar)).semantics { this.selected = selected },
         ) {
             AsyncImage(
                 model = s.cover, contentDescription = s.title, contentScale = ContentScale.Crop,
@@ -314,7 +316,7 @@ internal fun SeriesTile(
             )
             Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { cornerBadges() }
             Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (s.favorite) Icon(Icons.Default.Favorite, "Favorito", tint = Color(0xFFE91E63), modifier = Modifier.size(14.dp))
+                if (s.favorite) Icon(Icons.Default.Favorite, stringResource(R.string.favorito), tint = Color(0xFFE91E63), modifier = Modifier.size(14.dp))
                 sourceBadge()
             }
             Text(
@@ -331,7 +333,7 @@ internal fun SeriesTile(
             if (selected) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))
         }
         LibraryDisplay.COMFORTABLE -> Column(
-            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Seleccionar").semantics { this.selected = selected },
+            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.seleccionar)).semantics { this.selected = selected },
         ) {
             Box {
                 AsyncImage(
@@ -340,7 +342,7 @@ internal fun SeriesTile(
                 )
                 Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { cornerBadges() }
                 Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (s.favorite) Icon(Icons.Default.Favorite, "Favorito", tint = Color(0xFFE91E63), modifier = Modifier.size(14.dp))
+                    if (s.favorite) Icon(Icons.Default.Favorite, stringResource(R.string.favorito), tint = Color(0xFFE91E63), modifier = Modifier.size(14.dp))
                     sourceBadge()
                 }
                 if (selected) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))

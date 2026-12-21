@@ -1,5 +1,7 @@
 package dev.hondana.app.ui
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.BackHandler
 import androidx.biometric.BiometricManager
@@ -67,8 +69,8 @@ fun LockScreen(onUnlocked: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(Icons.Default.Lock, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
-        Text("Hondana está bloqueada", style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.hondana_esta_bloqueada), style = MaterialTheme.typography.titleLarge)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(onClick = unlock) { Text("Desbloquear") }
+        Button(onClick = unlock) { Text(stringResource(R.string.desbloquear)) }
     }
 }

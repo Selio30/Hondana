@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.feed
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import dev.hondana.core.model.runCatchingCancellable
 import android.content.Intent
 import android.widget.Toast
@@ -93,15 +95,15 @@ fun QuotesScreen(onBack: () -> Unit, onOpen: (seriesId: Long, chapterId: Long) -
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Citas y marcadores") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás") } },
+                title = { Text(stringResource(R.string.citas_y_marcadores)) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) } },
                 actions = {
                     if (shown.isNotEmpty()) {
                         IconButton(onClick = {
                             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Quotes.markdown(shown))
                             context.startActivity(Intent.createChooser(send, "Compartir citas"))
-                        }) { Icon(Icons.Default.Share, "Compartir citas") }
-                        IconButton(onClick = { save.launch("citas-hondana.md") }) { Icon(Icons.Default.SaveAlt, "Exportar a archivo Markdown") }
+                        }) { Icon(Icons.Default.Share, stringResource(R.string.compartir_citas)) }
+                        IconButton(onClick = { save.launch("citas-hondana.md") }) { Icon(Icons.Default.SaveAlt, stringResource(R.string.exportar_a_archivo_markdown)) }
                     }
                 },
             )
@@ -112,14 +114,14 @@ fun QuotesScreen(onBack: () -> Unit, onOpen: (seriesId: Long, chapterId: Long) -
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
                     Text(
-                        "Aún no hay citas. En el lector de novelas selecciona texto y elige «Subrayar» o «Nota», o marca páginas con el icono del marcador.",
+                        stringResource(R.string.aun_no_hay_citas_en_el),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 return@Column
             }
             OutlinedTextField(
-                query, { query = it }, placeholder = { Text("Buscar en las citas") }, singleLine = true,
+                query, { query = it }, placeholder = { Text(stringResource(R.string.buscar_en_las_citas)) }, singleLine = true,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
             )
             LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -133,7 +135,7 @@ fun QuotesScreen(onBack: () -> Unit, onOpen: (seriesId: Long, chapterId: Long) -
                             if (a.kind == Quotes.BOOKMARK) Icon(Icons.Default.Bookmark, null)
                             else Box(Modifier.size(14.dp).clip(CircleShape).background(Color(a.color ?: 0xFFFFEB3B.toInt())))
                         },
-                        trailingContent = { IconButton(onClick = { vm.delete(a.id) }) { Icon(Icons.Outlined.Delete, "Borrar") } },
+                        trailingContent = { IconButton(onClick = { vm.delete(a.id) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.borrar)) } },
                         modifier = Modifier.clickable { onOpen(item.seriesId, a.chapterId) },
                     )
                 }

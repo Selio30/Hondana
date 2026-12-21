@@ -2,6 +2,8 @@
 
 package dev.hondana.app.ui.series
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import dev.hondana.core.model.runCatchingCancellable
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
@@ -63,7 +65,7 @@ fun TrackSection(link: TrackLinkEntity?, ui: TrackUi, onLink: () -> Unit, vm: Se
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         if (link == null) {
             OutlinedButton(onClick = onLink, enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) {
-                Text("Vincular con MyAnimeList")
+                Text(stringResource(R.string.vincular_con_myanimelist))
             }
         } else {
             LinkedCard(link, ui, vm)
@@ -81,7 +83,7 @@ private fun LinkedCard(link: TrackLinkEntity, ui: TrackUi, vm: SeriesViewModel) 
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("MyAnimeList", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.myanimelist), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Text(link.title.ifBlank { "#${link.remoteId}" }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (ui.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -94,12 +96,12 @@ private fun LinkedCard(link: TrackLinkEntity, ui: TrackUi, vm: SeriesViewModel) 
                 ScoreChip(link.score, enabled = !ui.busy, onSelect = vm::setTrackScore)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = vm::syncTrack, enabled = !ui.busy) { Text("Sincronizar") }
+                TextButton(onClick = vm::syncTrack, enabled = !ui.busy) { Text(stringResource(R.string.sincronizar)) }
                 TextButton(onClick = {
                     runCatchingCancellable { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse("https://myanimelist.net/manga/${link.remoteId}")) }
-                }) { Text("Ver en MAL") }
+                }) { Text(stringResource(R.string.ver_en_mal)) }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = vm::unlink, enabled = !ui.busy) { Text("Desvincular", maxLines = 1, softWrap = false) }
+                TextButton(onClick = vm::unlink, enabled = !ui.busy) { Text(stringResource(R.string.desvincular), maxLines = 1, softWrap = false) }
             }
         }
     }
@@ -130,10 +132,10 @@ private fun StatusChip(status: TrackStatus, enabled: Boolean, onSelect: (TrackSt
 private fun ScoreChip(score: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        AssistChip(onClick = { open = true }, enabled = enabled, label = { Text(if (score > 0) "★ $score" else "Sin nota") })
+        AssistChip(onClick = { open = true }, enabled = enabled, label = { Text(if (score > 0) "★ $score" else stringResource(R.string.sin_nota)) })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             (10 downTo 0).forEach { s ->
-                DropdownMenuItem(text = { Text(if (s > 0) "★ $s" else "Sin nota") }, onClick = { open = false; onSelect(s) })
+                DropdownMenuItem(text = { Text(if (s > 0) "★ $s" else stringResource(R.string.sin_nota)) }, onClick = { open = false; onSelect(s) })
             }
         }
     }
@@ -154,14 +156,14 @@ fun TrackSearchSheet(ui: TrackUi, onSearch: (String) -> Unit, onSelect: (TrackSe
     var query by remember { mutableStateOf(ui.query) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp)) {
-            Text("Buscar en MyAnimeList", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.buscar_en_myanimelist), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                trailingIcon = { IconButton(onClick = { onSearch(query) }) { Icon(Icons.Default.Search, "Buscar") } },
+                trailingIcon = { IconButton(onClick = { onSearch(query) }) { Icon(Icons.Default.Search, stringResource(R.string.buscar)) } },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
             )
@@ -191,13 +193,13 @@ private fun ResultRow(result: TrackSearchResult, suggested: Boolean, onClick: ()
             modifier = Modifier.width(48.dp).height(72.dp).clip(RoundedCornerShape(4.dp)),
         )
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            if (suggested) Text("Enlace de la fuente", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            if (suggested) Text(stringResource(R.string.enlace_de_la_fuente), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             Text(result.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val details = listOfNotNull(
                 result.mediaType?.mediaTypeLabel(),
                 result.startYear?.toString(),
-                result.totalVolumes?.let { "$it vol." },
-                result.totalChapters?.let { "$it cap." },
+                result.totalVolumes?.let { stringResource(R.string.vol_2, it) },
+                result.totalChapters?.let { stringResource(R.string.cap, it) },
             )
             if (details.isNotEmpty()) Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
         }

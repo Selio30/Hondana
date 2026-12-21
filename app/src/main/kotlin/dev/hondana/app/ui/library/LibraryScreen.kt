@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.library
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -135,19 +137,19 @@ fun LibraryScreen(
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                     navigationIcon = {
-                        IconButton(onClick = { selectedIds = emptySet() }) { Icon(Icons.Default.Close, "Cancelar selección") }
+                        IconButton(onClick = { selectedIds = emptySet() }) { Icon(Icons.Default.Close, stringResource(R.string.cancelar_seleccion)) }
                     },
                     title = { Text("${selectedIds.size}") },
                     actions = {
                         IconButton(onClick = { selectedIds = state.series.map { it.series.id }.toSet() }) {
-                            Icon(Icons.Default.SelectAll, "Seleccionar todo")
+                            Icon(Icons.Default.SelectAll, stringResource(R.string.seleccionar_todo))
                         }
                         IconButton(onClick = {
                             val allIds = state.series.map { it.series.id }.toSet()
                             selectedIds = allIds - selectedIds
-                        }) { Icon(Icons.Default.FlipToBack, "Invertir selección") }
+                        }) { Icon(Icons.Default.FlipToBack, stringResource(R.string.invertir_seleccion)) }
                         IconButton(onClick = { organizeTarget = selectedIds.toList() }) {
-                            Icon(Icons.Default.Label, "Estado y categorías")
+                            Icon(Icons.Default.Label, stringResource(R.string.estado_y_categorias))
                         }
                     },
                 )
@@ -158,29 +160,29 @@ fun LibraryScreen(
                             OutlinedTextField(
                                 value = state.query,
                                 onValueChange = vm::setQuery,
-                                placeholder = { Text("Buscar título, autor o género") },
+                                placeholder = { Text(stringResource(R.string.buscar_titulo_autor_o_genero)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
-                            Text("Biblioteca")
+                            Text(stringResource(R.string.biblioteca))
                         }
                     },
                     actions = {
                         IconButton(onClick = {
                             searching = !searching
                             if (!searching) vm.setQuery("")
-                        }) { Icon(Icons.Default.Search, "Buscar") }
+                        }) { Icon(Icons.Default.Search, stringResource(R.string.buscar)) }
                         if (prefs.sort == LibrarySort.RANDOM) {
-                            IconButton(onClick = vm::reshuffle) { Icon(Icons.Default.Shuffle, "Mezclar") }
+                            IconButton(onClick = vm::reshuffle) { Icon(Icons.Default.Shuffle, stringResource(R.string.mezclar)) }
                         }
                         IconButton(onClick = { showOptions = true }) {
                             BadgedBox(badge = { if (prefs.hasFilters) Badge() }) {
-                                Icon(Icons.AutoMirrored.Filled.Sort, "Ordenar, filtrar y vista")
+                                Icon(Icons.AutoMirrored.Filled.Sort, stringResource(R.string.ordenar_filtrar_y_vista))
                             }
                         }
                         IconButton(onClick = { openFiles.launch(LOCAL_FILE_TYPES) }) {
-                            Icon(Icons.Outlined.FileOpen, "Abrir archivo del móvil (EPUB, CBZ o PDF)")
+                            Icon(Icons.Outlined.FileOpen, stringResource(R.string.abrir_archivo_del_movil_epub_cbz))
                         }
                     },
                 )
@@ -194,16 +196,16 @@ fun LibraryScreen(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
                         TextButton(onClick = { vm.batchSetFavorite(selectedIds, true); selectedIds = emptySet() }) {
-                            Icon(Icons.Default.Favorite, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Fav.")
+                            Icon(Icons.Default.Favorite, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.fav))
                         }
                         TextButton(onClick = { vm.batchMarkRead(selectedIds, true); selectedIds = emptySet() }) {
-                            Icon(Icons.Default.DoneAll, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Leído")
+                            Icon(Icons.Default.DoneAll, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.leido))
                         }
                         TextButton(onClick = { vm.batchDownloadUnread(selectedIds); selectedIds = emptySet() }) {
-                            Icon(Icons.Default.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Bajar")
+                            Icon(Icons.Default.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.bajar))
                         }
                         TextButton(onClick = { organizeTarget = selectedIds.toList() }) {
-                            Icon(Icons.Outlined.Category, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Categ.")
+                            Icon(Icons.Outlined.Category, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.categ))
                         }
                     }
                 }
@@ -239,7 +241,7 @@ fun LibraryScreen(
                         FilterChip(
                             selected = true,
                             onClick = { vm.setGenre(null) },
-                            label = { Text("Género: $g") },
+                            label = { Text(stringResource(R.string.genero, g)) },
                             trailingIcon = { Icon(Icons.Default.Close, null, Modifier.size(16.dp)) },
                         )
                     }
@@ -261,7 +263,7 @@ fun LibraryScreen(
             ) {
                 if (state.noSources) {
                     Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
-                        Text("Configura Kavita o Suwayomi en Más → Ajustes, o abre un EPUB, CBZ o PDF del móvil con el botón de archivo.")
+                        Text(stringResource(R.string.configura_kavita_o_suwayomi_en_mas))
                     }
                     return@PullToRefreshBox
                 }

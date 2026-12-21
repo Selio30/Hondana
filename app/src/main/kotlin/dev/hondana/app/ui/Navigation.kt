@@ -1,5 +1,7 @@
 package dev.hondana.app.ui
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -108,10 +110,10 @@ private fun HomeScreen(
         bottomBar = {
             NavigationBar {
                 listOf(
-                    Triple(HomeTab.LIBRARY, Icons.Default.CollectionsBookmark, "Biblioteca"),
-                    Triple(HomeTab.UPDATES, Icons.Default.NewReleases, "Novedades"),
-                    Triple(HomeTab.HISTORY, Icons.Default.History, "Historial"),
-                    Triple(HomeTab.MORE, Icons.Default.MoreHoriz, "Más"),
+                    Triple(HomeTab.LIBRARY, Icons.Default.CollectionsBookmark, stringResource(R.string.biblioteca)),
+                    Triple(HomeTab.UPDATES, Icons.Default.NewReleases, stringResource(R.string.novedades)),
+                    Triple(HomeTab.HISTORY, Icons.Default.History, stringResource(R.string.historial)),
+                    Triple(HomeTab.MORE, Icons.Default.MoreHoriz, stringResource(R.string.mas)),
                 ).forEach { (t, icon, label) ->
                     NavigationBarItem(
                         selected = tab == t,
@@ -140,7 +142,7 @@ private fun HomeScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Modo incógnito activo",
+                        stringResource(R.string.modo_incognito_activo),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )

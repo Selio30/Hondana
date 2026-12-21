@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.series
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import dev.hondana.core.model.runCatchingCancellable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
@@ -204,23 +206,23 @@ fun SeriesScreen(
                     TopAppBar(
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                         navigationIcon = {
-                            IconButton(onClick = { selectedChapterIds = emptySet() }) { Icon(Icons.Default.Close, "Cancelar selección") }
+                            IconButton(onClick = { selectedChapterIds = emptySet() }) { Icon(Icons.Default.Close, stringResource(R.string.cancelar_seleccion)) }
                         },
                         title = { Text("${selectedChapterIds.size}") },
                         actions = {
                             IconButton(onClick = { selectedChapterIds = state.shown.map { it.id }.toSet() }) {
-                                Icon(Icons.Default.SelectAll, "Seleccionar todo")
+                                Icon(Icons.Default.SelectAll, stringResource(R.string.seleccionar_todo))
                             }
                             IconButton(onClick = {
                                 val shownIds = state.shown.map { it.id }.toSet()
                                 selectedChapterIds = shownIds - selectedChapterIds
-                            }) { Icon(Icons.Default.FlipToBack, "Invertir selección") }
+                            }) { Icon(Icons.Default.FlipToBack, stringResource(R.string.invertir_seleccion)) }
                             IconButton(onClick = {
                                 val idxs = state.shown.mapIndexedNotNull { i, c -> if (c.id in selectedChapterIds) i else null }
                                 if (idxs.size >= 2) {
                                     selectedChapterIds = state.shown.subList(idxs.first(), idxs.last() + 1).map { it.id }.toSet()
                                 }
-                            }) { Icon(Icons.Default.UnfoldMore, "Seleccionar rango") }
+                            }) { Icon(Icons.Default.UnfoldMore, stringResource(R.string.seleccionar_rango)) }
                         },
                     )
                 } else {
@@ -231,7 +233,7 @@ fun SeriesScreen(
                                 OutlinedTextField(
                                     value = state.chapterQuery,
                                     onValueChange = vm::setChapterQuery,
-                                    placeholder = { Text("Buscar capítulo") },
+                                    placeholder = { Text(stringResource(R.string.buscar_capitulo)) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -239,50 +241,50 @@ fun SeriesScreen(
                                 Text(series?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         },
-                        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás") } },
+                        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) } },
                         actions = {
                             IconButton(onClick = {
                                 searchingChapters = !searchingChapters
                                 if (!searchingChapters) vm.setChapterQuery("")
-                            }) { Icon(Icons.Default.Search, "Buscar capítulos") }
+                            }) { Icon(Icons.Default.Search, stringResource(R.string.buscar_capitulos)) }
                             IconButton(onClick = { filteringChapters = true }) {
                                 BadgedBox(badge = { if (state.chapterPrefs.hasFilters) Badge() }) {
-                                    Icon(Icons.Default.FilterList, "Filtrar y ordenar capítulos")
+                                    Icon(Icons.Default.FilterList, stringResource(R.string.filtrar_y_ordenar_capitulos))
                                 }
                             }
                             var downloadMenu by remember { mutableStateOf(false) }
                             if (series?.sourceId == LocalLibrary.SOURCE_ID) {
                                 Box {
-                                    IconButton(onClick = { downloadMenu = true }) { Icon(Icons.Outlined.Delete, "Quitar de la biblioteca") }
+                                    IconButton(onClick = { downloadMenu = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.quitar_de_la_biblioteca)) }
                                     DropdownMenu(expanded = downloadMenu, onDismissRequest = { downloadMenu = false }) {
                                         DropdownMenuItem(
-                                            text = { Text("Quitar de la biblioteca y borrar la copia") },
+                                            text = { Text(stringResource(R.string.quitar_de_la_biblioteca_y_borrar)) },
                                             onClick = { downloadMenu = false; vm.removeLocal(onBack) },
                                         )
                                     }
                                 }
                             } else {
                                 Box {
-                                    IconButton(onClick = { downloadMenu = true }) { Icon(Icons.Outlined.Download, "Descargas") }
+                                    IconButton(onClick = { downloadMenu = true }) { Icon(Icons.Outlined.Download, stringResource(R.string.descargas)) }
                                     DropdownMenu(expanded = downloadMenu, onDismissRequest = { downloadMenu = false }) {
-                                        DropdownMenuItem(text = { Text("Descargar no leídos") }, onClick = { downloadMenu = false; vm.downloadUnread() })
-                                        DropdownMenuItem(text = { Text("Descargar todo") }, onClick = { downloadMenu = false; vm.downloadAll() })
-                                        DropdownMenuItem(text = { Text("Borrar descargas de esta serie") }, onClick = { downloadMenu = false; vm.deleteAllDownloads() })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.descargar_no_leidos)) }, onClick = { downloadMenu = false; vm.downloadUnread() })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.descargar_todo)) }, onClick = { downloadMenu = false; vm.downloadAll() })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.borrar_descargas_de_esta_serie)) }, onClick = { downloadMenu = false; vm.deleteAllDownloads() })
                                     }
                                 }
                             }
                             Box {
                                 var more by remember { mutableStateOf(false) }
-                                IconButton(onClick = { more = true }) { Icon(Icons.Default.MoreVert, "Más opciones") }
+                                IconButton(onClick = { more = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.mas_opciones)) }
                                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                                    DropdownMenuItem(text = { Text("Estado y categorías") }, onClick = { more = false; organizing = true })
-                                    DropdownMenuItem(text = { Text("Notas de la serie") }, onClick = { more = false; editingNotes = true })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.estado_y_categorias)) }, onClick = { more = false; organizing = true })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.notas_de_la_serie)) }, onClick = { more = false; editingNotes = true })
                                     if (series?.sourceId == LocalLibrary.SOURCE_ID) {
-                                        DropdownMenuItem(text = { Text("Editar metadatos") }, onClick = { more = false; editingMeta = true })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.editar_metadatos)) }, onClick = { more = false; editingMeta = true })
                                     }
-                                    DropdownMenuItem(text = { Text("Invertir orden") }, onClick = { more = false; vm.toggleOrder() })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.invertir_orden)) }, onClick = { more = false; vm.toggleOrder() })
                                     if (series?.customCover != null) {
-                                        DropdownMenuItem(text = { Text("Restablecer portada") }, onClick = { more = false; vm.resetCover() })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.restablecer_portada)) }, onClick = { more = false; vm.resetCover() })
                                     }
                                 }
                             }
@@ -299,20 +301,20 @@ fun SeriesScreen(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
                             IconButton(onClick = { vm.setBookmarkBatch(selectedList, selectedList.any { !it.bookmarked }); selectedChapterIds = emptySet() }) {
-                                Icon(Icons.Default.Bookmark, "Marcador")
+                                Icon(Icons.Default.Bookmark, stringResource(R.string.marcador))
                             }
                             IconButton(onClick = { vm.setReadBatch(selectedList, true); selectedChapterIds = emptySet() }) {
-                                Icon(Icons.Default.DoneAll, "Marcar leídos")
+                                Icon(Icons.Default.DoneAll, stringResource(R.string.marcar_leidos))
                             }
                             IconButton(onClick = { vm.setReadBatch(selectedList, false); selectedChapterIds = emptySet() }) {
-                                Icon(Icons.Outlined.CheckCircle, "Marcar no leídos")
+                                Icon(Icons.Outlined.CheckCircle, stringResource(R.string.marcar_no_leidos))
                             }
                             if (series?.sourceId != LocalLibrary.SOURCE_ID) {
                                 IconButton(onClick = { vm.downloadChapters(selectedList); selectedChapterIds = emptySet() }) {
-                                    Icon(Icons.Outlined.Download, "Descargar")
+                                    Icon(Icons.Outlined.Download, stringResource(R.string.descargar))
                                 }
                                 IconButton(onClick = { vm.deleteDownloads(selectedList); selectedChapterIds = emptySet() }) {
-                                    Icon(Icons.Outlined.Delete, "Borrar descargas")
+                                    Icon(Icons.Outlined.Delete, stringResource(R.string.borrar_descargas))
                                 }
                             }
                         }
@@ -326,7 +328,7 @@ fun SeriesScreen(
                         ExtendedFloatingActionButton(
                             onClick = { onRead(next.id, false) },
                             icon = { Icon(Icons.Default.PlayArrow, null) },
-                            text = { Text(if (started) "Continuar" else "Empezar", maxLines = 1) },
+                            text = { Text(if (started) stringResource(R.string.continuar) else stringResource(R.string.empezar), maxLines = 1) },
                         )
                     }
                 }
@@ -392,7 +394,7 @@ fun SeriesScreen(
                                         Text(meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            "${state.readCount}/${state.chapters.size} leídos",
+                                            stringResource(R.string.leidos, state.readCount, state.chapters.size),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary,
                                         )
@@ -407,34 +409,34 @@ fun SeriesScreen(
                                     ) {
                                         ActionButton(
                                             icon = if (series.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                            label = if (series.favorite) "Favorito" else "Añadir",
+                                            label = if (series.favorite) stringResource(R.string.favorito) else stringResource(R.string.anadir),
                                             active = series.favorite,
                                             onClick = { vm.setFavorite(!series.favorite) },
                                         )
                                         ActionButton(
                                             icon = Icons.Outlined.Category,
-                                            label = if (selectedCategories.isNotEmpty()) "${selectedCategories.size} categ." else "Estado",
+                                            label = if (selectedCategories.isNotEmpty()) stringResource(R.string.categ_2, selectedCategories.size) else stringResource(R.string.estado),
                                             active = selectedCategories.isNotEmpty() || series.readingStatus != null,
                                             onClick = { organizing = true },
                                         )
                                         if (series.kind == MediaKind.LIGHT_NOVEL && state.next?.format == ChapterFormat.EPUB) {
                                             ActionButton(
                                                 icon = Icons.Default.Headphones,
-                                                label = "Escuchar",
+                                                label = stringResource(R.string.escuchar),
                                                 active = false,
                                                 onClick = { state.next?.let { onRead(it.id, true) } },
                                             )
                                         } else {
                                             ActionButton(
                                                 icon = Icons.Outlined.Sync,
-                                                label = state.track?.let { if (it.score > 0) "MAL ★${it.score}" else "MAL" } ?: "MAL",
+                                                label = state.track?.let { if (it.score > 0) stringResource(R.string.mal, it.score) else "MAL" } ?: "MAL",
                                                 active = state.track != null,
                                                 onClick = { if (track.loggedIn) { vm.openTrackSearch(); searchingTrack = true } },
                                             )
                                         }
                                         ActionButton(
                                             icon = if (series.sourceId == LocalLibrary.SOURCE_ID) Icons.Default.Edit else Icons.Outlined.EditNote,
-                                            label = if (series.sourceId == LocalLibrary.SOURCE_ID) "Editar" else "Notas",
+                                            label = if (series.sourceId == LocalLibrary.SOURCE_ID) stringResource(R.string.editar) else stringResource(R.string.notas),
                                             active = !series.notes.isNullOrBlank(),
                                             onClick = {
                                                 if (series.sourceId == LocalLibrary.SOURCE_ID) editingMeta = true
@@ -479,7 +481,7 @@ fun SeriesScreen(
                                 }
                                 Icon(
                                     if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                    contentDescription = if (expanded) "Contraer" else "Expandir",
+                                    contentDescription = if (expanded) stringResource(R.string.contraer) else stringResource(R.string.expandir),
                                     modifier = Modifier.align(Alignment.CenterHorizontally).size(20.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -532,13 +534,13 @@ fun SeriesScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "${state.shown.size} capítulos",
+                                stringResource(R.string.capitulos, state.shown.size),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f),
                             )
                             IconButton(onClick = vm::toggleOrder, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.SwapVert, "Invertir orden", modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.SwapVert, stringResource(R.string.invertir_orden), modifier = Modifier.size(20.dp))
                             }
                         }
                         HorizontalDivider()

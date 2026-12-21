@@ -1,5 +1,7 @@
 package dev.hondana.app.ui
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -41,38 +43,38 @@ fun MoreScreen(
     val scope = rememberCoroutineScope()
     fun toggleIncognito(value: Boolean) = scope.launch { settings.saveApp(appPrefs.copy(incognito = value)) }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Más") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.mas)) }) }) { padding ->
         Column(Modifier.padding(padding)) {
             ListItem(
-                headlineContent = { Text("Modo incógnito") },
-                supportingContent = { Text("Pausa el historial, las estadísticas y la sincronización de progreso") },
+                headlineContent = { Text(stringResource(R.string.modo_incognito)) },
+                supportingContent = { Text(stringResource(R.string.pausa_el_historial_las_estadisticas_y)) },
                 leadingContent = { Icon(Icons.Default.VisibilityOff, null) },
                 trailingContent = { Switch(checked = appPrefs.incognito, onCheckedChange = ::toggleIncognito) },
                 modifier = Modifier.clickable { toggleIncognito(!appPrefs.incognito) },
             )
             HorizontalDivider()
             ListItem(
-                headlineContent = { Text("Descargas") },
-                supportingContent = { Text("Cola de descargas activas, pausar o cancelar") },
+                headlineContent = { Text(stringResource(R.string.descargas)) },
+                supportingContent = { Text(stringResource(R.string.cola_de_descargas_activas_pausar_o)) },
                 leadingContent = { Icon(Icons.Default.Download, null) },
                 modifier = Modifier.clickable(onClick = onDownloads),
             )
             ListItem(
-                headlineContent = { Text("Citas y marcadores") },
-                supportingContent = { Text("Lo subrayado en todas las novelas; se puede exportar") },
+                headlineContent = { Text(stringResource(R.string.citas_y_marcadores)) },
+                supportingContent = { Text(stringResource(R.string.lo_subrayado_en_todas_las_novelas)) },
                 leadingContent = { Icon(Icons.Default.FormatQuote, null) },
                 modifier = Modifier.clickable(onClick = onQuotes),
             )
             ListItem(
-                headlineContent = { Text("Estadísticas") },
-                supportingContent = { Text("Tiempo de lectura, rachas y series más leídas") },
+                headlineContent = { Text(stringResource(R.string.estadisticas)) },
+                supportingContent = { Text(stringResource(R.string.tiempo_de_lectura_rachas_y_series)) },
                 leadingContent = { Icon(Icons.AutoMirrored.Filled.ShowChart, null) },
                 modifier = Modifier.clickable(onClick = onStats),
             )
             HorizontalDivider()
             ListItem(
-                headlineContent = { Text("Ajustes") },
-                supportingContent = { Text("Apariencia, biblioteca, lector, servidores, MAL, descargas y copias") },
+                headlineContent = { Text(stringResource(R.string.ajustes)) },
+                supportingContent = { Text(stringResource(R.string.apariencia_biblioteca_lector_servidores_mal_descargas)) },
                 leadingContent = { Icon(Icons.Default.Settings, null) },
                 modifier = Modifier.clickable(onClick = onSettings),
             )

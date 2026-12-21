@@ -2,6 +2,8 @@
 
 package dev.hondana.app.ui.reader
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import dev.hondana.core.model.runCatchingCancellable
 import android.app.Activity
 import android.content.Context
@@ -172,7 +174,7 @@ internal fun ReadingFooter(
                 modifier = Modifier.weight(1f),
             )
             val pageInfo = if (currentPage != null && totalPages != null) "$currentPage/$totalPages · " else ""
-            val eta = remainingMinutes?.let { "~${it}m · " }.orEmpty()
+            val eta = remainingMinutes?.let { stringResource(R.string.m, it) }.orEmpty()
             val bat = batteryPct?.let { " · $it%" }.orEmpty()
             Text(
                 "$pageInfo${(progression * 100).toInt()}% · $eta$clockText$bat",
@@ -200,7 +202,7 @@ internal fun IllustrationsViewer(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (illustrations.isEmpty()) {
-            Text("Este libro no contiene ilustraciones.", color = Color.White, modifier = Modifier.align(Alignment.Center))
+            Text(stringResource(R.string.este_libro_no_contiene_ilustraciones), color = Color.White, modifier = Modifier.align(Alignment.Center))
         } else {
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { idx ->
                 val link = illustrations[idx]
@@ -218,7 +220,7 @@ internal fun IllustrationsViewer(
                         if (bmp != null) {
                             Image(
                                 bitmap = bmp.asImageBitmap(),
-                                contentDescription = link.title ?: "Ilustración ${idx + 1}",
+                                contentDescription = link.title ?: stringResource(R.string.ilustracion, idx + 1),
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -239,9 +241,9 @@ internal fun IllustrationsViewer(
                 .align(Alignment.TopCenter),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Cerrar", tint = Color.White) }
+            IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, stringResource(R.string.cerrar), tint = Color.White) }
             Text(
-                if (illustrations.isEmpty()) "Ilustraciones" else "${pager.currentPage + 1} / ${illustrations.size}",
+                if (illustrations.isEmpty()) stringResource(R.string.ilustraciones) else "${pager.currentPage + 1} / ${illustrations.size}",
                 color = Color.White,
                 modifier = Modifier.weight(1f),
             )
@@ -256,7 +258,7 @@ internal fun IllustrationsViewer(
                         }.getOrElse { it.userMessage("No se pudo guardar") }
                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     }
-                }) { Icon(Icons.Default.Download, "Guardar", tint = Color.White) }
+                }) { Icon(Icons.Default.Download, stringResource(R.string.guardar), tint = Color.White) }
                 IconButton(onClick = {
                     val link = illustrations[pager.currentPage]
                     scope.launch {
@@ -266,7 +268,7 @@ internal fun IllustrationsViewer(
                             PageActions.share(context, PageActions.shareableUri(context, bmp))
                         }.onFailure { Toast.makeText(context, it.userMessage("No se pudo compartir"), Toast.LENGTH_SHORT).show() }
                     }
-                }) { Icon(Icons.Default.Share, "Compartir", tint = Color.White) }
+                }) { Icon(Icons.Default.Share, stringResource(R.string.compartir), tint = Color.White) }
             }
         }
     }
@@ -284,7 +286,7 @@ internal fun NotesSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         if (annotations.isEmpty()) {
             Text(
-                "Sin marcadores ni citas. Marca la página con el icono del marcador, o selecciona texto y elige «Subrayar» o «Nota».",
+                stringResource(R.string.sin_marcadores_ni_citas_marca_la),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(24.dp).navigationBarsPadding(),
             )
@@ -303,15 +305,15 @@ internal fun NotesSheet(
                         }
                     },
                     headlineContent = {
-                        Text(a.text.ifBlank { "Marcador" }, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(a.text.ifBlank { stringResource(R.string.marcador) }, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     },
                     supportingContent = {
-                        Text((if (bookmark) "Marcador" else a.note?.takeIf { it.isNotBlank() } ?: "Cita") + progress, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text((if (bookmark) stringResource(R.string.marcador) else a.note?.takeIf { it.isNotBlank() } ?: stringResource(R.string.cita)) + progress, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     },
                     trailingContent = {
                         Row {
-                            if (!bookmark) IconButton(onClick = { onEdit(a) }) { Icon(Icons.Default.FormatQuote, "Editar nota") }
-                            IconButton(onClick = { onDelete(a) }) { Icon(Icons.Outlined.Delete, "Borrar") }
+                            if (!bookmark) IconButton(onClick = { onEdit(a) }) { Icon(Icons.Default.FormatQuote, stringResource(R.string.editar_nota)) }
+                            IconButton(onClick = { onDelete(a) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.borrar)) }
                         }
                     },
                     modifier = Modifier.clickable { onOpen(a) },
@@ -327,7 +329,7 @@ internal fun AnnotationDialog(annotation: AnnotationEntity, onDismiss: () -> Uni
     var color by remember(annotation.id) { mutableStateOf(annotation.color ?: HIGHLIGHT_COLORS[0]) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Cita") },
+        title = { Text(stringResource(R.string.cita)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("«${annotation.text}»", style = MaterialTheme.typography.bodyMedium, maxLines = 8, overflow = TextOverflow.Ellipsis)
@@ -340,14 +342,14 @@ internal fun AnnotationDialog(annotation: AnnotationEntity, onDismiss: () -> Uni
                         )
                     }
                 }
-                OutlinedTextField(note, { note = it }, label = { Text("Nota") }, modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp))
+                OutlinedTextField(note, { note = it }, label = { Text(stringResource(R.string.nota)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp))
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(annotation.copy(note = note.trim().ifEmpty { null }, color = color)) }) { Text("Guardar") } },
+        confirmButton = { TextButton(onClick = { onSave(annotation.copy(note = note.trim().ifEmpty { null }, color = color)) }) { Text(stringResource(R.string.guardar)) } },
         dismissButton = {
             Row {
-                TextButton(onClick = onDelete) { Text("Borrar", color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = onDismiss) { Text("Cancelar") }
+                TextButton(onClick = onDelete) { Text(stringResource(R.string.borrar), color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancelar)) }
             }
         },
     )
@@ -362,7 +364,7 @@ internal fun SearchSheet(search: SearchUi, onQuery: (String) -> Unit, onDismiss:
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Buscar en el libro") },
+                placeholder = { Text(stringResource(R.string.buscar_en_el_libro)) },
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -372,7 +374,7 @@ internal fun SearchSheet(search: SearchUi, onQuery: (String) -> Unit, onDismiss:
             if (search.running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
             val info = when {
                 search.error != null -> search.error
-                search.query.isNotBlank() && !search.running -> if (search.results.isEmpty()) "Sin resultados" else "${search.results.size} resultados"
+                search.query.isNotBlank() && !search.running -> if (search.results.isEmpty()) stringResource(R.string.sin_resultados) else stringResource(R.string.resultados, search.results.size)
                 else -> null
             }
             info?.let { Text(it, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(16.dp, 8.dp)) }
@@ -400,9 +402,9 @@ internal fun FootnoteDialog(html: String, onDismiss: () -> Unit) {
     val text = remember(html) { AnnotatedString.fromHtml(html) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nota") },
+        title = { Text(stringResource(R.string.nota)) },
         text = { Text(text, modifier = Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cerrar)) } },
     )
 }
 
@@ -450,7 +452,7 @@ internal fun BrightnessEdge(value: Float?, modifier: Modifier, onChange: (Float)
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Surface(shape = MaterialTheme.shapes.large, tonalElevation = 6.dp) {
                 Text(
-                    if (current < DIM_START) "Brillo ${(current * 100).toInt()} % (bajo el mínimo)" else "Brillo ${(current * 100).toInt()} %",
+                    if (current < DIM_START) stringResource(R.string.brillo_bajo_el_minimo, (current * 100).toInt()) else stringResource(R.string.brillo, (current * 100).toInt()),
                     modifier = Modifier.padding(16.dp, 10.dp),
                 )
             }

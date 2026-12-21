@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.series
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -142,26 +144,26 @@ internal fun ChapterRow(
                         if (chapter.bookmarked) {
                             Icon(
                                 Icons.Default.Bookmark,
-                                contentDescription = "Marcado",
+                                contentDescription = stringResource(R.string.marcado),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(end = 4.dp).size(15.dp),
                             )
                         }
                         val label = if (display == ChapterDisplay.NUMBER && chapter.number > 0f) {
-                            "Capítulo " + if (chapter.number % 1f == 0f) chapter.number.toInt() else chapter.number
+                            stringResource(R.string.capitulo) + if (chapter.number % 1f == 0f) chapter.number.toInt() else chapter.number
                         } else chapter.title
                         Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 },
                 supportingContent = {
                     val vol = when {
-                        TrackProgress.isRealVolume(chapter.volume) -> "Vol. ${chapter.volume!!.toInt()} · "
-                        chapter.volume != null -> "Extra · "
+                        TrackProgress.isRealVolume(chapter.volume) -> stringResource(R.string.vol, chapter.volume!!.toInt())
+                        chapter.volume != null -> stringResource(R.string.extra)
                         else -> ""
                     }
                     val progress = when {
-                        chapter.isRead -> "Leído"
-                        chapter.lastPageRead > 0 -> "Página ${chapter.lastPageRead}" + (chapter.pageCount?.let { "/$it" } ?: "")
+                        chapter.isRead -> stringResource(R.string.leido)
+                        chapter.lastPageRead > 0 -> stringResource(R.string.pagina, chapter.lastPageRead) + (chapter.pageCount?.let { "/$it" } ?: "")
                         else -> ""
                     }
                     Text("$vol$progress")
@@ -174,31 +176,31 @@ internal fun ChapterRow(
                         IconButton(onClick = onToggleRead) {
                             Icon(
                                 if (chapter.isRead) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                                if (chapter.isRead) "Marcar como no leído" else "Marcar como leído",
+                                if (chapter.isRead) stringResource(R.string.marcar_como_no_leido) else stringResource(R.string.marcar_como_leido),
                             )
                         }
                     }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .combinedClickable(onClick = onOpen, onClickLabel = "Leer", onLongClick = onLongClick, onLongClickLabel = "Más opciones")
+                    .combinedClickable(onClick = onOpen, onClickLabel = stringResource(R.string.leer), onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.mas_opciones))
                     .alpha(if (chapter.isRead) 0.5f else 1f),
             )
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Marcar anteriores como leídos") }, onClick = { menu = false; onMarkPrevious() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.marcar_anteriores_como_leidos)) }, onClick = { menu = false; onMarkPrevious() })
                 DropdownMenuItem(
-                    text = { Text(if (chapter.bookmarked) "Quitar marcador" else "Añadir marcador") },
+                    text = { Text(if (chapter.bookmarked) stringResource(R.string.quitar_marcador) else stringResource(R.string.anadir_marcador)) },
                     onClick = { menu = false; onToggleBookmark() },
                 )
                 DropdownMenuItem(
-                    text = { Text(if (chapter.isRead) "Marcar como no leído" else "Marcar como leído") },
+                    text = { Text(if (chapter.isRead) stringResource(R.string.marcar_como_no_leido) else stringResource(R.string.marcar_como_leido)) },
                     onClick = { menu = false; onToggleRead() },
                 )
                 if (chapter.sourceId != LocalLibrary.SOURCE_ID) {
                     if (chapter.downloadedPath != null) {
-                        DropdownMenuItem(text = { Text("Borrar descarga") }, onClick = { menu = false; onDeleteDownload() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.borrar_descarga)) }, onClick = { menu = false; onDeleteDownload() })
                     } else if (download == null || download == DownloadState.Failed) {
-                        DropdownMenuItem(text = { Text("Descargar") }, onClick = { menu = false; onDownload() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.descargar)) }, onClick = { menu = false; onDownload() })
                     }
                 }
             }
@@ -252,7 +254,7 @@ internal fun DownloadButton(
     Box {
         when {
             downloaded -> IconButton(onClick = { confirmDelete = true }) {
-                Icon(Icons.Filled.DownloadDone, "Descargado", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.DownloadDone, stringResource(R.string.descargado), tint = MaterialTheme.colorScheme.primary)
             }
             state is DownloadState.Running -> IconButton(onClick = onCancel) {
                 CircularProgressIndicator(progress = { state.progress }, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
@@ -261,12 +263,12 @@ internal fun DownloadButton(
                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
             }
             state == DownloadState.Failed -> IconButton(onClick = onDownload) {
-                Icon(Icons.Outlined.ErrorOutline, "Error al descargar. Reintentar", tint = MaterialTheme.colorScheme.error)
+                Icon(Icons.Outlined.ErrorOutline, stringResource(R.string.error_al_descargar_reintentar), tint = MaterialTheme.colorScheme.error)
             }
-            else -> IconButton(onClick = onDownload) { Icon(Icons.Outlined.Download, "Descargar") }
+            else -> IconButton(onClick = onDownload) { Icon(Icons.Outlined.Download, stringResource(R.string.descargar)) }
         }
         DropdownMenu(expanded = confirmDelete, onDismissRequest = { confirmDelete = false }) {
-            DropdownMenuItem(text = { Text("Borrar descarga") }, onClick = { confirmDelete = false; onDelete() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.borrar_descarga)) }, onClick = { confirmDelete = false; onDelete() })
         }
     }
 }

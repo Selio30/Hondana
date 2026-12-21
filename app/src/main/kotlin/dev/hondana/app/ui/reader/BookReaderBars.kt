@@ -2,6 +2,8 @@
 
 package dev.hondana.app.ui.reader
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,20 +80,20 @@ internal fun BookTopBar(
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.statusBarsPadding()) {
             Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver") }
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.volver)) }
                 Column(Modifier.weight(1f)) {
                     Text(state.series?.title.orEmpty(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val pageStr = if (state.currentPage != null && state.totalPages != null) " · ${state.currentPage}/${state.totalPages}" else ""
                     Text((state.sectionTitle ?: state.chapter?.title.orEmpty()) + pageStr, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (state.illustrations.isNotEmpty()) {
-                    IconButton(onClick = onIllustrations) { Icon(Icons.Filled.PhotoLibrary, contentDescription = "Ilustraciones") }
+                    IconButton(onClick = onIllustrations) { Icon(Icons.Filled.PhotoLibrary, contentDescription = stringResource(R.string.ilustraciones)) }
                 }
-                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, contentDescription = "Buscar") }
-                IconButton(onClick = onSpeak) { Icon(Icons.Filled.Headphones, contentDescription = "Leer en voz alta") }
-                IconButton(onClick = onToc) { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Índice") }
-                IconButton(onClick = onNotes) { Icon(Icons.Filled.FormatQuote, contentDescription = "Citas y marcadores") }
-                IconButton(onClick = onSettings) { Icon(Icons.Filled.TextFields, contentDescription = "Ajustes de lectura") }
+                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.buscar)) }
+                IconButton(onClick = onSpeak) { Icon(Icons.Filled.Headphones, contentDescription = stringResource(R.string.leer_en_voz_alta)) }
+                IconButton(onClick = onToc) { Icon(Icons.AutoMirrored.Filled.List, contentDescription = stringResource(R.string.indice)) }
+                IconButton(onClick = onNotes) { Icon(Icons.Filled.FormatQuote, contentDescription = stringResource(R.string.citas_y_marcadores)) }
+                IconButton(onClick = onSettings) { Icon(Icons.Filled.TextFields, contentDescription = stringResource(R.string.ajustes_de_lectura)) }
             }
             // Barra de brillo rápida estilo ReadEra con botón Auto
             Row(
@@ -104,7 +106,7 @@ internal fun BookTopBar(
                 ) {
                     Icon(
                         Icons.Default.BrightnessAuto,
-                        "Brillo automático",
+                        stringResource(R.string.brillo_automatico),
                         tint = if (brightness == null) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(alpha = 0.5f),
                         modifier = Modifier.size(20.dp),
                     )
@@ -133,17 +135,17 @@ internal fun SpeechBar(
     var timerMenu by remember { mutableStateOf(false) }
     Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp, shadowElevation = 6.dp, modifier = modifier) {
         Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPrevious) { Icon(Icons.Filled.FastRewind, "Frase anterior") }
+            IconButton(onClick = onPrevious) { Icon(Icons.Filled.FastRewind, stringResource(R.string.frase_anterior)) }
             IconButton(onClick = onToggle) {
-                Icon(if (speech.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (speech.playing) "Pausar" else "Seguir")
+                Icon(if (speech.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (speech.playing) stringResource(R.string.pausar) else stringResource(R.string.seguir))
             }
-            IconButton(onClick = onNext) { Icon(Icons.Filled.FastForward, "Frase siguiente") }
+            IconButton(onClick = onNext) { Icon(Icons.Filled.FastForward, stringResource(R.string.frase_siguiente)) }
             TextButton(onClick = onSpeed) { Text("${speedLabel(speech.speed)}×") }
             Box {
                 IconButton(onClick = { timerMenu = true }) {
                     Icon(
                         Icons.Default.Timer,
-                        "Temporizador",
+                        stringResource(R.string.temporizador),
                         tint = if (speech.sleepTimer != SleepTimer.OFF) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                     )
                 }
@@ -158,13 +160,13 @@ internal fun SpeechBar(
             }
             speech.sleepRemainingSec?.let { sec ->
                 Text(
-                    "%d:%02d".format(sec / 60, sec % 60),
+                    stringResource(R.string.d_02d).format(sec / 60, sec % 60),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(end = 4.dp),
                 )
             }
-            IconButton(onClick = onStop) { Icon(Icons.Filled.Close, "Parar") }
+            IconButton(onClick = onStop) { Icon(Icons.Filled.Close, stringResource(R.string.parar)) }
         }
     }
 }
@@ -184,7 +186,7 @@ internal fun BottomBar(
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val pageInfo = if (state.currentPage != null && state.totalPages != null) "${state.currentPage} de ${state.totalPages} · " else ""
+                val pageInfo = if (state.currentPage != null && state.totalPages != null) stringResource(R.string.de, state.currentPage, state.totalPages) else ""
                 Text(
                     "$pageInfo${(shown * 100).toInt()} %",
                     style = MaterialTheme.typography.labelLarge,
@@ -195,7 +197,7 @@ internal fun BottomBar(
                     IconButton(onClick = { oriMenu = true }, modifier = Modifier.size(36.dp)) {
                         Icon(
                             Icons.Default.ScreenRotation,
-                            "Orientación",
+                            stringResource(R.string.orientacion),
                             tint = if (state.settings.orientation != ReaderOrientation.FREE) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                             modifier = Modifier.size(20.dp),
                         )
@@ -212,7 +214,7 @@ internal fun BottomBar(
                 IconButton(onClick = onBookmark, modifier = Modifier.size(36.dp)) {
                     Icon(
                         if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                        "Marcador",
+                        stringResource(R.string.marcador),
                         tint = if (bookmarked) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                         modifier = Modifier.size(20.dp),
                     )
@@ -235,10 +237,10 @@ internal fun BottomBar(
             }
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = { state.previous?.let { onOpenChapter(it.id) } }, enabled = state.previous != null) {
-                    Text("Volumen anterior")
+                    Text(stringResource(R.string.volumen_anterior))
                 }
                 TextButton(onClick = { state.next?.let { onOpenChapter(it.id) } }, enabled = state.next != null) {
-                    Text("Siguiente volumen")
+                    Text(stringResource(R.string.siguiente_volumen))
                 }
             }
         }

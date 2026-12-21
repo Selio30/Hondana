@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.series
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,12 +62,12 @@ fun ChapterSettingsSheet(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Filtrar capítulos", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            TriFilterRow("Sin leer", prefs.unread) { v -> onChange { it.copy(unread = v) } }
-            TriFilterRow("Descargados", prefs.downloaded) { v -> onChange { it.copy(downloaded = v) } }
-            TriFilterRow("Con marcador", prefs.bookmarked) { v -> onChange { it.copy(bookmarked = v) } }
+            Text(stringResource(R.string.filtrar_capitulos), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            TriFilterRow(stringResource(R.string.sin_leer), prefs.unread) { v -> onChange { it.copy(unread = v) } }
+            TriFilterRow(stringResource(R.string.descargados), prefs.downloaded) { v -> onChange { it.copy(downloaded = v) } }
+            TriFilterRow(stringResource(R.string.con_marcador), prefs.bookmarked) { v -> onChange { it.copy(bookmarked = v) } }
 
-            Text("Ordenar por", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+            Text(stringResource(R.string.ordenar_por), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChapterSort.entries.forEach { sort ->
                     FilterChip(
@@ -84,13 +86,13 @@ fun ChapterSettingsSheet(
                 }
             }
 
-            Text("Mostrar", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+            Text(stringResource(R.string.mostrar), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChapterDisplay.entries.forEach { d ->
                     FilterChip(
                         selected = prefs.display == d,
                         onClick = { onChange { it.copy(display = d) } },
-                        label = { Text(if (d == ChapterDisplay.TITLE) "Título completo" else "Número de capítulo") },
+                        label = { Text(if (d == ChapterDisplay.TITLE) stringResource(R.string.titulo_completo) else stringResource(R.string.numero_de_capitulo)) },
                     )
                 }
             }
@@ -99,9 +101,9 @@ fun ChapterSettingsSheet(
                 Modifier.fillMaxWidth().padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(onClick = onReset, modifier = Modifier.weight(1f)) { Text("Restablecer") }
+                OutlinedButton(onClick = onReset, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.restablecer)) }
                 OutlinedButton(onClick = { onSetDefault(); onDismiss() }, modifier = Modifier.weight(1f)) {
-                    Text("Predeterminar", maxLines = 1)
+                    Text(stringResource(R.string.predeterminar), maxLines = 1)
                 }
             }
         }
@@ -122,8 +124,8 @@ private fun TriFilterRow(label: String, state: TriFilter, onChange: (TriFilter) 
     }
     val suffix = when (state) {
         TriFilter.ALL -> ""
-        TriFilter.ONLY -> " (solo)"
-        TriFilter.EXCLUDE -> " (excluir)"
+        TriFilter.ONLY -> stringResource(R.string.solo)
+        TriFilter.EXCLUDE -> stringResource(R.string.excluir)
     }
     Row(
         Modifier.fillMaxWidth().clickable { onChange(state.next()) }.padding(vertical = 6.dp),
@@ -151,20 +153,20 @@ fun SeriesNotesDialog(
     var notes by remember(initialNotes) { mutableStateOf(initialNotes) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Notas de la serie") },
+        title = { Text(stringResource(R.string.notas_de_la_serie)) },
         text = {
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
-                placeholder = { Text("Escribe tus notas, impresiones o recordatorios…") },
+                placeholder = { Text(stringResource(R.string.escribe_tus_notas_impresiones_o_recordatorios)) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp),
             )
         },
         confirmButton = {
-            TextButton(onClick = { onSave(notes); onDismiss() }) { Text("Guardar") }
+            TextButton(onClick = { onSave(notes); onDismiss() }) { Text(stringResource(R.string.guardar)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancelar)) }
         },
     )
 }
@@ -182,23 +184,23 @@ fun EditMetadataDialog(
     var summary by remember(series.id) { mutableStateOf(series.summary.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Editar información") },
+        title = { Text(stringResource(R.string.editar_informacion)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(authors, { authors = it }, label = { Text("Autor(es)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(genres, { genres = it }, label = { Text("Géneros (separados por comas)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(summary, { summary = it }, label = { Text("Sinopsis") }, modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp))
+                OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.titulo)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(authors, { authors = it }, label = { Text(stringResource(R.string.autor_es)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(genres, { genres = it }, label = { Text(stringResource(R.string.generos_separados_por_comas)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(summary, { summary = it }, label = { Text(stringResource(R.string.sinopsis)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp))
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { onSave(title.trim().ifEmpty { series.title }, authors.trim(), genres.trim(), summary.trim()); onDismiss() },
                 enabled = title.isNotBlank(),
-            ) { Text("Guardar") }
+            ) { Text(stringResource(R.string.guardar)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancelar)) }
         },
     )
 }

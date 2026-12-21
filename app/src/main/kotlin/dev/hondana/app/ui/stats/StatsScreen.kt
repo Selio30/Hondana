@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.stats
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -64,8 +66,8 @@ fun StatsScreen(onBack: () -> Unit, vm: StatsViewModel = koinViewModel()) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Estadísticas") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás") } },
+                title = { Text(stringResource(R.string.estadisticas)) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) } },
             )
         },
     ) { padding ->
@@ -76,28 +78,28 @@ fun StatsScreen(onBack: () -> Unit, vm: StatsViewModel = koinViewModel()) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("Tiempo leyendo", ReadingStats.duration(s.totalMs), Modifier.weight(1f))
-                Tile("Racha actual", days(s.currentStreak), Modifier.weight(1f))
+                Tile(stringResource(R.string.tiempo_leyendo), ReadingStats.duration(s.totalMs), Modifier.weight(1f))
+                Tile(stringResource(R.string.racha_actual), days(s.currentStreak), Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("Mejor racha", days(s.longestStreak), Modifier.weight(1f))
-                Tile("Media por día leído", ReadingStats.duration(s.averagePerDayMs), Modifier.weight(1f))
+                Tile(stringResource(R.string.mejor_racha), days(s.longestStreak), Modifier.weight(1f))
+                Tile(stringResource(R.string.media_por_dia_leido), ReadingStats.duration(s.averagePerDayMs), Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("Capítulos leídos", state.chaptersRead.toString(), Modifier.weight(1f))
-                Tile("Páginas pasadas", s.totalPages.toString(), Modifier.weight(1f))
+                Tile(stringResource(R.string.capitulos_leidos), state.chaptersRead.toString(), Modifier.weight(1f))
+                Tile(stringResource(R.string.paginas_pasadas), s.totalPages.toString(), Modifier.weight(1f))
             }
 
-            Text("Últimos 14 días", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+            Text(stringResource(R.string.ultimos_14_dias), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
             DaysChart(s.recent)
 
             if (s.topSeries.isNotEmpty()) {
-                Text("Lo que más has leído", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.lo_que_mas_has_leido), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                 val max = s.topSeries.first().second.coerceAtLeast(1)
                 s.topSeries.forEach { (id, ms) ->
                     Column {
                         Row {
-                            Text(state.titles[id] ?: "Serie quitada", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(state.titles[id] ?: stringResource(R.string.serie_quitada), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(ReadingStats.duration(ms), style = MaterialTheme.typography.bodySmall)
                         }
                         LinearProgressIndicator(progress = { ms.toFloat() / max }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
@@ -105,7 +107,7 @@ fun StatsScreen(onBack: () -> Unit, vm: StatsViewModel = koinViewModel()) {
                 }
             } else {
                 Text(
-                    "Las estadísticas empiezan a contar desde ahora: el tiempo se registra mientras lees (las pausas largas sin pasar página no cuentan).",
+                    stringResource(R.string.las_estadisticas_empiezan_a_contar_desde),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

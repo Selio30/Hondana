@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.reader
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,7 +73,7 @@ internal fun ReaderSettingsSheet(
     onDismiss: () -> Unit,
 ) {
     var tab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Modo de lectura", "General", "Filtro de color")
+    val tabs = listOf(stringResource(R.string.modo_de_lectura), stringResource(R.string.general), stringResource(R.string.filtro_de_color))
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
@@ -107,57 +109,57 @@ private fun ReadingModeTab(
     onProfile: ((SeriesReaderProfile) -> SeriesReaderProfile) -> Unit,
     onChange: ((MangaSettings) -> MangaSettings) -> Unit,
 ) {
-    Section("Modo de lectura (esta serie)")
+    Section(stringResource(R.string.modo_de_lectura_esta_serie))
     Chips(ReadingMode.entries, mode, { it.label() }, onMode)
 
-    Section("Orientación (esta serie / global)")
+    Section(stringResource(R.string.orientacion_esta_serie_global))
     Chips(ReaderOrientation.entries, settings.orientation, { it.label() }) { v ->
         onProfile { it.copy(orientation = v) }
     }
 
     val paged = mode == ReadingMode.PAGED_RTL || mode == ReadingMode.PAGED_LTR
     if (paged) {
-        Section("Ajuste de página")
+        Section(stringResource(R.string.ajuste_de_pagina))
         Chips(PageScale.entries, settings.scale, { it.label() }) { v ->
             onChange { it.copy(scale = v) }
             onProfile { it.copy(scale = v) }
         }
-        Section("Doble página")
+        Section(stringResource(R.string.doble_pagina))
         Chips(DoublePage.entries, settings.doublePage, { it.label() }) { v ->
             onChange { it.copy(doublePage = v) }
             onProfile { it.copy(doublePage = v) }
         }
         if (settings.doublePage != DoublePage.OFF) {
-            Toggle("Portada sola", "La primera página de cada capítulo no se empareja", settings.coverAlone) { v ->
+            Toggle(stringResource(R.string.portada_sola), stringResource(R.string.la_primera_pagina_de_cada_capitulo), settings.coverAlone) { v ->
                 onChange { it.copy(coverAlone = v) }
             }
         }
-        Section("Páginas apaisadas (en una página)")
+        Section(stringResource(R.string.paginas_apaisadas_en_una_pagina))
         Chips(WidePages.entries, settings.widePages, { it.label() }) { v -> onChange { it.copy(widePages = v) } }
-        Section("Posición inicial del zoom")
+        Section(stringResource(R.string.posicion_inicial_del_zoom))
         Chips(ZoomStart.entries, settings.zoomStart, { it.label() }) { v -> onChange { it.copy(zoomStart = v) } }
-        Toggle("Desplazar con zoom al tocar", "Recorre la página antes de pasar a la siguiente", settings.navigatePan) { v ->
+        Toggle(stringResource(R.string.desplazar_con_zoom_al_tocar), stringResource(R.string.recorre_la_pagina_antes_de_pasar), settings.navigatePan) { v ->
             onChange { it.copy(navigatePan = v) }
         }
     } else {
-        Section("Webtoon / Vertical")
-        Text("Margen lateral: ${settings.webtoonSidePadding} %", style = MaterialTheme.typography.bodyMedium)
+        Section(stringResource(R.string.webtoon_vertical))
+        Text(stringResource(R.string.margen_lateral, settings.webtoonSidePadding), style = MaterialTheme.typography.bodyMedium)
         Slider(
             value = settings.webtoonSidePadding.toFloat(),
             onValueChange = { v -> onChange { it.copy(webtoonSidePadding = v.toInt()) } },
             valueRange = 0f..25f,
             steps = 4,
         )
-        Toggle("Bloquear zoom reducido", "Impide alejar más de 1× en webtoon", settings.webtoonDisableZoomOut) { v ->
+        Toggle(stringResource(R.string.bloquear_zoom_reducido), stringResource(R.string.impide_alejar_mas_de_1_en), settings.webtoonDisableZoomOut) { v ->
             onChange { it.copy(webtoonDisableZoomOut = v) }
         }
-        Section("Navegador vertical rápido")
+        Section(stringResource(R.string.navegador_vertical_rapido))
         Chips(VerticalNavPosition.entries, settings.verticalNavigator, { it.label() }) { v ->
             onChange { it.copy(verticalNavigator = v) }
         }
     }
 
-    Toggle("Recortar bordes", "Quita los márgenes blancos o negros", settings.cropBorders) { v ->
+    Toggle(stringResource(R.string.recortar_bordes), stringResource(R.string.quita_los_margenes_blancos_o_negros), settings.cropBorders) { v ->
         onChange { it.copy(cropBorders = v) }
         onProfile { it.copy(cropBorders = v) }
     }
@@ -165,7 +167,7 @@ private fun ReadingModeTab(
         FilterChip(
             selected = false,
             onClick = { onProfile { SeriesReaderProfile() } },
-            label = { Text("Usar ajustes globales para esta serie") },
+            label = { Text(stringResource(R.string.usar_ajustes_globales_para_esta_serie)) },
         )
     }
 }
@@ -175,31 +177,31 @@ private fun GeneralTab(
     settings: MangaSettings,
     onChange: ((MangaSettings) -> MangaSettings) -> Unit,
 ) {
-    Section("Fondo del lector")
+    Section(stringResource(R.string.fondo_del_lector))
     Chips(ReaderBackground.entries, settings.background, { it.label() }) { v -> onChange { it.copy(background = v) } }
 
-    Toggle("Mostrar número de página", "Visible discretamente aunque las barras estén ocultas", settings.showPageNumber) { v ->
+    Toggle(stringResource(R.string.mostrar_numero_de_pagina), stringResource(R.string.visible_discretamente_aunque_las_barras_esten), settings.showPageNumber) { v ->
         onChange { it.copy(showPageNumber = v) }
     }
-    Toggle("Aprovechar zona de cámara/notch", null, settings.cutoutShort) { v -> onChange { it.copy(cutoutShort = v) } }
-    Toggle("Saltar capítulos ya leídos", null, settings.skipReadChapters) { v -> onChange { it.copy(skipReadChapters = v) } }
-    Toggle("Invertir botones de volumen", "Subir volumen avanza; bajar retrocede", settings.invertVolumeKeys) { v ->
+    Toggle(stringResource(R.string.aprovechar_zona_de_camara_notch), null, settings.cutoutShort) { v -> onChange { it.copy(cutoutShort = v) } }
+    Toggle(stringResource(R.string.saltar_capitulos_ya_leidos), null, settings.skipReadChapters) { v -> onChange { it.copy(skipReadChapters = v) } }
+    Toggle(stringResource(R.string.invertir_botones_de_volumen), stringResource(R.string.subir_volumen_avanza_bajar_retrocede), settings.invertVolumeKeys) { v ->
         onChange { it.copy(invertVolumeKeys = v) }
     }
 
-    Section("Velocidad del zoom por doble toque")
+    Section(stringResource(R.string.velocidad_del_zoom_por_doble_toque))
     Chips(AnimSpeed.entries, settings.doubleTapAnimSpeed, { it.label() }) { v -> onChange { it.copy(doubleTapAnimSpeed = v) } }
 
-    Section("Zonas de toque")
+    Section(stringResource(R.string.zonas_de_toque))
     Chips(TapLayout.entries, settings.tapLayout, { it.label() }) { v -> onChange { it.copy(tapLayout = v) } }
     if (settings.tapLayout != TapLayout.OFF) {
         Chips(TapInvert.entries, settings.tapInvert, { it.label() }) { v -> onChange { it.copy(tapInvert = v) } }
         TapPreview(TapZones.preview(settings.tapLayout, settings.tapInvert, rtl = true, vertical = false))
     }
 
-    Section("Pantallas e-ink")
-    Toggle("Modo e-ink", "Sin animaciones y con fondo blanco", settings.eink) { v -> onChange { it.copy(eink = v) } }
-    Toggle("Destello al pasar página", "Limpia el fantasma de la página anterior", settings.flash) { v -> onChange { it.copy(flash = v) } }
+    Section(stringResource(R.string.pantallas_e_ink))
+    Toggle(stringResource(R.string.modo_e_ink), stringResource(R.string.sin_animaciones_y_con_fondo_blanco), settings.eink) { v -> onChange { it.copy(eink = v) } }
+    Toggle(stringResource(R.string.destello_al_pasar_pagina), stringResource(R.string.limpia_el_fantasma_de_la_pagina), settings.flash) { v -> onChange { it.copy(flash = v) } }
     if (settings.flash) {
         Chips(listOf(false, true), settings.flashWhite, { if (it) "Blanco" else "Negro" }) { v -> onChange { it.copy(flashWhite = v) } }
         Chips(listOf(1, 2, 3, 5), settings.flashEvery, { if (it == 1) "Cada página" else "Cada $it" }) { v -> onChange { it.copy(flashEvery = v) } }
@@ -212,19 +214,19 @@ private fun FilterTab(
     settings: MangaSettings,
     onChange: ((MangaSettings) -> MangaSettings) -> Unit,
 ) {
-    Section("Imagen")
-    Toggle("Escala de grises", null, settings.grayscale) { v -> onChange { it.copy(grayscale = v) } }
-    Toggle("Invertir colores", "Páginas en negativo para leer a oscuras", settings.invert) { v -> onChange { it.copy(invert = v) } }
-    Text("Atenuar: ${(settings.dim / MangaSettings.MAX_DIM * 100).toInt()} %", style = MaterialTheme.typography.bodyMedium)
+    Section(stringResource(R.string.imagen))
+    Toggle(stringResource(R.string.escala_de_grises), null, settings.grayscale) { v -> onChange { it.copy(grayscale = v) } }
+    Toggle(stringResource(R.string.invertir_colores), stringResource(R.string.paginas_en_negativo_para_leer_a), settings.invert) { v -> onChange { it.copy(invert = v) } }
+    Text(stringResource(R.string.atenuar, (settings.dim / MangaSettings.MAX_DIM * 100).toInt()), style = MaterialTheme.typography.bodyMedium)
     Slider(
         value = settings.dim,
         onValueChange = { v -> onChange { it.withDim(v) } },
         valueRange = 0f..MangaSettings.MAX_DIM,
     )
 
-    Section("Filtro de color")
+    Section(stringResource(R.string.filtro_de_color))
     Text(
-        if (settings.tintAlpha <= 0f) "Apagado" else "Intensidad: ${(settings.tintAlpha * 100).toInt()} %",
+        if (settings.tintAlpha <= 0f) stringResource(R.string.apagado) else stringResource(R.string.intensidad, (settings.tintAlpha * 100).toInt()),
         style = MaterialTheme.typography.bodyMedium,
     )
     Slider(value = settings.tintAlpha, onValueChange = { v -> onChange { it.copy(tintAlpha = v) } }, valueRange = 0f..0.8f)
@@ -268,9 +270,9 @@ private fun TapPreview(grid: List<List<TapAction>>) {
                     ) {
                         Text(
                             when (action) {
-                                TapAction.PREV -> "Anterior"
-                                TapAction.NEXT -> "Siguiente"
-                                TapAction.MENU -> "Menú"
+                                TapAction.PREV -> stringResource(R.string.anterior)
+                                TapAction.NEXT -> stringResource(R.string.siguiente)
+                                TapAction.MENU -> stringResource(R.string.menu)
                             },
                             style = MaterialTheme.typography.labelSmall,
                         )

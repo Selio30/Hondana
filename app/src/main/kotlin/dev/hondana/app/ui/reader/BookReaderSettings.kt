@@ -2,6 +2,8 @@
 
 package dev.hondana.app.ui.reader
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -67,8 +69,8 @@ internal fun FloatingSettingsPanel(
     ) {
         Column {
             Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Ajustes del libro", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Close, "Cerrar", Modifier.size(18.dp)) }
+                Text(stringResource(R.string.ajustes_del_libro), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Close, stringResource(R.string.cerrar), Modifier.size(18.dp)) }
             }
             BookSettingsContent(
                 settings = settings,
@@ -90,23 +92,23 @@ internal fun BookSettingsContent(
     var tab by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxWidth()) {
         PrimaryTabRow(selectedTabIndex = tab) {
-            listOf("Texto", "Diseño", "Tema").forEachIndexed { i, title ->
+            listOf(stringResource(R.string.texto), stringResource(R.string.diseno), stringResource(R.string.tema)).forEachIndexed { i, title ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title, maxLines = 1) })
             }
         }
         Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (tab) {
                 0 -> {
-                    Label("Tamaño: ${(settings.fontSize * 100).toInt()} %")
+                    Label(stringResource(R.string.tamano, (settings.fontSize * 100).toInt()))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(onClick = { onChange { it.withFontSize(it.fontSize - BookSettings.FONT_STEP) } }) { Text("A−") }
+                        OutlinedButton(onClick = { onChange { it.withFontSize(it.fontSize - BookSettings.FONT_STEP) } }) { Text(stringResource(R.string.a)) }
                         Slider(
                             value = settings.fontSize.toFloat(),
                             onValueChange = { v -> onChange { it.withFontSize(v.toDouble()) } },
                             valueRange = BookSettings.MIN_FONT.toFloat()..BookSettings.MAX_FONT.toFloat(),
                             modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
                         )
-                        OutlinedButton(onClick = { onChange { it.withFontSize(it.fontSize + BookSettings.FONT_STEP) } }) { Text("A+") }
+                        OutlinedButton(onClick = { onChange { it.withFontSize(it.fontSize + BookSettings.FONT_STEP) } }) { Text(stringResource(R.string.a_2)) }
                     }
                     Label("Grosor de fuente: ${"%.1f".format(settings.fontWeight)}")
                     Slider(
@@ -114,26 +116,26 @@ internal fun BookSettingsContent(
                         onValueChange = { v -> onChange { it.withFontWeight(v.toDouble()) } },
                         valueRange = 0.5f..2.0f,
                     )
-                    Label("Fuente")
+                    Label(stringResource(R.string.fuente))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         BookFont.entries.filter { it != BookFont.CUSTOM || settings.customFontPath != null }.forEach { f ->
                             FilterChip(
                                 selected = settings.font == f,
                                 onClick = { onChange { it.copy(font = f) } },
-                                label = { Text(if (f == BookFont.CUSTOM) settings.customFontName ?: "Propia" else f.label(), maxLines = 1) },
+                                label = { Text(if (f == BookFont.CUSTOM) settings.customFontName ?: stringResource(R.string.propia) else f.label(), maxLines = 1) },
                             )
                         }
-                        OutlinedButton(onClick = onImportFont) { Text("+ .ttf/.otf") }
+                        OutlinedButton(onClick = onImportFont) { Text(stringResource(R.string.ttf_otf)) }
                     }
                 }
                 1 -> {
-                    Label("Alineación")
+                    Label(stringResource(R.string.alineacion))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         BookTextAlign.entries.forEach { a ->
                             FilterChip(selected = settings.textAlign == a, onClick = { onChange { it.copy(textAlign = a) } }, label = { Text(a.label()) })
                         }
                     }
-                    SwitchRow("Guiones automáticos", settings.hyphens) { v -> onChange { it.copy(hyphens = v) } }
+                    SwitchRow(stringResource(R.string.guiones_automaticos), settings.hyphens) { v -> onChange { it.copy(hyphens = v) } }
                     Label("Interlineado: ${"%.1f".format(settings.lineHeight)}")
                     Slider(settings.lineHeight.toFloat(), { v -> onChange { it.withLineHeight(v.toDouble()) } }, valueRange = 1.0f..2.2f)
                     Label("Márgenes: ${"%.1f".format(settings.margins)}")
@@ -143,42 +145,42 @@ internal fun BookSettingsContent(
                     Label("Espacio entre párrafos: ${"%.1f".format(settings.paragraphSpacing)}")
                     Slider(settings.paragraphSpacing.toFloat(), { v -> onChange { it.withParagraphSpacing(v.toDouble()) } }, valueRange = 0f..2f)
                     HorizontalDivider()
-                    SwitchRow("Dos columnas en horizontal", settings.twoColumnsLandscape) { v -> onChange { it.copy(twoColumnsLandscape = v) } }
-                    SwitchRow("Desplazamiento vertical continuo", settings.scroll) { v -> onChange { it.copy(scroll = v) } }
-                    SwitchRow("Animación al pasar página", settings.pageTurnAnimation) { v -> onChange { it.copy(pageTurnAnimation = v) } }
+                    SwitchRow(stringResource(R.string.dos_columnas_en_horizontal), settings.twoColumnsLandscape) { v -> onChange { it.copy(twoColumnsLandscape = v) } }
+                    SwitchRow(stringResource(R.string.desplazamiento_vertical_continuo), settings.scroll) { v -> onChange { it.copy(scroll = v) } }
+                    SwitchRow(stringResource(R.string.animacion_al_pasar_pagina), settings.pageTurnAnimation) { v -> onChange { it.copy(pageTurnAnimation = v) } }
                 }
                 2 -> {
-                    Label("Tema de color")
+                    Label(stringResource(R.string.tema_de_color))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         BookTheme.entries.forEach { t ->
                             FilterChip(selected = settings.theme == t, onClick = { onChange { it.copy(theme = t) } }, label = { Text(t.label()) })
                         }
                     }
-                    Label("Cambio rápido (esquina sup. der.)")
+                    Label(stringResource(R.string.cambio_rapido_esquina_sup_der))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Día:", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.dia), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelMedium)
                         listOf(BookTheme.LIGHT, BookTheme.SEPIA, BookTheme.SEPIA_CONTRAST).forEach { t ->
                             FilterChip(settings.dayTheme == t, { onChange { it.copy(dayTheme = t) } }, label = { Text(t.label(), maxLines = 1) })
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Noche:", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.noche), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelMedium)
                         listOf(BookTheme.DARK, BookTheme.TWILIGHT, BookTheme.BLACK).forEach { t ->
                             FilterChip(settings.nightTheme == t, { onChange { it.copy(nightTheme = t) } }, label = { Text(t.label(), maxLines = 1) })
                         }
                     }
                     HorizontalDivider()
-                    Label("Diccionario por defecto")
+                    Label(stringResource(R.string.diccionario_por_defecto))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         DictionaryProvider.entries.forEach { p ->
                             FilterChip(settings.dictionaryProvider == p, { onChange { it.copy(dictionaryProvider = p) } }, label = { Text(p.label()) })
                         }
                     }
                     HorizontalDivider()
-                    SwitchRow("Pie de página (progreso, reloj, batería)", settings.showFooter) { v -> onChange { it.copy(showFooter = v) } }
-                    SwitchRow("Respetar colores del libro", settings.keepBookColors) { v -> onChange { it.copy(keepBookColors = v) } }
-                    SwitchRow("Marcador tocando esquina sup. izq.", settings.cornerBookmarkTap) { v -> onChange { it.copy(cornerBookmarkTap = v) } }
-                    SwitchRow("Panel flotante (vista previa en vivo)", settings.floatingSettings) { v -> onChange { it.copy(floatingSettings = v) } }
+                    SwitchRow(stringResource(R.string.pie_de_pagina_progreso_reloj_bateria), settings.showFooter) { v -> onChange { it.copy(showFooter = v) } }
+                    SwitchRow(stringResource(R.string.respetar_colores_del_libro), settings.keepBookColors) { v -> onChange { it.copy(keepBookColors = v) } }
+                    SwitchRow(stringResource(R.string.marcador_tocando_esquina_sup_izq), settings.cornerBookmarkTap) { v -> onChange { it.copy(cornerBookmarkTap = v) } }
+                    SwitchRow(stringResource(R.string.panel_flotante_vista_previa_en_vivo), settings.floatingSettings) { v -> onChange { it.copy(floatingSettings = v) } }
                 }
             }
         }

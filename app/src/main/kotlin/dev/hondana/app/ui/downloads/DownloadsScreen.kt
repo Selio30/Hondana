@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.downloads
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,12 +92,12 @@ fun DownloadsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (queue.isEmpty()) "Descargas" else "Descargas (${queue.size})") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás") } },
+                title = { Text(if (queue.isEmpty()) stringResource(R.string.descargas) else stringResource(R.string.descargas_2, queue.size)) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) } },
                 actions = {
                     if (queue.isNotEmpty()) {
                         IconButton(onClick = { downloads.cancelAll() }) {
-                            Icon(Icons.Default.DeleteSweep, "Cancelar toda la cola")
+                            Icon(Icons.Default.DeleteSweep, stringResource(R.string.cancelar_toda_la_cola))
                         }
                     }
                 },
@@ -106,14 +108,14 @@ fun DownloadsScreen(
                 ExtendedFloatingActionButton(
                     onClick = { scope.launch { downloads.setPaused(!paused) } },
                     icon = { Icon(if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, null) },
-                    text = { Text(if (paused) "Reanudar" else "Pausar") },
+                    text = { Text(if (paused) stringResource(R.string.reanudar) else stringResource(R.string.pausar)) },
                 )
             }
         },
     ) { padding ->
         if (queue.isEmpty()) {
             Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No hay descargas en curso ni en cola.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.no_hay_descargas_en_curso_ni), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyColumn(Modifier.padding(padding).fillMaxSize()) {
@@ -140,12 +142,12 @@ fun DownloadsScreen(
                                         }
                                     }
                                     DownloadState.Queued -> Text(
-                                        if (paused) "En pausa" else "En cola…",
+                                        if (paused) stringResource(R.string.en_pausa) else stringResource(R.string.en_cola),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     DownloadState.Failed -> Text(
-                                        "Error al descargar",
+                                        stringResource(R.string.error_al_descargar),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                     )
@@ -156,11 +158,11 @@ fun DownloadsScreen(
                             Row {
                                 if (entry.state == DownloadState.Failed) {
                                     IconButton(onClick = { scope.launch { downloads.enqueue(listOf(entry.chapter)) } }) {
-                                        Icon(Icons.Default.Refresh, "Reintentar")
+                                        Icon(Icons.Default.Refresh, stringResource(R.string.reintentar))
                                     }
                                 }
                                 IconButton(onClick = { downloads.cancel(entry.chapter) }) {
-                                    Icon(Icons.Default.Close, "Cancelar")
+                                    Icon(Icons.Default.Close, stringResource(R.string.cancelar))
                                 }
                             }
                         },

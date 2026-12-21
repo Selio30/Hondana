@@ -2,6 +2,8 @@
 
 package dev.hondana.app.ui.reader
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import android.content.res.Configuration
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult

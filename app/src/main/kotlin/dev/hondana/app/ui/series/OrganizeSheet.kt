@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.series
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,13 +55,13 @@ fun OrganizeSheet(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Estado de lectura", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.estado_de_lectura), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(status == null, { onStatus(null) }, label = { Text("Sin estado") })
+                FilterChip(status == null, { onStatus(null) }, label = { Text(stringResource(R.string.sin_estado)) })
                 ReadingStatus.entries.forEach { st -> FilterChip(status == st, { onStatus(st) }, label = { Text(st.label()) }) }
             }
-            Text("Categorías", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
-            if (categories.isEmpty()) Text("Crea categorías para agrupar la biblioteca (p. ej. «Isekai», «Para releer»).", style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.categorias), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+            if (categories.isEmpty()) Text(stringResource(R.string.crea_categorias_para_agrupar_la_biblioteca), style = MaterialTheme.typography.bodySmall)
             categories.forEach { c ->
                 val checked = c.id in selected
                 Row(Modifier.fillMaxWidth().clickable { onToggle(c.id, !checked) }, verticalAlignment = Alignment.CenterVertically) {
@@ -67,17 +69,17 @@ fun OrganizeSheet(
                     Text(c.name, Modifier.weight(1f))
                     var confirm by remember { mutableStateOf(false) }
                     if (confirm) {
-                        Text("¿Borrar?", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error,
+                        Text(stringResource(R.string.borrar_2), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.clickable { confirm = false; onDelete(c.id) }.padding(8.dp))
                     } else {
-                        IconButton(onClick = { confirm = true }) { Icon(Icons.Outlined.Delete, "Borrar la categoría ${c.name}") }
+                        IconButton(onClick = { confirm = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.borrar_la_categoria, c.name)) }
                     }
                 }
             }
             var name by remember { mutableStateOf("") }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(name, { name = it }, label = { Text("Nueva categoría") }, singleLine = true, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onCreate(name); name = "" }, enabled = name.isNotBlank()) { Icon(Icons.Default.Add, "Crear categoría") }
+                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.nueva_categoria)) }, singleLine = true, modifier = Modifier.weight(1f))
+                IconButton(onClick = { onCreate(name); name = "" }, enabled = name.isNotBlank()) { Icon(Icons.Default.Add, stringResource(R.string.crear_categoria)) }
             }
         }
     }

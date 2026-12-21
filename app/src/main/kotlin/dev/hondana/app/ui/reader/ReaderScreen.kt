@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.reader
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import dev.hondana.core.model.runCatchingCancellable
 import android.content.res.Configuration
 import android.widget.Toast
@@ -117,7 +119,7 @@ fun ReaderScreen(
         settings.background == ReaderBackground.WHITE -> Color.White
         else -> sampledBg
     }
-    val readerBg by animateColorAsState(rawBg, label = "readerBg")
+    val readerBg by animateColorAsState(rawBg, label = stringResource(R.string.readerbg))
 
     state.series?.let { TrackReading(it.id, state.currentIndex) }
 
@@ -144,13 +146,13 @@ fun ReaderScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        state.message ?: "Archivo local no encontrado",
+                        state.message ?: stringResource(R.string.archivo_local_no_encontrado),
                         color = if (settings.eink || settings.background == ReaderBackground.WHITE) Color.Black else Color.White,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(16.dp))
                     Button(onClick = { relinkPicker.launch(arrayOf("*/*")) }) {
-                        Text("Localizar archivo")
+                        Text(stringResource(R.string.localizar_archivo))
                     }
                 }
                 state.message != null -> Text(
@@ -296,7 +298,7 @@ fun ReaderScreen(
                     TextButton(onClick = { autoScrollSpeed = (autoScrollSpeed - 0.5f).coerceAtLeast(0.5f) }) { Text("−") }
                     Text("${autoScrollSpeed}×", style = MaterialTheme.typography.labelLarge)
                     TextButton(onClick = { autoScrollSpeed = (autoScrollSpeed + 0.5f).coerceAtMost(3f) }) { Text("+") }
-                    IconButton(onClick = { autoScrollActive = false }) { Icon(Icons.Default.Pause, "Pausar") }
+                    IconButton(onClick = { autoScrollActive = false }) { Icon(Icons.Default.Pause, stringResource(R.string.pausar)) }
                 }
             }
         }

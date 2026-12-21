@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.reader
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import dev.hondana.core.model.runCatchingCancellable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -227,8 +229,8 @@ internal fun ZoomablePage(
         AnimSpeed.NORMAL -> 260
     }
     val zoom by animateFloatAsState(targetZoom, tween(duration), label = "zoom")
-    val offX by animateFloatAsState(targetOffset.x, tween(duration), label = "offX")
-    val offY by animateFloatAsState(targetOffset.y, tween(duration), label = "offY")
+    val offX by animateFloatAsState(targetOffset.x, tween(duration), label = stringResource(R.string.offx))
+    val offY by animateFloatAsState(targetOffset.y, tween(duration), label = stringResource(R.string.offy))
 
     fun clamp(o: Offset, z: Float): Offset {
         val maxX = size.width * (z - 1) / 2f
@@ -317,7 +319,7 @@ internal fun PageImage(
     var attempt by remember { mutableIntStateOf(0) }
     val context = LocalPlatformContext.current
     val isLocalScheme = item.ref.url.startsWith("file:") || item.ref.url.startsWith("hondana-pdf:")
-    val url = item.ref.url + if (attempt > 0 && !isLocalScheme) "${if ('?' in item.ref.url) '&' else '?'}retry=$attempt" else ""
+    val url = item.ref.url + if (attempt > 0 && !isLocalScheme) stringResource(R.string.retry, if ('?' in item.ref.url) '&' else '?', attempt) else ""
     val request = remember(url, look.crop, half, tall, attempt, autoSample) {
         ImageRequest.Builder(context).data(url).apply {
             if (autoSample) allowHardware(false)
@@ -331,7 +333,7 @@ internal fun PageImage(
     }
     SubcomposeAsyncImage(
         model = request,
-        contentDescription = "Página ${item.index + 1}",
+        contentDescription = stringResource(R.string.pagina, item.index + 1),
         contentScale = scale,
         alignment = alignment,
         colorFilter = look.filter,
@@ -349,7 +351,7 @@ internal fun PageImage(
         },
         error = {
             Box(Modifier.fillMaxWidth().height(400.dp), Alignment.Center) {
-                TextButton(onClick = { attempt++ }) { Text("Error al cargar la página ${item.index + 1}. Reintentar") }
+                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.error_al_cargar_la_pagina_reintentar, item.index + 1)) }
             }
         },
     )
@@ -371,16 +373,16 @@ internal fun TransitionPage(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Terminado", color = Color.Gray, style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.terminado), color = Color.Gray, style = MaterialTheme.typography.labelLarge)
         Text(item.from.title, color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(24.dp))
         if (item.to != null) {
-            Text("Siguiente", color = Color.Gray, style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.siguiente), color = Color.Gray, style = MaterialTheme.typography.labelLarge)
             Text(item.to.title, color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             val missing = ChapterGaps.missingBetween(item.from, item.to)
             if (missing > 0) {
                 Text(
-                    if (missing == 1) "Falta 1 capítulo entre estos dos" else "Faltan $missing capítulos entre estos dos",
+                    if (missing == 1) stringResource(R.string.falta_1_capitulo_entre_estos_dos) else stringResource(R.string.faltan_capitulos_entre_estos_dos, missing),
                     color = Color(0xFFFFB74D),
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
@@ -388,14 +390,14 @@ internal fun TransitionPage(
                 )
             }
             Text(
-                if (item.to.downloadedPath != null) "En el móvil: se lee sin conexión" else "Se cargará del servidor",
+                if (item.to.downloadedPath != null) stringResource(R.string.en_el_movil_se_lee_sin) else stringResource(R.string.se_cargara_del_servidor),
                 color = Color.Gray,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 8.dp),
             )
             if (loadingNext) CircularProgressIndicator(Modifier.padding(top = 16.dp))
         } else {
-            Text("No hay más capítulos", color = Color.White, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.no_hay_mas_capitulos), color = Color.White, style = MaterialTheme.typography.titleMedium)
         }
     }
 }

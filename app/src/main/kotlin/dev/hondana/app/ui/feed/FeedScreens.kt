@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.feed
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,9 +60,9 @@ fun UpdatesScreen(onOpen: (seriesId: Long, chapterId: Long) -> Unit, vm: Updates
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Novedades") },
+                title = { Text(stringResource(R.string.novedades)) },
                 actions = {
-                    IconButton(onClick = vm::checkNow, enabled = !state.checking) { Icon(Icons.Default.Refresh, "Buscar capítulos nuevos") }
+                    IconButton(onClick = vm::checkNow, enabled = !state.checking) { Icon(Icons.Default.Refresh, stringResource(R.string.buscar_capitulos_nuevos)) }
                 },
             )
         },
@@ -68,7 +70,7 @@ fun UpdatesScreen(onOpen: (seriesId: Long, chapterId: Long) -> Unit, vm: Updates
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (state.checking) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (state.loaded && state.chapters.isEmpty()) {
-                Empty("Aún no hay capítulos nuevos. Hondana los busca solo cada día (se cambia en Ajustes) o al pulsar el botón de arriba.")
+                Empty(stringResource(R.string.aun_no_hay_capitulos_nuevos_hondana))
                 return@Column
             }
             ChapterFeed(state.chapters, timeOf = { it.chapter.fetchedAtEpochMs }, onOpen = onOpen)
@@ -84,10 +86,10 @@ fun HistoryScreen(onOpen: (seriesId: Long, chapterId: Long) -> Unit, vm: History
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Historial") },
+                title = { Text(stringResource(R.string.historial)) },
                 actions = {
                     if (!history.isNullOrEmpty()) {
-                        IconButton(onClick = { confirmAll = true }) { Icon(Icons.Default.DeleteSweep, "Borrar todo el historial") }
+                        IconButton(onClick = { confirmAll = true }) { Icon(Icons.Default.DeleteSweep, stringResource(R.string.borrar_todo_el_historial)) }
                     }
                 },
             )
@@ -96,7 +98,7 @@ fun HistoryScreen(onOpen: (seriesId: Long, chapterId: Long) -> Unit, vm: History
         Column(Modifier.padding(padding).fillMaxSize()) {
             val list = history ?: return@Column
             if (list.isEmpty()) {
-                Empty("Aquí aparecerá lo último que hayas leído de cada serie.")
+                Empty(stringResource(R.string.aqui_aparecera_lo_ultimo_que_hayas))
                 return@Column
             }
             ChapterFeed(
@@ -104,7 +106,7 @@ fun HistoryScreen(onOpen: (seriesId: Long, chapterId: Long) -> Unit, vm: History
                 timeOf = { it.chapter.readAtEpochMs },
                 onOpen = onOpen,
                 trailing = { item ->
-                    IconButton(onClick = { vm.forget(item.chapter.seriesId) }) { Icon(Icons.Outlined.Delete, "Quitar del historial") }
+                    IconButton(onClick = { vm.forget(item.chapter.seriesId) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.quitar_del_historial)) }
                 },
             )
         }
@@ -112,10 +114,10 @@ fun HistoryScreen(onOpen: (seriesId: Long, chapterId: Long) -> Unit, vm: History
     if (confirmAll) {
         AlertDialog(
             onDismissRequest = { confirmAll = false },
-            title = { Text("¿Borrar el historial?") },
-            text = { Text("Se olvidan las fechas de lectura. Los capítulos siguen marcados como leídos y el progreso no cambia.") },
-            confirmButton = { TextButton(onClick = { vm.forgetAll(); confirmAll = false }) { Text("Borrar") } },
-            dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("Cancelar") } },
+            title = { Text(stringResource(R.string.borrar_el_historial)) },
+            text = { Text(stringResource(R.string.se_olvidan_las_fechas_de_lectura)) },
+            confirmButton = { TextButton(onClick = { vm.forgetAll(); confirmAll = false }) { Text(stringResource(R.string.borrar)) } },
+            dismissButton = { TextButton(onClick = { confirmAll = false }) { Text(stringResource(R.string.cancelar)) } },
         )
     }
 }
@@ -171,7 +173,7 @@ private fun ChapterFeed(
                             )
                         }
                     }
-                    if (item.chapter.downloadedPath != null) Icon(Icons.Default.DownloadDone, "Descargado", tint = MaterialTheme.colorScheme.tertiary)
+                    if (item.chapter.downloadedPath != null) Icon(Icons.Default.DownloadDone, stringResource(R.string.descargado), tint = MaterialTheme.colorScheme.tertiary)
                     trailing?.invoke(item)
                 }
             }

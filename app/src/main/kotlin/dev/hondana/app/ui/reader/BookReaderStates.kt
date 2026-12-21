@@ -2,6 +2,8 @@
 
 package dev.hondana.app.ui.reader
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,11 +56,11 @@ internal fun NextVolumeCard(next: String, palette: Palette, modifier: Modifier, 
     ) {
         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Volumen terminado", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.volumen_terminado), style = MaterialTheme.typography.labelMedium)
                 Text(next, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(8.dp))
-            Button(onClick = onClick) { Text("Seguir") }
+            Button(onClick = onClick) { Text(stringResource(R.string.seguir)) }
         }
     }
 }
@@ -77,8 +79,8 @@ internal fun MissingLocalState(message: String, palette: Palette, onRelink: () -
     Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(message, color = palette.content, style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onRelink) { Text("Localizar archivo") }
-        TextButton(onClick = onBack) { Text("Volver") }
+        Button(onClick = onRelink) { Text(stringResource(R.string.localizar_archivo)) }
+        TextButton(onClick = onBack) { Text(stringResource(R.string.volver)) }
     }
 }
 
@@ -87,9 +89,9 @@ internal fun ErrorState(message: String, palette: Palette, onRetry: () -> Unit, 
     Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(message, color = palette.content, style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onRetry) { Text("Reintentar") }
-        OutlinedButton(onClick = onRedownload) { Text("Volver a descargar") }
-        TextButton(onClick = onBack) { Text("Volver") }
+        Button(onClick = onRetry) { Text(stringResource(R.string.reintentar)) }
+        OutlinedButton(onClick = onRedownload) { Text(stringResource(R.string.volver_a_descargar)) }
+        TextButton(onClick = onBack) { Text(stringResource(R.string.volver)) }
     }
 }
 
@@ -99,7 +101,7 @@ internal fun TocSheet(publication: Publication, current: String?, onDismiss: () 
         publication.tableOfContents.flattenWithDepth().ifEmpty { publication.readingOrder.map { it to 0 } }
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Text("Índice", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+        Text(stringResource(R.string.indice), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             items(entries) { (link, depth) ->
                 val selected = link.title != null && link.title == current

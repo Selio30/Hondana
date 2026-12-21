@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.reader
 
+import dev.hondana.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -76,12 +78,12 @@ internal enum class PageAction { SAVE, SHARE, COPY, COVER }
 internal fun PageMenu(page: ReaderItem.Page, onDismiss: () -> Unit, onAction: (PageAction) -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp)) {
-            Text("Página ${page.index + 1}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            Text(stringResource(R.string.pagina, page.index + 1), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             listOf(
-                Triple(PageAction.SAVE, Icons.Default.Download, "Guardar en el móvil"),
-                Triple(PageAction.SHARE, Icons.Default.Share, "Compartir"),
-                Triple(PageAction.COPY, Icons.Default.ContentCopy, "Copiar imagen"),
-                Triple(PageAction.COVER, Icons.Default.Image, "Usar como portada de la serie"),
+                Triple(PageAction.SAVE, Icons.Default.Download, stringResource(R.string.guardar_en_el_movil)),
+                Triple(PageAction.SHARE, Icons.Default.Share, stringResource(R.string.compartir)),
+                Triple(PageAction.COPY, Icons.Default.ContentCopy, stringResource(R.string.copiar_imagen)),
+                Triple(PageAction.COVER, Icons.Default.Image, stringResource(R.string.usar_como_portada_de_la_serie)),
             ).forEach { (action, icon, label) ->
                 ListItem(
                     headlineContent = { Text(label) },
@@ -144,7 +146,7 @@ internal fun MangaTopBar(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)).statusBarsPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás") }
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) }
         Column(Modifier.weight(1f)) {
             Text(state.series?.title.orEmpty(), style = MaterialTheme.typography.titleSmall, maxLines = 1)
             Text(state.currentChapter?.title.orEmpty(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
@@ -152,14 +154,14 @@ internal fun MangaTopBar(
         IconButton(onClick = onToggleAutoScroll) {
             Icon(
                 if (autoScroll) Icons.Default.Pause else Icons.Default.PlayArrow,
-                if (autoScroll) "Pausar desplazamiento automático" else "Desplazamiento automático",
+                if (autoScroll) stringResource(R.string.pausar_desplazamiento_automatico) else stringResource(R.string.desplazamiento_automatico),
                 tint = if (autoScroll) MaterialTheme.colorScheme.primary else LocalContentColor.current,
             )
         }
         IconButton(onClick = onBookmark) {
             Icon(
                 if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                if (bookmarked) "Quitar marcador" else "Marcar capítulo",
+                if (bookmarked) stringResource(R.string.quitar_marcador) else stringResource(R.string.marcar_capitulo),
                 tint = if (bookmarked) MaterialTheme.colorScheme.primary else LocalContentColor.current,
             )
         }
@@ -195,7 +197,7 @@ internal fun BottomOverlay(
                 IconButton(
                     onClick = { (if (rtl) next else prev)?.let { onOpenChapter(it.id) } },
                     enabled = (if (rtl) next else prev) != null,
-                ) { Icon(Icons.Default.SkipPrevious, "Anterior") }
+                ) { Icon(Icons.Default.SkipPrevious, stringResource(R.string.anterior)) }
                 if (!range.isEmpty() && range.last > range.first) {
                     var dragging by remember { mutableStateOf<Float?>(null) }
                     val pos = (state.currentIndex - range.first).coerceIn(0, range.last - range.first).toFloat()
@@ -221,7 +223,7 @@ internal fun BottomOverlay(
                 IconButton(
                     onClick = { (if (rtl) prev else next)?.let { onOpenChapter(it.id) } },
                     enabled = (if (rtl) prev else next) != null,
-                ) { Icon(Icons.Default.SkipNext, "Siguiente") }
+                ) { Icon(Icons.Default.SkipNext, stringResource(R.string.siguiente)) }
             }
         }
 
@@ -230,7 +232,7 @@ internal fun BottomOverlay(
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Box {
                     var modeMenu by remember { mutableStateOf(false) }
-                    IconButton(onClick = { modeMenu = true }) { Icon(Icons.Default.SwapHoriz, "Modo de lectura") }
+                    IconButton(onClick = { modeMenu = true }) { Icon(Icons.Default.SwapHoriz, stringResource(R.string.modo_de_lectura)) }
                     DropdownMenu(expanded = modeMenu, onDismissRequest = { modeMenu = false }) {
                         ReadingMode.entries.forEach { m ->
                             DropdownMenuItem(
@@ -245,7 +247,7 @@ internal fun BottomOverlay(
                     IconButton(onClick = { oriMenu = true }) {
                         Icon(
                             Icons.Default.ScreenRotation,
-                            "Orientación",
+                            stringResource(R.string.orientacion),
                             tint = if (state.settings.orientation != ReaderOrientation.FREE) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                         )
                     }
@@ -261,11 +263,11 @@ internal fun BottomOverlay(
                 IconButton(onClick = onToggleCrop) {
                     Icon(
                         Icons.Default.Crop,
-                        "Recortar bordes",
+                        stringResource(R.string.recortar_bordes),
                         tint = if (state.settings.cropBorders) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                     )
                 }
-                IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Ajustes del lector") }
+                IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, stringResource(R.string.ajustes_del_lector)) }
             }
         }
     }
