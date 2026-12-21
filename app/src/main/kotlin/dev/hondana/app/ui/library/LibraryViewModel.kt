@@ -2,20 +2,25 @@ package dev.hondana.app.ui.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.hondana.app.data.DownloadRepository
+import dev.hondana.app.data.LibraryExplore
 import dev.hondana.app.data.LibraryFilter
 import dev.hondana.app.data.LibraryPrefs
 import dev.hondana.app.data.LibraryRepository
-import dev.hondana.app.data.SettingsRepository
-import dev.hondana.core.database.CategoryEntity
 import dev.hondana.app.data.LocalLibrary
-import dev.hondana.app.data.userMessage
+import dev.hondana.app.data.SeriesRepository
+import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.SourceManager
 import dev.hondana.app.data.nextToRead
+import dev.hondana.app.data.userMessage
+import dev.hondana.core.database.CategoryEntity
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.core.database.SeriesCategoryEntity
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.database.SeriesWithUnread
 import dev.hondana.core.model.MediaKind
+import dev.hondana.core.model.ReadingStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,8 +30,10 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 data class LibraryUi(
+    val allSeries: List<SeriesWithUnread> = emptyList(),
     val series: List<SeriesWithUnread> = emptyList(),
     val continueReading: List<SeriesEntity> = emptyList(),
     val prefs: LibraryPrefs = LibraryPrefs(),
@@ -34,11 +41,22 @@ data class LibraryUi(
     /** Categoría elegida; null = todas. */
     val category: Long? = null,
     val query: String = "",
+    val genre: String? = null,
+    val explore: LibraryExplore = LibraryExplore.SERIES,
+    val exploreGroup: String? = null,
+    val sources: List<Pair<String, String>> = emptyList(),
     val refreshing: Boolean = false,
     val noSources: Boolean = false,
     val errors: List<String> = emptyList(),
+    val randomSeed: Int = 0,
 ) {
     val filter: MediaKind? get() = prefs.kind
+
+    fun forCategory(catId: Long?): List<SeriesWithUnread> =
+        LibraryFilter.apply(allSeries, prefs, query, catId, genre, randomSeed)
+
+    fun countForCategory(catId: Long?): Int =
+        if (catId == null) allSeries.size else allSeries.count { catId in it.categories }
 }
 
 class LibraryViewModel(
@@ -47,10 +65,15 @@ class LibraryViewModel(
     private val db: HondanaDatabase,
     private val local: LocalLibrary,
     private val settings: SettingsRepository,
+    private val seriesRepo: SeriesRepository,
+    private val downloads: DownloadRepository,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
     private val category = MutableStateFlow<Long?>(null)
+    private val genre = MutableStateFlow<String?>(null)
+    private val explore = MutableStateFlow(LibraryExplore.SERIES to (null as String?))
+    private val randomSeed = MutableStateFlow(Random.nextInt())
     private val status = MutableStateFlow(Triple(false, false, emptyList<String>()))
 
     private val data = combine(
@@ -67,25 +90,51 @@ class LibraryViewModel(
         val categories: List<CategoryEntity>,
     )
 
-    val state: StateFlow<LibraryUi> = combine(data, query, category, status) { d, q, cat, (refreshing, noSources, errors) ->
-        // Si se borra la categoría elegida, se vuelve a "Todas".
-        val selected = cat?.takeIf { id -> d.categories.any { it.id == id } }
+    private val filters = combine(query, category, genre, explore, randomSeed) { q, cat, g, exp, seed ->
+        Filters(q, cat, g, exp.first, exp.second, seed)
+    }
+
+    private data class Filters(
+        val query: String,
+        val category: Long?,
+        val genre: String?,
+        val explore: LibraryExplore,
+        val exploreGroup: String?,
+        val seed: Int,
+    )
+
+    val state: StateFlow<LibraryUi> = combine(data, filters, status) { d, f, (refreshing, noSources, errors) ->
+        val selected = f.category?.takeIf { id -> d.categories.any { it.id == id } }
+        val baseList = LibraryFilter.apply(d.all, d.prefs, f.query, selected, f.genre, f.seed)
+        val availableSources = d.all.map { it.series.sourceId }.distinct().sorted().map { id ->
+            id to sourceLabel(id)
+        }
         LibraryUi(
-            series = LibraryFilter.apply(d.all, d.prefs, q, selected),
+            allSeries = d.all,
+            series = baseList,
             continueReading = d.recent,
             prefs = d.prefs,
             categories = d.categories,
             category = selected,
-            query = q,
+            query = f.query,
+            genre = f.genre,
+            explore = f.explore,
+            exploreGroup = f.exploreGroup,
+            sources = availableSources,
             refreshing = refreshing,
             noSources = noSources && d.all.isEmpty(),
             errors = errors,
+            randomSeed = f.seed,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUi(refreshing = true))
 
     fun setFilter(kind: MediaKind?) = updatePrefs { it.copy(kind = kind) }
     fun setQuery(q: String) { query.value = q }
     fun setCategory(id: Long?) { category.value = id }
+    fun setGenre(value: String?) { genre.value = value?.takeIf { it.isNotBlank() } }
+    fun setExplore(mode: LibraryExplore) { explore.value = mode to null }
+    fun setExploreGroup(group: String?) { explore.value = explore.value.first to group }
+    fun reshuffle() { randomSeed.value = Random.nextInt() }
 
     fun updatePrefs(transform: (LibraryPrefs) -> LibraryPrefs) = viewModelScope.launch {
         settings.saveLibrary(transform(state.value.prefs))
@@ -99,7 +148,6 @@ class LibraryViewModel(
         }
     }
 
-
     fun refresh() = viewModelScope.launch {
         val noSources = sources.awaitSources().isEmpty()
         status.value = Triple(!noSources, noSources, emptyList())
@@ -108,8 +156,63 @@ class LibraryViewModel(
         status.value = Triple(false, false, errors)
     }
 
+    // ---- Acciones rápidas y selección múltiple ----
+
+    fun toggleFavorite(seriesId: Long, current: Boolean) = viewModelScope.launch {
+        db.seriesDao().setFavorite(seriesId, !current)
+    }
+
+    fun setReadingStatus(seriesId: Long, status: ReadingStatus?) = viewModelScope.launch {
+        db.seriesDao().setReadingStatus(seriesId, status)
+    }
+
+    fun setCategoryLink(seriesId: Long, categoryId: Long, member: Boolean) = viewModelScope.launch {
+        if (member) db.categoryDao().link(SeriesCategoryEntity(seriesId, categoryId))
+        else db.categoryDao().unlink(seriesId, categoryId)
+    }
+
+    fun createCategory(name: String, seriesIds: Collection<Long> = emptyList()) = viewModelScope.launch {
+        val clean = name.trim().takeIf { it.isNotEmpty() } ?: return@launch
+        val id = db.categoryDao().insert(CategoryEntity(name = clean, position = state.value.categories.size))
+        seriesIds.forEach { db.categoryDao().link(SeriesCategoryEntity(it, id)) }
+    }
+
+    fun deleteCategory(categoryId: Long) = viewModelScope.launch {
+        db.categoryDao().clearCategory(categoryId)
+        db.categoryDao().delete(categoryId)
+    }
+
+    fun batchSetFavorite(ids: Collection<Long>, favorite: Boolean) = viewModelScope.launch {
+        if (ids.isNotEmpty()) db.seriesDao().setFavoriteAll(ids.toList(), favorite)
+    }
+
+    fun batchSetStatus(ids: Collection<Long>, status: ReadingStatus?) = viewModelScope.launch {
+        if (ids.isNotEmpty()) db.seriesDao().setReadingStatusAll(ids.toList(), status)
+    }
+
+    fun batchAssignCategory(ids: Collection<Long>, categoryId: Long, add: Boolean) = viewModelScope.launch {
+        ids.forEach { sId ->
+            if (add) db.categoryDao().link(SeriesCategoryEntity(sId, categoryId))
+            else db.categoryDao().unlink(sId, categoryId)
+        }
+    }
+
+    fun batchMarkRead(ids: Collection<Long>, read: Boolean) = viewModelScope.launch {
+        ids.forEach { sId ->
+            val chapters = db.chapterDao().forSeries(sId).filter { it.isRead != read }
+            if (chapters.isNotEmpty()) seriesRepo.setRead(chapters, read)
+        }
+    }
+
+    fun batchDownloadUnread(ids: Collection<Long>) = viewModelScope.launch {
+        ids.forEach { sId ->
+            val unread = db.chapterDao().forSeries(sId).filter { !it.isRead }
+            if (unread.isNotEmpty()) downloads.enqueue(unread)
+        }
+    }
+
     /**
-     * Añade a la biblioteca archivos EPUB o CBZ del móvil. Devuelve un mensaje para el usuario y,
+     * Añade a la biblioteca archivos EPUB, CBZ o PDF del móvil. Devuelve un mensaje para el usuario y,
      * si se importó un único archivo, el id de su serie para abrirla.
      */
     suspend fun import(uris: List<android.net.Uri>): Pair<String, Long?> {
@@ -129,4 +232,20 @@ class LibraryViewModel(
 
     /** Capítulo por el que continuar una serie de "Seguir leyendo". */
     suspend fun chapterToContinue(seriesId: Long): ChapterEntity? = db.chapterDao().forSeries(seriesId).nextToRead()
+
+    companion object {
+        fun sourceLabel(sourceId: String): String = when (sourceId) {
+            LocalLibrary.SOURCE_ID -> "Local"
+            "kavita" -> "Kavita"
+            "suwayomi" -> "Suwayomi"
+            else -> sourceId.replaceFirstChar { it.uppercase() }
+        }
+
+        fun sourceShort(sourceId: String): String = when (sourceId) {
+            LocalLibrary.SOURCE_ID -> "L"
+            "kavita" -> "K"
+            "suwayomi" -> "S"
+            else -> sourceId.take(1).uppercase()
+        }
+    }
 }
