@@ -1,0 +1,211 @@
+# Hondana — Lector de manga y novela ligera para homelab
+
+> Nombre provisional: **Hondana** (本棚, "estantería"). Sustituye a ReadEra (novela ligera) y Mihon (manga) en una sola app Android, conectada a **Kavita**, **Suwayomi-server** y **MyAnimeList**.
+
+---
+
+## 1. Objetivos
+
+| # | Objetivo | Qué mejora frente a ReadEra / Mihon |
+|---|----------|-------------------------------------|
+| 1 | **Una sola biblioteca** para manga y novela ligera | Hoy tienes dos apps, dos progresos y dos listas de "seguir leyendo". |
+| 2 | **El homelab es la fuente de verdad** | Mihon descarga por su cuenta; aquí Suwayomi descarga y Kavita sirve, la app solo consume y cachea. |
+| 3 | **Progreso sincronizado en todas partes** | Leer en el móvil actualiza Kavita/Suwayomi **y** MAL sin pasos manuales. |
+| 4 | **Offline de verdad** | Descargar volúmenes/capítulos al móvil para leer sin red; el progreso se envía al volver la conexión. |
+| 5 | **Lectores de primera** | Lector de imágenes al nivel de Mihon y lector EPUB al nivel de ReadEra, con perfiles por serie. |
+
+## 2. Experiencia de usuario
+
+### 2.1 Navegación
+
+```
+┌─────────────┬──────────────┬─────────────┬──────────────┐
+│  Inicio     │  Biblioteca  │  Descargas  │  Ajustes     │
+└─────────────┴──────────────┴─────────────┴──────────────┘
+```
+
+- **Inicio**: "Seguir leyendo" (último capítulo de cada serie, mezclando manga y LN), "Novedades" (capítulos nuevos detectados por Suwayomi/Kavita), "Recién añadidos".
+- **Biblioteca**: rejilla/lista unificada con filtros por *fuente* (Kavita, Suwayomi, local), *tipo* (manga, manhwa, LN), *estado de lectura*, *estado MAL* y *categoría/colección*. Búsqueda global en todas las fuentes.
+- **Ficha de serie**: portada, sinopsis, metadatos y enlace MAL, lista de volúmenes/capítulos con progreso, botón "Continuar", descarga en lote, estado MAL editable en línea (nota, estado, capítulos).
+- **Descargas**: cola, espacio usado, borrado automático de lo ya leído.
+
+### 2.2 Lector de imágenes (manga / manhwa)
+
+- Modos: paginado **RTL** / **LTR**, **vertical continuo** (webtoon) con o sin separación, **doble página** automática en horizontal (con detección de páginas dobles para no partirlas).
+- **Autodetección del modo** por serie: tipo de biblioteca de Kavita, etiquetas (`Manhwa`, `Webtoon`) o relación de aspecto de las primeras páginas.
+- **Recorte automático de bordes** blancos/negros, escalado (ajustar a ancho/alto/pantalla/original), zoom con doble toque e inteligente.
+- **Zonas de toque configurables** (L, Kindle, bordes) + teclas de volumen + gestos.
+- **Precarga** de N páginas siguientes y del capítulo siguiente; transición entre capítulos sin pantallas intermedias.
+- Filtros: brillo propio, temperatura, escala de grises, invertir colores; **modo e-ink** (sin animaciones, refresco completo opcional).
+- **Perfil por serie**: el modo de lectura, recorte y escalado se recuerdan por serie, con valores por defecto por tipo.
+
+### 2.3 Lector de texto (novela ligera, EPUB)
+
+- Motor: **Readium Kotlin Toolkit** (EPUB 2/3, paginación, CFI, marcadores, búsqueda, TTS).
+- Tipografía: fuente (incluidas fuentes propias), tamaño, interlineado, márgenes, justificado, guionado.
+- Temas: claro, sepia, oscuro, AMOLED y personalizado; modo paginado o scroll.
+- **Ilustraciones** a pantalla completa con zoom (muy habitual en LN).
+- Selección de texto → **diccionario / traducción**, marcadores, subrayados y notas exportables.
+- **TTS** con el motor del sistema y avance automático.
+- Barra de progreso por capítulo y por volumen, tiempo estimado de lectura restante.
+
+### 2.4 Detalles que marcan diferencia
+
+- Al terminar un capítulo: pantalla "siguiente" que indica si está descargado, si hay nuevos en el servidor y qué se ha enviado a MAL.
+- Al terminar un volumen de LN: proponer el siguiente volumen (Kavita lo agrupa por serie).
+- Material You con colores dinámicos extraídos de la portada en la ficha de serie.
+- Widgets de "Seguir leyendo" en la pantalla de inicio (fase posterior).
+
+## 3. Arquitectura
+
+### 3.1 Principios
+
+1. **Offline-first**: la UI solo observa **Room**. Los repositorios refrescan desde la red y escriben en Room.
+2. **Fuentes y trackers son plugins internos** detrás de interfaces comunes (`MediaSource`, `Tracker`). Añadir Komga, AniList o archivos locales no toca la UI.
+3. **Módulos Kotlin/JVM puros** para red y lógica (testeables sin emulador y portables a KMP si algún día se quiere escritorio/iOS).
+4. **MVVM + flujo unidireccional**: `Screen (Compose) ← StateFlow ← ViewModel ← Repository ← (Room, MediaSource, Tracker)`.
+
+### 3.2 Módulos
+
+```
+:app                    Android · UI Compose, navegación, DI (Koin), ViewModels, WorkManager
+:core:model             JVM · modelos de dominio (Series, Chapter, Page, ReadingProgress…)
+:core:network           JVM · OkHttp, kotlinx.serialization, utilidades comunes
+:core:database          Android · Room (servidores, series, capítulos, progreso, enlaces MAL, cola de sync)
+:source:api             JVM · interfaz MediaSource + capacidades
+:source:kavita          JVM · cliente REST de Kavita
+:source:suwayomi        JVM · cliente GraphQL de Suwayomi-server
+:tracker:api            JVM · interfaz Tracker
+:tracker:mal            JVM · OAuth2 PKCE + API v2 de MyAnimeList
+```
+
+Fases posteriores: `:source:local` (EPUB/CBZ/PDF del dispositivo), `:reader:image`, `:reader:text` (Readium) como módulos propios cuando crezcan.
+
+### 3.3 Stack
+
+| Área | Elección |
+|------|----------|
+| Lenguaje / UI | Kotlin 2.1 · Jetpack Compose · Material 3 |
+| DI | Koin |
+| Red | OkHttp + Retrofit (REST) · GraphQL "a mano" sobre OkHttp (sin generar esquema) |
+| Serialización | kotlinx.serialization |
+| Imágenes | Coil 3 con el mismo OkHttp (cabeceras de autenticación por fuente) |
+| Persistencia | Room · DataStore · credenciales cifradas con Android Keystore |
+| Trabajo en segundo plano | WorkManager (descargas, cola de sincronización, comprobación de novedades) |
+| EPUB | Readium Kotlin Toolkit (fase 2) |
+
+### 3.4 Modelo de datos (Room)
+
+```
+server(id, type[KAVITA|SUWAYOMI], name, urls[], auth…)
+series(id, serverId, remoteId, title, kind[MANGA|LIGHT_NOVEL], coverUrl, readingMode, …)
+chapter(id, seriesId, remoteId, volume, number, title, pageCount, isRead, lastPageRead, downloaded, …)
+progress_sync_queue(id, chapterId, target[SERVER|MAL], payload, createdAt, attempts)
+track_link(seriesId, tracker, remoteId, status, score, chaptersRead, volumesRead, lastSynced)
+```
+
+### 3.5 Sincronización de progreso
+
+```
+Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
+                                             │
+                                             ├─► progress_sync_queue (SERVER)  ─► Kavita/Suwayomi
+                                             └─► al terminar capítulo/volumen:
+                                                 progress_sync_queue (MAL)     ─► MyAnimeList
+```
+
+- La cola se procesa con WorkManager (restricción "con red"), con reintentos exponenciales: el progreso hecho offline nunca se pierde.
+- **Conflictos**: al abrir una serie se compara el progreso local con el del servidor y gana el **más avanzado**. Si el del servidor es mayor (leíste en otro dispositivo), se ofrece saltar a esa página.
+- **MAL solo avanza**: nunca se reduce `num_chapters_read`; al leer el primer capítulo pasa a `reading` con fecha de inicio; al leer el último conocido, se propone `completed`.
+
+## 4. Integraciones
+
+### 4.1 Kavita (novela ligera y manga ya organizado)
+
+- **Autenticación**: API key del usuario (Ajustes de usuario → *3rd Party Clients* en Kavita) → `POST /api/Plugin/authenticate?apiKey=…&pluginName=Hondana` devuelve un JWT. Un interceptor de OkHttp lo añade como `Authorization: Bearer` y lo renueva ante un `401`.
+- **Endpoints principales**:
+  - `GET  /api/Library/libraries` — bibliotecas (tipo: Manga, Comic, Book, LightNovel…).
+  - `POST /api/Series/v2?PageNumber=&PageSize=` — series filtradas y paginadas.
+  - `GET  /api/Series/{id}` · `GET /api/Series/metadata?seriesId=` — ficha.
+  - `GET  /api/Series/volumes?seriesId=` — volúmenes con sus capítulos.
+  - `GET  /api/Reader/image?chapterId=&page=&apiKey=` — página de imagen.
+  - `GET  /api/Download/chapter?chapterId=` — archivo completo (EPUB/CBZ) para leer offline.
+  - `GET  /api/Reader/get-progress?chapterId=` · `POST /api/Reader/progress` — progreso.
+  - `GET  /api/Image/series-cover?seriesId=&apiKey=` — portada.
+- **Novela ligera**: en vez de usar las páginas HTML que genera Kavita (`/api/Book/{id}/book-page`), se **descarga el EPUB** y se renderiza con Readium: mejor tipografía, paginación y funcionamiento offline. El progreso se traduce a página de Kavita (`pageNum`) para que también se vea en la web.
+- **MAL**: Kavita guarda enlaces externos en los metadatos de la serie (`webLinks`); si contienen `myanimelist.net/manga/{id}`, el enlace con MAL se crea solo.
+
+### 4.2 Suwayomi-server (manga desde extensiones)
+
+- **API**: GraphQL en `/api/graphql`. Imágenes de página por REST: `/api/v1/manga/{mangaId}/chapter/{index}/page/{n}`.
+- **Autenticación**: Basic Auth (`server.basicAuthEnabled`) o sin autenticación en LAN; el cliente soporta ambas.
+- **Operaciones**:
+  - `categories`, `mangas(condition: {inLibrary: true})` — biblioteca y categorías.
+  - `manga(id) { chapters { nodes { … } } }` — capítulos.
+  - `fetchChapterPages(input: {chapterId})` — lista de URLs de páginas.
+  - `updateChapter(input: {id, patch: {isRead, lastPageRead}})` — progreso.
+  - `enqueueChapterDownloads` / `fetchChapters` — pedir al servidor que descargue o busque nuevos capítulos.
+- **MAL**: Suwayomi tiene sus propios trackers; si ya están configurados se reutiliza el `remoteId` de MAL (`manga.trackRecords`); si no, búsqueda manual en la app.
+
+### 4.3 MyAnimeList
+
+- **Registro**: crear un cliente en <https://myanimelist.net/apiconfig> (tipo *Android*), con *redirect URI* `hondana://mal-auth`. El `client_id` va en `local.properties` (`mal.clientId=…`), nunca en el repositorio.
+- **OAuth2 + PKCE**: MAL solo admite `code_challenge_method=plain`. Flujo: Custom Tab → `https://myanimelist.net/v1/oauth2/authorize` → redirección a `hondana://mal-auth?code=…` → `POST /v1/oauth2/token` → access token (≈31 días) + refresh token.
+- **API v2** (`https://api.myanimelist.net/v2`):
+  - `GET /manga?q=` — búsqueda (las novelas ligeras están en la base de *manga* con `media_type=light_novel`).
+  - `GET /manga/{id}?fields=my_list_status,num_chapters,num_volumes`.
+  - `PATCH /manga/{id}/my_list_status` — `status`, `num_chapters_read`, `num_volumes_read`, `score`, `start_date`, `finish_date`.
+  - `GET /users/@me/mangalist` — importar la lista para emparejar series.
+- **Emparejamiento**: (1) enlace en metadatos de Kavita, (2) track record de Suwayomi, (3) búsqueda por título y confirmación del usuario. Se guarda en `track_link`.
+- **LN por volúmenes**: en novela ligera se sincroniza `num_volumes_read` (y capítulos si MAL los tiene).
+
+### 4.4 Conectividad con el homelab
+
+- Cada servidor admite **varias URLs** (p. ej. `http://192.168.1.10:5000` en LAN y `https://kavita.tudominio` o la IP de Tailscale fuera). Se prueba en orden y se recuerda la última que funcionó.
+- Se permite HTTP solo para IPs privadas/Tailscale (`network_security_config`); fuera de casa, HTTPS o VPN.
+
+### 4.5 Despliegue de referencia
+
+- Kavita y Suwayomi en Docker, publicados por HTTPS a través de Nginx Proxy Manager con un certificado comodín.
+- URLs públicas (funcionan dentro y fuera de casa si el DNS de la LAN apunta al proxy): `https://kavita.example.com` (Kavita) y `https://suwayomi.example.com` (Suwayomi).
+- Suwayomi con autenticación `SIMPLE_LOGIN`: la app usa la mutación GraphQL `login` (JWT con `accessToken` + `refreshToken`), compatible también con `UI_LOGIN`.
+- Detalles internos (IPs, puertos, usuarios) en `docs/HOMELAB.local.md`, que no se sube al repositorio.
+
+## 5. Descargas offline
+
+- WorkManager con cola persistente; restricciones configurables (solo Wi-Fi, con batería).
+- Manga: páginas guardadas como **CBZ** por capítulo. LN: el **EPUB** original de Kavita.
+- Ruta: `Android/data/<app>/files/downloads/{servidor}/{serie}/{capítulo}` (o carpeta elegida por SAF).
+- Borrado automático opcional de capítulos leídos; límite de espacio.
+
+## 6. Seguridad
+
+- API keys, contraseñas y tokens cifrados con Android Keystore (Tink o `EncryptedFile`), nunca en texto plano ni en logs.
+- El `client_id` de MAL y cualquier secreto van en `local.properties` (ignorado por git).
+
+## 7. Hoja de ruta
+
+| Fase | Contenido | Resultado |
+|------|-----------|-----------|
+| **0 · Esqueleto** ✅ | Módulos, clientes Kavita/Suwayomi/MAL, pantallas base | Compila, conecta y lista series |
+| **1 · MVP manga** ✅ | Room como fuente de verdad, ficha de serie, lector de imágenes (paginado + vertical), progreso a servidor | Sustituye a Mihon para lectura desde Suwayomi |
+| **2 · Novela ligera** | Descarga de EPUB desde Kavita, lector Readium, temas y tipografía, progreso a Kavita | Sustituye a ReadEra para tu biblioteca Kavita |
+| **3 · MyAnimeList** | Login, emparejamiento, sincronización automática, edición de estado en ficha | Listas MAL siempre al día |
+| **4 · Offline** | Descargas WorkManager, cola de sincronización, gestión de espacio | Lectura sin conexión |
+| **5 · Pulido** | Doble página, recorte de bordes, perfiles por serie, e-ink, TTS, diccionario, widgets, archivos locales | Experiencia superior a ambas apps |
+
+## 8. Estado de la fase 1
+
+- **Room como fuente de verdad**: la biblioteca y las fichas se pintan desde la base de datos local y se refrescan desde los servidores (tirar hacia abajo para actualizar).
+- **Progreso offline-first**: cada página se guarda al instante en Room y se encola en `sync_queue`; un `SyncWorker` de WorkManager lo envía cuando hay red, con reintentos. Solo queda un cambio pendiente por capítulo.
+- **Fusión de progreso**: al refrescar, si hay un cambio local pendiente manda el local; si no, gana el más avanzado (lectura en otro dispositivo).
+- **Convención de páginas**: en todo el modelo `lastPageRead` son páginas leídas en base 1; Suwayomi (índice base 0) se convierte en su cliente.
+- **Biblioteca**: "Seguir leyendo", búsqueda, filtro manga/LN, contador de no leídos.
+- **Ficha**: botón Continuar/Empezar, orden ascendente/descendente, marcar leído/no leído y "marcar anteriores como leídos" (pulsación larga).
+- **Lector**: capítulos encadenados con pantalla de transición y precarga del siguiente; RTL/LTR/vertical/webtoon recordado por serie (webtoon automático si el género es manhwa/webtoon); zonas de toque; teclas de volumen; zoom con doble toque y pellizco; barra de páginas; saltar a capítulo anterior/siguiente; pantalla completa y pantalla siempre encendida.
+
+## 9. Cómo compilar
+
+1. Abrir la carpeta en Android Studio (o `./gradlew assembleDebug`).
+2. Opcional: añadir `mal.clientId=TU_CLIENT_ID` a `local.properties`.
+3. Instalar en el móvil y configurar servidores en **Ajustes**.
