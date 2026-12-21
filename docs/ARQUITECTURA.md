@@ -85,14 +85,14 @@ Fases posteriores: `:source:local` (EPUB/CBZ/PDF del dispositivo), `:reader:imag
 
 | Área | Elección |
 |------|----------|
-| Lenguaje / UI | Kotlin 2.1 · Jetpack Compose · Material 3 |
+| Lenguaje / UI | Kotlin 2.4 · Jetpack Compose · Material 3 (AGP 9.5, compileSdk 37.1) |
 | DI | Koin |
 | Red | OkHttp + Retrofit (REST) · GraphQL "a mano" sobre OkHttp (sin generar esquema) |
 | Serialización | kotlinx.serialization |
 | Imágenes | Coil 3 con el mismo OkHttp (cabeceras de autenticación por fuente) |
 | Persistencia | Room · DataStore · credenciales cifradas con Android Keystore |
 | Trabajo en segundo plano | WorkManager (descargas, cola de sincronización, comprobación de novedades) |
-| EPUB | Readium Kotlin Toolkit (fase 2) |
+| EPUB | Readium Kotlin Toolkit 3.4 (fase 2) |
 
 ### 3.4 Modelo de datos (Room)
 
