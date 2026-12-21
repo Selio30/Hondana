@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
@@ -49,7 +50,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
             buffered.reset()
             (if (gzip) GZIPInputStream(buffered) else buffered).readBytes().decodeToString()
         } ?: throw IOException("No se pudo leer la copia")
-        val file = runCatching { JSON.decodeFromString(BackupFile.serializer(), text) }
+        val file = runCatchingCancellable { JSON.decodeFromString(BackupFile.serializer(), text) }
             .getOrElse { throw IOException("No es una copia de Hondana válida") }
         if (file.version > VERSION) throw IOException("La copia es de una versión más nueva de Hondana")
         apply(file)
@@ -195,12 +196,12 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
             }
         }
         file.settings?.let { s ->
-            runCatching { settings.saveBook(JSON.decodeFromString(BookSettings.serializer(), s.book)) }
-            runCatching { settings.saveManga(JSON.decodeFromString(MangaSettings.serializer(), s.manga)) }
-            runCatching { settings.saveLibrary(JSON.decodeFromString(LibraryPrefs.serializer(), s.library)) }
-            runCatching { settings.saveUpdates(JSON.decodeFromString(UpdatePrefs.serializer(), s.updates)) }
-            s.app?.let { runCatching { settings.saveApp(JSON.decodeFromString(AppPrefs.serializer(), it)) } }
-            s.downloads?.let { runCatching { settings.saveDownloads(JSON.decodeFromString(DownloadPrefs.serializer(), it)) } }
+            runCatchingCancellable { settings.saveBook(JSON.decodeFromString(BookSettings.serializer(), s.book)) }
+            runCatchingCancellable { settings.saveManga(JSON.decodeFromString(MangaSettings.serializer(), s.manga)) }
+            runCatchingCancellable { settings.saveLibrary(JSON.decodeFromString(LibraryPrefs.serializer(), s.library)) }
+            runCatchingCancellable { settings.saveUpdates(JSON.decodeFromString(UpdatePrefs.serializer(), s.updates)) }
+            s.app?.let { runCatchingCancellable { settings.saveApp(JSON.decodeFromString(AppPrefs.serializer(), it)) } }
+            s.downloads?.let { runCatchingCancellable { settings.saveDownloads(JSON.decodeFromString(DownloadPrefs.serializer(), it)) } }
         }
         return Report(seriesCount, chapterCount, skipped)
     }

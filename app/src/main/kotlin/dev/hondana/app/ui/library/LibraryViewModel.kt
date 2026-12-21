@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.library
 
+import dev.hondana.core.model.runCatchingCancellable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.data.DownloadRepository
@@ -219,7 +220,7 @@ class LibraryViewModel(
         val ids = ArrayList<Long>()
         val errors = ArrayList<String>()
         for (uri in uris) {
-            runCatching { local.import(uri) }.onSuccess(ids::add).onFailure { errors += it.userMessage("No se pudo importar") }
+            runCatchingCancellable { local.import(uri) }.onSuccess(ids::add).onFailure { errors += it.userMessage("No se pudo importar") }
         }
         val message = when {
             errors.isEmpty() && ids.size == 1 -> "Añadido a la biblioteca"

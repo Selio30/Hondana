@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.settings
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -444,7 +445,7 @@ private fun DataSection(state: SettingsState, vm: SettingsViewModel) {
     val ab = state.autoBackup
     val pickBackupFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            runCatching {
+            runCatchingCancellable {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,

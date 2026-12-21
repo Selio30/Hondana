@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.database.ReadingLogEntity
 import dev.hondana.core.database.ReadingLogDao
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +42,7 @@ class ReadingTracker(private val dao: ReadingLogDao, private val scope: Coroutin
         val (ms, pages) = clock.drain()
         if (ms < 1_000 && pages == 0) return
         val day = LocalDate.now(zone).toEpochDay()
-        scope.launch { runCatching { dao.add(day, seriesId, ms, pages) } }
+        scope.launch { runCatchingCancellable { dao.add(day, seriesId, ms, pages) } }
     }
 }
 

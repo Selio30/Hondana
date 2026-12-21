@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -102,7 +103,7 @@ class LibraryUpdates(
         val results = targets.map { s ->
             async {
                 gate.withPermit {
-                    runCatching {
+                    runCatchingCancellable {
                         series.refresh(s.id)
                         val added = db.chapterDao().forSeries(s.id).filter { (it.fetchedAtEpochMs ?: 0) >= start }
                         if (autoDownload && added.isNotEmpty()) downloads?.enqueue(added)
@@ -175,7 +176,7 @@ class LibraryUpdateWorker(context: Context, params: WorkerParameters) : Coroutin
     private val folder: LocalFolder by inject()
 
     override suspend fun doWork(): Result {
-        runCatching { folder.scan() }
+        runCatchingCancellable { folder.scan() }
         val outcome = updates.check()
         updates.notify(outcome)
         return Result.success()

@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -22,7 +23,7 @@ class DataStoreMalTokenStore(private val context: Context, private val cipher: S
     override suspend fun load(): MalTokens? {
         val stored = context.malStore.data.first()[key] ?: return null
         val json = cipher.decrypt(stored) ?: return null // sin clave (otro móvil): hay que volver a iniciar sesión
-        val tokens = runCatching { HondanaJson.decodeFromString(MalTokens.serializer(), json) }.getOrNull() ?: return null
+        val tokens = runCatchingCancellable { HondanaJson.decodeFromString(MalTokens.serializer(), json) }.getOrNull() ?: return null
         if (!cipher.isEncrypted(stored)) save(tokens) // guardado en claro por una versión anterior
         return tokens
     }
@@ -54,7 +55,7 @@ class MalLoginCoordinator(private val oauth: MalOAuth, private val tracker: MalT
             _message.value = "Login de MyAnimeList inválido (state no coincide). Inténtalo de nuevo."
             return
         }
-        _message.value = runCatching { tracker.completeLogin(code, request.codeVerifier) }
+        _message.value = runCatchingCancellable { tracker.completeLogin(code, request.codeVerifier) }
             .fold({ "Sesión de MyAnimeList iniciada" }, { "Error al iniciar sesión en MAL: ${it.userMessage()}" })
         pending = null
     }

@@ -2,6 +2,7 @@
 
 package dev.hondana.app.ui.reader
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -131,7 +132,7 @@ internal fun ReadingFooter(
         val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
         while (true) {
             clockText = fmt.format(Date())
-            batteryPct = runCatching {
+            batteryPct = runCatchingCancellable {
                 val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                 val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
                 val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
@@ -205,8 +206,8 @@ internal fun IllustrationsViewer(
                 val link = illustrations[idx]
                 val bitmap by produceState<android.graphics.Bitmap?>(null, link.href) {
                     value = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val bytes = publication.get(link)?.read()?.getOrNull() ?: return@runCatching null
+                        runCatchingCancellable {
+                            val bytes = publication.get(link)?.read()?.getOrNull() ?: return@runCatchingCancellable null
                             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                         }.getOrNull()
                     }
@@ -248,7 +249,7 @@ internal fun IllustrationsViewer(
                 IconButton(onClick = {
                     val link = illustrations[pager.currentPage]
                     scope.launch {
-                        val msg = runCatching {
+                        val msg = runCatchingCancellable {
                             val bytes = publication.get(link)?.read()?.getOrNull() ?: error("Imagen vacía")
                             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: error("Formato no válido")
                             "Guardada en ${PageActions.save(context, bmp, "${publication.metadata.title ?: "libro"}-ilustracion-${pager.currentPage + 1}")}"
@@ -259,7 +260,7 @@ internal fun IllustrationsViewer(
                 IconButton(onClick = {
                     val link = illustrations[pager.currentPage]
                     scope.launch {
-                        runCatching {
+                        runCatchingCancellable {
                             val bytes = publication.get(link)?.read()?.getOrNull() ?: error("Imagen vacía")
                             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: error("Formato no válido")
                             PageActions.share(context, PageActions.shareableUri(context, bmp))

@@ -2,6 +2,7 @@
 
 package dev.hondana.app.ui.reader
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -606,7 +607,7 @@ private suspend fun currentAnnotationsAfterInsert(vm: BookReaderViewModel, id: L
     vm.annotations.first { list -> list.any { it.id == id } }.firstOrNull { it.id == id }
 
 private fun openExternal(context: Context, url: AbsoluteUrl) {
-    runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url.toString())) }
+    runCatchingCancellable { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url.toString())) }
 }
 
 @Composable

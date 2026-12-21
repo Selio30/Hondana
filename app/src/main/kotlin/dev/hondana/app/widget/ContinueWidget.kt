@@ -1,5 +1,6 @@
 package dev.hondana.app.widget
 
+import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.database.cover
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -91,7 +92,7 @@ class ContinueWidgetWorker(context: Context, params: WorkerParameters) : Corouti
     }
 
     /** Portada reducida: los widgets tienen un límite de memoria para imágenes. */
-    private suspend fun loadCover(url: String): Bitmap? = runCatching {
+    private suspend fun loadCover(url: String): Bitmap? = runCatchingCancellable {
         val request = ImageRequest.Builder(applicationContext).data(url).size(COVER_WIDTH, COVER_HEIGHT).allowHardware(false).build()
         (SingletonImageLoader.get(applicationContext).execute(request) as? SuccessResult)?.image?.toBitmap()
     }.getOrNull()

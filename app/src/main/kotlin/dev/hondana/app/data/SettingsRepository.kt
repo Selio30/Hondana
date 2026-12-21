@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -44,7 +45,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
 
     /** Ajustes del lector de novela (tema, tipografía…), guardados como JSON. */
     val book: Flow<BookSettings> = context.settingsStore.data.map { p ->
-        p[BOOK]?.let { runCatching { json.decodeFromString(BookSettings.serializer(), it) }.getOrNull() } ?: BookSettings()
+        p[BOOK]?.let { runCatchingCancellable { json.decodeFromString(BookSettings.serializer(), it) }.getOrNull() } ?: BookSettings()
     }
 
     suspend fun saveBook(settings: BookSettings) {
@@ -53,7 +54,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
 
     /** Ajustes del lector de manga (escalado, doble página, filtros…), guardados como JSON. */
     val manga: Flow<MangaSettings> = context.settingsStore.data.map { p ->
-        p[MANGA]?.let { runCatching { json.decodeFromString(MangaSettings.serializer(), it) }.getOrNull() } ?: MangaSettings()
+        p[MANGA]?.let { runCatchingCancellable { json.decodeFromString(MangaSettings.serializer(), it) }.getOrNull() } ?: MangaSettings()
     }
 
     suspend fun saveManga(settings: MangaSettings) {
@@ -62,7 +63,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
 
     /** Vista, orden y filtros de la biblioteca. */
     val library: Flow<LibraryPrefs> = context.settingsStore.data.map { p ->
-        p[LIBRARY]?.let { runCatching { json.decodeFromString(LibraryPrefs.serializer(), it) }.getOrNull() } ?: LibraryPrefs()
+        p[LIBRARY]?.let { runCatchingCancellable { json.decodeFromString(LibraryPrefs.serializer(), it) }.getOrNull() } ?: LibraryPrefs()
     }
 
     suspend fun saveLibrary(prefs: LibraryPrefs) {
@@ -71,7 +72,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
 
     /** Comprobación periódica de capítulos nuevos. */
     val updates: Flow<UpdatePrefs> = context.settingsStore.data.map { p ->
-        p[UPDATES]?.let { runCatching { json.decodeFromString(UpdatePrefs.serializer(), it) }.getOrNull() } ?: UpdatePrefs()
+        p[UPDATES]?.let { runCatchingCancellable { json.decodeFromString(UpdatePrefs.serializer(), it) }.getOrNull() } ?: UpdatePrefs()
     }
 
     suspend fun saveUpdates(prefs: UpdatePrefs) {
@@ -79,7 +80,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
     }
 
     val security: Flow<SecurityPrefs> = context.settingsStore.data.map { p ->
-        p[SECURITY]?.let { runCatching { json.decodeFromString(SecurityPrefs.serializer(), it) }.getOrNull() } ?: SecurityPrefs()
+        p[SECURITY]?.let { runCatchingCancellable { json.decodeFromString(SecurityPrefs.serializer(), it) }.getOrNull() } ?: SecurityPrefs()
     }
 
     suspend fun saveSecurity(prefs: SecurityPrefs) {
@@ -88,7 +89,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
 
     /** Apariencia, comportamiento global, modo incógnito y acciones de capítulos. */
     val app: Flow<AppPrefs> = context.settingsStore.data.map { p ->
-        p[APP]?.let { runCatching { json.decodeFromString(AppPrefs.serializer(), it) }.getOrNull() } ?: AppPrefs()
+        p[APP]?.let { runCatchingCancellable { json.decodeFromString(AppPrefs.serializer(), it) }.getOrNull() } ?: AppPrefs()
     }
 
     suspend fun saveApp(prefs: AppPrefs) {
@@ -97,7 +98,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
 
     /** Preferencias avanzadas de descargas (migra los campos legacy solo Wi-Fi / borrar leídos). */
     val downloads: Flow<DownloadPrefs> = context.settingsStore.data.map { p ->
-        p[DOWNLOADS]?.let { runCatching { json.decodeFromString(DownloadPrefs.serializer(), it) }.getOrNull() }
+        p[DOWNLOADS]?.let { runCatchingCancellable { json.decodeFromString(DownloadPrefs.serializer(), it) }.getOrNull() }
             ?: DownloadPrefs(
                 onlyWifi = p[DOWNLOAD_WIFI] ?: true,
                 deleteAfterRead = p[DELETE_READ] ?: false,
@@ -114,7 +115,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
 
     /** Copias de seguridad automáticas programadas. */
     val autoBackup: Flow<AutoBackupPrefs> = context.settingsStore.data.map { p ->
-        p[AUTO_BACKUP]?.let { runCatching { json.decodeFromString(AutoBackupPrefs.serializer(), it) }.getOrNull() } ?: AutoBackupPrefs()
+        p[AUTO_BACKUP]?.let { runCatchingCancellable { json.decodeFromString(AutoBackupPrefs.serializer(), it) }.getOrNull() } ?: AutoBackupPrefs()
     }
 
     suspend fun saveAutoBackup(prefs: AutoBackupPrefs) {

@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -32,7 +33,7 @@ class LocalFolder(private val context: Context, private val local: LocalLibrary)
     suspend fun set(tree: Uri?) {
         val previous = folder.first()
         if (previous != null && previous != tree) {
-            runCatching { context.contentResolver.releasePersistableUriPermission(previous, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            runCatchingCancellable { context.contentResolver.releasePersistableUriPermission(previous, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
         if (tree != null) context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         store.edit { p ->
@@ -54,7 +55,7 @@ class LocalFolder(private val context: Context, private val local: LocalLibrary)
             val key = "${file.documentId}|${file.size}"
             nowSeen += key
             if (key in seen) continue
-            runCatching { local.import(file.uri, seriesHint = file.parentName) }
+            runCatchingCancellable { local.import(file.uri, seriesHint = file.parentName) }
                 .onSuccess { imported++ }
                 .onFailure { failed += file.name }
         }

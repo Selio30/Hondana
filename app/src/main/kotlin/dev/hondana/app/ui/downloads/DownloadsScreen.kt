@@ -104,7 +104,7 @@ fun DownloadsScreen(
         floatingActionButton = {
             if (queue.isNotEmpty() || paused) {
                 ExtendedFloatingActionButton(
-                    onClick = { downloads.setPaused(!paused) },
+                    onClick = { scope.launch { downloads.setPaused(!paused) } },
                     icon = { Icon(if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, null) },
                     text = { Text(if (paused) "Reanudar" else "Pausar") },
                 )

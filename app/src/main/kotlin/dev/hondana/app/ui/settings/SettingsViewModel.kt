@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.settings
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.lifecycle.ViewModel
@@ -97,7 +98,7 @@ class SettingsViewModel(
     }
 
     private fun treeDisplayName(uriStr: String): String =
-        runCatching {
+        runCatchingCancellable {
             DocumentsContract.getTreeDocumentId(Uri.parse(uriStr)).substringAfter(':').ifEmpty { "Almacenamiento" }
         }.getOrNull() ?: uriStr
 
@@ -158,7 +159,7 @@ class SettingsViewModel(
 
     private fun busy(work: suspend () -> String) = viewModelScope.launch {
         _state.update { it.copy(busy = true) }
-        val message = runCatching { work() }.getOrElse { it.userMessage() }
+        val message = runCatchingCancellable { work() }.getOrElse { it.userMessage() }
         _state.update { it.copy(busy = false, status = message) }
     }
 
@@ -191,7 +192,7 @@ class SettingsViewModel(
     }
 
     fun clearCache(context: android.content.Context) = viewModelScope.launch {
-        runCatching {
+        runCatchingCancellable {
             java.io.File(context.cacheDir, "books").deleteRecursively()
             java.io.File(context.cacheDir, "image_cache").deleteRecursively()
         }

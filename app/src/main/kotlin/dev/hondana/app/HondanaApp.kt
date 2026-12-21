@@ -1,5 +1,6 @@
 package dev.hondana.app
 
+import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.database.cover
 import android.app.Application
 import coil3.ImageLoader
@@ -33,8 +34,8 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
             modules(appModule)
         }
         // Versiones anteriores guardaban API key y contraseña en claro: se cifran una sola vez.
-        get<CoroutineScope>().launch { runCatching { get<SettingsRepository>().encryptLegacySecrets() }
-            runCatching { get<DownloadRepository>().deleteReadIfEnabled() } }
+        get<CoroutineScope>().launch { runCatchingCancellable { get<SettingsRepository>().encryptLegacySecrets() }
+            runCatchingCancellable { get<DownloadRepository>().deleteReadIfEnabled() } }
         // Comprobación periódica de capítulos nuevos: se reprograma al cambiar sus ajustes.
         get<CoroutineScope>().launch {
             get<SettingsRepository>().updates.distinctUntilChanged().collect { get<LibraryUpdates>().schedule(it) }
@@ -44,7 +45,7 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
             get<SettingsRepository>().autoBackup.distinctUntilChanged().collect { get<AutoBackup>().schedule(it) }
         }
         // Carpeta vigilada: importa lo nuevo al abrir la app.
-        get<CoroutineScope>().launch { runCatching { get<LocalFolder>().scan() } }
+        get<CoroutineScope>().launch { runCatchingCancellable { get<LocalFolder>().scan() } }
         // El widget "Seguir leyendo" se repinta cada vez que cambia lo último leído.
         get<CoroutineScope>().launch {
             get<HondanaDatabase>().seriesDao().observeContinueReading(limit = 3)

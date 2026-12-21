@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.content.Context
 import android.graphics.Bitmap
 import dev.hondana.core.database.HondanaDatabase
@@ -35,7 +36,7 @@ class Covers(context: Context, private val db: HondanaDatabase) {
     }
 
     private fun deleteFile(uri: String) {
-        runCatching { File(java.net.URI(uri)).takeIf { it.parentFile == dir }?.delete() }
+        runCatchingCancellable { File(java.net.URI(uri)).takeIf { it.parentFile == dir }?.delete() }
     }
 
     private companion object {

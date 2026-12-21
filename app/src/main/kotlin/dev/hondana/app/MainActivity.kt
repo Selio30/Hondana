@@ -1,5 +1,6 @@
 package dev.hondana.app
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
@@ -141,7 +142,7 @@ class MainActivity : FragmentActivity() {
             // "Abrir con Hondana": se añade a la biblioteca.
             intent.data = null
             lifecycleScope.launch {
-                val message = runCatching { local.import(uri) }
+                val message = runCatchingCancellable { local.import(uri) }
                     .fold({ "Añadido a la biblioteca" }, { it.userMessage("No se pudo importar") })
                 Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
             }

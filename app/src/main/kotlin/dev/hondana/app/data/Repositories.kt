@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
@@ -21,7 +22,7 @@ class LibraryRepository(private val db: HondanaDatabase, private val sources: So
     /** Descarga la biblioteca de todas las fuentes y la vuelca en Room. Devuelve los errores por fuente. */
     suspend fun refresh(): List<String> = coroutineScope {
         sources.awaitSources().map { source ->
-            async { runCatching { refreshSource(source) }.exceptionOrNull()?.let { "${source.name}: ${it.userMessage()}" } }
+            async { runCatchingCancellable { refreshSource(source) }.exceptionOrNull()?.let { "${source.name}: ${it.userMessage()}" } }
         }.awaitAll().filterNotNull()
     }
 

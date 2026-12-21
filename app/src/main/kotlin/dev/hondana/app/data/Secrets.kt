@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -44,7 +45,7 @@ class KeystoreSecretCipher : SecretCipher {
 
     override fun decrypt(stored: String): String? {
         if (!isEncrypted(stored)) return stored
-        return runCatching {
+        return runCatchingCancellable {
             val payload = Base64.decode(stored.removePrefix(SecretCipher.PREFIX), Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, payload, 0, IV_BYTES))

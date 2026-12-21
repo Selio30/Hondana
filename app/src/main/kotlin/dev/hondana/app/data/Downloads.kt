@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -22,8 +23,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -64,10 +63,18 @@ class DownloadRepository(
     @Volatile
     private var lastQueuedIds: List<Long> = emptyList()
 
-    fun setPaused(pause: Boolean) {
+    /**
+     * Pausar cancela los trabajos en curso (las páginas ya bajadas se conservan en `.part`);
+     * reanudar vuelve a poner en cola lo que quedaba pendiente.
+     */
+    suspend fun setPaused(pause: Boolean) {
         _paused.value = pause
         if (pause) {
             workManager.cancelAllWorkByTag(TAG)
+        } else {
+            val pending = lastQueuedIds.mapNotNull { db.chapterDao().get(it) }.filter { it.downloadedPath == null }
+            lastQueuedIds = pending.map { it.id }
+            enqueue(pending)
         }
     }
 
@@ -295,13 +302,12 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result {
         val chapterId = inputData.getLong(DownloadRepository.KEY_CHAPTER, -1)
         if (chapterId < 0) return Result.failure()
-        val parallel = downloads.maxConcurrent()
-        val limiter = semaphoreFor(parallel)
-        return limiter.withPermit {
-            runCatching {
+        return limiter.withSlot(limit = { downloads.maxConcurrent() }) {
+            runCatchingCancellable {
                 downloads.download(chapterId) { setProgress(workDataOf(DownloadRepository.KEY_PROGRESS to it)) }
             }.fold(
                 onSuccess = { Result.success() },
+                // En pausa no es un error (no se marca como fallido); al reanudar se vuelve a poner en cola.
                 onFailure = { if (downloads.paused.value) Result.success() else if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure() },
             )
         }
@@ -309,19 +315,30 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     private companion object {
         const val MAX_ATTEMPTS = 3
-        @Volatile private var currentSize = 2
-        @Volatile private var limiter = Semaphore(2)
+        val limiter = ConcurrencyLimiter()
+    }
+}
 
-        fun semaphoreFor(size: Int): Semaphore {
-            if (currentSize != size) {
-                synchronized(this) {
-                    if (currentSize != size) {
-                        currentSize = size
-                        limiter = Semaphore(size)
-                    }
-                }
-            }
-            return limiter
+/**
+ * Limita cuántos bloques se ejecutan a la vez con un límite que puede cambiar en caliente
+ * (Ajustes → concurrencia de descargas). A diferencia de cambiar de `Semaphore`, los que ya
+ * están en marcha cuentan siempre contra el límite nuevo.
+ */
+class ConcurrencyLimiter(private val pollMs: Long = 200) {
+    private val running = java.util.concurrent.atomic.AtomicInteger(0)
+
+    val active: Int get() = running.get()
+
+    suspend fun <T> withSlot(limit: suspend () -> Int, block: suspend () -> T): T {
+        while (true) {
+            val current = running.get()
+            if (current < limit().coerceAtLeast(1) && running.compareAndSet(current, current + 1)) break
+            kotlinx.coroutines.delay(pollMs)
+        }
+        try {
+            return block()
+        } finally {
+            running.decrementAndGet()
         }
     }
 }

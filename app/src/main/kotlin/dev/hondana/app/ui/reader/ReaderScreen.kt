@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.reader
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.app.Activity
 import android.content.res.Configuration
 import android.widget.Toast
@@ -423,7 +424,7 @@ fun ReaderScreen(
             onAction = { action ->
                 menuPage = null
                 actionScope.launch {
-                    val message = runCatching {
+                    val message = runCatchingCancellable {
                         val bitmap = PageActions.bitmap(context, page.ref.url)
                         val name = "${state.series?.title.orEmpty()} - ${state.chapters.firstOrNull { it.id == page.chapterId }?.title.orEmpty()} - p${page.index + 1}"
                         when (action) {
@@ -958,7 +959,7 @@ private fun PageImage(
         onSuccess = { s ->
             onSize?.invoke(s.result.image.width, s.result.image.height)
             if (autoSample && onSample != null) {
-                runCatching { sampleEdgeColor(s.result.image.toBitmap()) }.getOrNull()?.let(onSample)
+                runCatchingCancellable { sampleEdgeColor(s.result.image.toBitmap()) }.getOrNull()?.let(onSample)
             }
         },
         loading = {

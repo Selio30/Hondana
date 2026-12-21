@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import org.w3c.dom.Element
 import java.io.InputStream
 import javax.xml.parsers.DocumentBuilderFactory
@@ -22,7 +23,7 @@ data class ComicInfo(
     companion object {
         const val FILE_NAME = "ComicInfo.xml"
 
-        fun parse(input: InputStream): ComicInfo? = runCatching {
+        fun parse(input: InputStream): ComicInfo? = runCatchingCancellable {
             val bytes = input.readBytes()
             // Sin DOCTYPE ni entidades: el archivo viene de fuera. Se comprueba a mano porque el
             // parser de Android no admite la opción "disallow-doctype-decl" (lanza una excepción).

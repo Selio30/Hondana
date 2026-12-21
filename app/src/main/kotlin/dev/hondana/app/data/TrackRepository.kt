@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.TrackLinkEntity
 import dev.hondana.tracker.api.TrackEntry
@@ -25,7 +26,7 @@ class TrackRepository(private val db: HondanaDatabase, private val mal: MalTrack
     suspend fun search(query: String): List<TrackSearchResult> = mal.search(query)
 
     /** Ficha de MAL de un id concreto, para proponerlo como sugerencia (p. ej. el enlace de Kavita). */
-    suspend fun lookup(remoteId: Long): TrackSearchResult? = runCatching { mal.getEntry(remoteId) }.getOrNull()?.let {
+    suspend fun lookup(remoteId: Long): TrackSearchResult? = runCatchingCancellable { mal.getEntry(remoteId) }.getOrNull()?.let {
         TrackSearchResult(it.remoteId, it.title, null, null, it.totalChapters, it.totalVolumes, null)
     }
 

@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.series
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.graphics.drawable.BitmapDrawable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
@@ -163,9 +164,9 @@ fun SeriesScreen(
             return@LaunchedEffect
         }
         coverAccent = withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val req = ImageRequest.Builder(context).data(url).size(64).allowHardware(false).build()
-                val img = ImageLoader(context).execute(req).image ?: return@runCatching null
+                val img = ImageLoader(context).execute(req).image ?: return@runCatchingCancellable null
                 CoverColor.extract(img.toBitmap())
             }.getOrNull()
         }

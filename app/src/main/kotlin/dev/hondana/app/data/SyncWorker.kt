@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -45,7 +46,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val failures = sendToServer(pending.filter { it.target == ProgressRepository.TARGET_SERVER }) +
             sendToMal(pending.filter { it.target == TrackRepository.MAL })
         // El progreso acaba de cambiar: buen momento para liberar lo ya leído.
-        runCatching { downloads.deleteReadIfEnabled() }
+        runCatchingCancellable { downloads.deleteReadIfEnabled() }
         return if (failures == 0) Result.success() else Result.retry()
     }
 
@@ -59,7 +60,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         var failures = 0
         val bySeries = items.groupBy { db.chapterDao().get(it.chapterId)?.seriesId }
         for ((seriesId, group) in bySeries) {
-            val ok = seriesId == null || runCatching { tracks.sync(seriesId) }.isSuccess
+            val ok = seriesId == null || runCatchingCancellable { tracks.sync(seriesId) }.isSuccess
             if (ok) {
                 group.forEach { db.syncQueueDao().remove(it.id) }
             } else {
@@ -85,7 +86,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 continue
             }
             val model = chapter.toModel(series)
-            runCatching {
+            runCatchingCancellable {
                 source.updateProgress(model, ReadingProgress(model.key, item.page, item.completed))
             }.onSuccess {
                 db.syncQueueDao().remove(item.id)

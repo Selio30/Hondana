@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.series
 
+import dev.hondana.core.model.runCatchingCancellable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.data.AppPrefs
@@ -134,7 +135,7 @@ class SeriesViewModel(
     val state: StateFlow<SeriesUi> = combine(baseData, status, chapterQuery) { d, (refreshing, error), q ->
         val ids = d.chapters.mapTo(HashSet()) { it.id }
         val cPrefs = d.series?.chapterPrefs?.let {
-            runCatching { chapterPrefsJson.decodeFromString(ChapterPrefs.serializer(), it) }.getOrNull()
+            runCatchingCancellable { chapterPrefsJson.decodeFromString(ChapterPrefs.serializer(), it) }.getOrNull()
         } ?: d.appPrefs.defaultChapterPrefs
         val shown = applyChapterPrefs(d.chapters, cPrefs, q)
         SeriesUi(
@@ -175,14 +176,14 @@ class SeriesViewModel(
 
     fun refresh() = viewModelScope.launch {
         status.value = true to null
-        val error = runCatching { repo.refresh(seriesId) }.exceptionOrNull()?.let { e ->
+        val error = runCatchingCancellable { repo.refresh(seriesId) }.exceptionOrNull()?.let { e ->
             if (e.isOffline()) "Sin conexión: se muestran los datos guardados" else e.userMessage()
         }
         status.value = false to error
         val loggedIn = tracks.isLoggedIn()
         _track.update { it.copy(loggedIn = loggedIn) }
         // Trae el estado de MAL por si se cambió desde la web; sin red se queda el guardado.
-        if (loggedIn) runCatching { tracks.refresh(seriesId) }
+        if (loggedIn) runCatchingCancellable { tracks.refresh(seriesId) }
     }
 
     // --- Descargas ---
@@ -221,7 +222,7 @@ class SeriesViewModel(
 
     fun searchTrack(query: String) = viewModelScope.launch {
         _track.update { it.copy(query = query, searching = true, message = null) }
-        runCatching {
+        runCatchingCancellable {
             val found = tracks.search(query)
             val suggested = _track.value.suggestedId?.takeIf { id -> found.none { it.remoteId == id } }?.let { tracks.lookup(it) }
             listOfNotNull(suggested) + found
@@ -246,7 +247,7 @@ class SeriesViewModel(
 
     private fun trackAction(success: String?, block: suspend () -> Unit) = viewModelScope.launch {
         _track.update { it.copy(busy = true, message = null) }
-        val error = runCatching { block() }.exceptionOrNull()
+        val error = runCatchingCancellable { block() }.exceptionOrNull()
         _track.update { it.copy(busy = false, message = error?.let { e -> "MyAnimeList: ${e.userMessage()}" } ?: success) }
     }
 

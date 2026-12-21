@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.feed
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -81,7 +82,7 @@ fun QuotesScreen(onBack: () -> Unit, onOpen: (seriesId: Long, chapterId: Long) -
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
-            val ok = runCatching {
+            val ok = runCatchingCancellable {
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(Quotes.markdown(shown).toByteArray()) }
                 }

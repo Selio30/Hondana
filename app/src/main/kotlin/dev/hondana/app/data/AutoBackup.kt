@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -42,7 +43,7 @@ class AutoBackup(
     suspend fun runOnce(): Boolean = withContext(Dispatchers.IO) {
         val prefs = settings.autoBackup.first()
         val treeUri = prefs.folderUri?.let(Uri::parse) ?: return@withContext false
-        val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return@withContext false
+        val rootDocId = runCatchingCancellable { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return@withContext false
         val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
         val stamp = SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date())
         val name = "$PREFIX$stamp.hondana"
@@ -73,7 +74,7 @@ class AutoBackup(
             }
         }
         found.sortedByDescending { it.second }.drop(maxKeep).forEach { (docId, _) ->
-            runCatching {
+            runCatchingCancellable {
                 DocumentsContract.deleteDocument(context.contentResolver, DocumentsContract.buildDocumentUriUsingTree(treeUri, docId))
             }
         }
@@ -89,5 +90,5 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
     private val autoBackup: AutoBackup by inject()
 
     override suspend fun doWork(): Result =
-        runCatching { autoBackup.runOnce() }.fold({ Result.success() }, { Result.retry() })
+        runCatchingCancellable { autoBackup.runOnce() }.fold({ Result.success() }, { Result.retry() })
 }

@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.network.normalizeBaseUrl
 import dev.hondana.source.api.MediaSource
 import dev.hondana.source.kavita.KavitaConfig
@@ -38,7 +39,7 @@ class SourceManager(settings: SettingsRepository, private val http: OkHttpClient
                             SuwayomiSource(SuwayomiConfig(
                                 SUWAYOMI_ID, "Suwayomi", s.suwayomiUrl, s.suwayomiUser, s.suwayomiPassword,
                                 auth = if (s.suwayomiUser.isBlank()) SuwayomiAuth.NONE
-                                else runCatching { SuwayomiAuth.valueOf(s.suwayomiAuth) }.getOrDefault(SuwayomiAuth.LOGIN),
+                                else runCatchingCancellable { SuwayomiAuth.valueOf(s.suwayomiAuth) }.getOrDefault(SuwayomiAuth.LOGIN),
                             ), http),
                             normalizeBaseUrl(s.suwayomiUrl),
                         ),

@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.reader
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -83,7 +84,7 @@ data class SearchUi(
     val error: String? = null,
 )
 
-fun AnnotationEntity.toLocator(): Locator? = runCatching { Locator.fromJSON(JSONObject(locator)) }.getOrNull()
+fun AnnotationEntity.toLocator(): Locator? = runCatchingCancellable { Locator.fromJSON(JSONObject(locator)) }.getOrNull()
 
 private const val BOOKMARK_TOLERANCE = 0.002
 private const val MAX_RESULTS = 300
@@ -127,7 +128,7 @@ class BookReaderViewModel(
     }
 
     fun relinkLocalFile(uri: Uri) = viewModelScope.launch {
-        runCatching { local.relink(chapterId, uri) }
+        runCatchingCancellable { local.relink(chapterId, uri) }
             .onSuccess { retry() }
             .onFailure { e -> _state.update { it.copy(error = e.userMessage("No se pudo vincular el archivo")) } }
     }
@@ -162,14 +163,14 @@ class BookReaderViewModel(
                 status = if (books.cachedFile(chapter).exists()) "Abriendo el libro…" else "Descargando el volumen…",
             )
         }
-        runCatching {
+        runCatchingCancellable {
             val file = books.file(series, chapter)
             _state.update { it.copy(status = "Abriendo el libro…") }
             books.open(file)
         }.onSuccess { publication ->
             navigatorFactory = EpubNavigatorFactory(publication)
             val initLoc = resumeLocator(publication, chapter)
-            val positions = runCatching { publication.positions() }.getOrDefault(emptyList())
+            val positions = runCatchingCancellable { publication.positions() }.getOrDefault(emptyList())
             val totalPos = positions.size.takeIf { it > 0 }
             val marks = computeChapterMarks(publication, positions)
             val images = extractIllustrations(publication)
@@ -216,7 +217,7 @@ class BookReaderViewModel(
 
     /** Importa una fuente .ttf / .otf del usuario para el lector EPUB. */
     fun importCustomFont(uri: Uri) = viewModelScope.launch {
-        val result = runCatching {
+        val result = runCatchingCancellable {
             withContext(Dispatchers.IO) {
                 val dir = File(app.filesDir, "fonts").apply { mkdirs() }
                 val dest = File(dir, "custom.ttf")
@@ -245,7 +246,7 @@ class BookReaderViewModel(
 
     private fun resumeLocator(publication: Publication, chapter: ChapterEntity): Locator? {
         val size = publication.readingOrder.size
-        val localLoc = chapter.locator?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
+        val localLoc = chapter.locator?.let { runCatchingCancellable { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
         val localIndex = localLoc?.let { publication.readingOrderIndex(it) }
         val serverIndex = BookProgress.toReadingOrderIndex(chapter.lastPageRead, size, chapter.pageCount)
         return when (val r = BookProgress.resume(localIndex, serverIndex, chapter.isRead)) {

@@ -2,6 +2,7 @@
 
 package dev.hondana.app.ui.series
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.clickable
@@ -95,7 +96,7 @@ private fun LinkedCard(link: TrackLinkEntity, ui: TrackUi, vm: SeriesViewModel) 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = vm::syncTrack, enabled = !ui.busy) { Text("Sincronizar") }
                 TextButton(onClick = {
-                    runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse("https://myanimelist.net/manga/${link.remoteId}")) }
+                    runCatchingCancellable { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse("https://myanimelist.net/manga/${link.remoteId}")) }
                 }) { Text("Ver en MAL") }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = vm::unlink, enabled = !ui.busy) { Text("Desvincular", maxLines = 1, softWrap = false) }

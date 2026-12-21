@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.reader
 
+import dev.hondana.core.model.runCatchingCancellable
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -115,7 +116,7 @@ class ReaderViewModel(
         viewModelScope.launch {
             combine(settingsRepository.manga, db.seriesDao().observe(seriesId)) { global, s ->
                 val prof = s?.readerProfile?.let {
-                    runCatching { profileJson.decodeFromString(SeriesReaderProfile.serializer(), it) }.getOrNull()
+                    runCatchingCancellable { profileJson.decodeFromString(SeriesReaderProfile.serializer(), it) }.getOrNull()
                 } ?: SeriesReaderProfile()
                 Triple(global, prof, s)
             }.collect { (global, prof, s) ->
@@ -144,7 +145,7 @@ class ReaderViewModel(
             return
         }
         val prof = series.readerProfile?.let {
-            runCatching { profileJson.decodeFromString(SeriesReaderProfile.serializer(), it) }.getOrNull()
+            runCatchingCancellable { profileJson.decodeFromString(SeriesReaderProfile.serializer(), it) }.getOrNull()
         } ?: SeriesReaderProfile()
         _state.update {
             it.copy(
@@ -169,7 +170,7 @@ class ReaderViewModel(
             }
             return
         }
-        runCatching { pagesFor(series, chapter) }
+        runCatchingCancellable { pagesFor(series, chapter) }
             .onSuccess { pages ->
                 val items = pages + transitionAfter(chapter, chapters)
                 val resume = if (chapter.isRead || chapter.lastPageRead <= 0) 0 else chapter.lastPageRead - 1
@@ -181,7 +182,7 @@ class ReaderViewModel(
     }
 
     fun relinkLocalFile(uri: Uri) = viewModelScope.launch {
-        runCatching { local.relink(initialChapterId, uri) }
+        runCatchingCancellable { local.relink(initialChapterId, uri) }
             .onSuccess { load() }
             .onFailure { e -> _state.update { it.copy(message = e.userMessage("No se pudo vincular el archivo")) } }
     }
@@ -245,7 +246,7 @@ class ReaderViewModel(
         if (next.format == ChapterFormat.EPUB) return
         appendJob = viewModelScope.launch {
             _state.update { it.copy(loadingNext = true) }
-            runCatching { pagesFor(series, next) }
+            runCatchingCancellable { pagesFor(series, next) }
                 .onSuccess { pages ->
                     _state.update {
                         it.copy(items = it.items + pages + transitionAfter(next, it.chapters), loadingNext = false)
