@@ -202,7 +202,17 @@ fun BookReaderScreen(
                 onStop = vm::stopSpeech,
             )
         }
-        if (!showUi && state.speech == null && state.finished && state.next != null) {
+        state.volumeEnd?.let { end ->
+            VolumeEndSheet(
+                title = state.chapter?.title ?: state.series?.title.orEmpty(),
+                end = end,
+                next = state.next?.title,
+                onNext = { vm.dismissVolumeEnd(); state.next?.let { onOpenChapter(it.id) } },
+                onSeries = { vm.dismissVolumeEnd(); onBack() },
+                onDismiss = vm::dismissVolumeEnd,
+            )
+        }
+        if (!showUi && state.speech == null && state.volumeEnd == null && state.finished && state.next != null) {
             NextVolumeCard(
                 next = state.next!!.title,
                 palette = palette,

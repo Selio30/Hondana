@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
@@ -41,6 +42,18 @@ import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.positions
 import org.readium.r2.shared.publication.services.search.search
 import java.io.File
+
+/** Datos de la pantalla de fin de volumen. */
+data class VolumeEndUi(
+    val volumesRead: Int,
+    val volumesTotal: Int,
+    /** Tiempo de lectura acumulado en la serie, en minutos. */
+    val seriesMinutes: Long,
+    val quotes: Int,
+    val bookmarks: Int,
+    /** Nombres de los trackers vinculados a los que se enviará el progreso. */
+    val trackers: List<String>,
+)
 
 data class BookUi(
     val loading: Boolean = true,
@@ -65,6 +78,8 @@ data class BookUi(
     /** Título de la sección que se está leyendo (del índice del libro). */
     val sectionTitle: String? = null,
     val finished: Boolean = false,
+    /** Resumen de fin de volumen, o null si no se muestra. */
+    val volumeEnd: VolumeEndUi? = null,
     /** Lectura en voz alta en curso, o null. */
     val speech: SpeechUi? = null,
     val message: String? = null,
@@ -274,9 +289,40 @@ class BookReaderViewModel(
     }
 
     fun onReachedEnd() {
+        val firstTime = _state.value.volumeEnd == null && !endShown
         _state.update { it.copy(finished = true) }
-        locator.value?.let { viewModelScope.launch { save(it, forceCompleted = true) } }
+        viewModelScope.launch {
+            locator.value?.let { save(it, forceCompleted = true) }
+            if (firstTime) showVolumeEnd()
+        }
     }
+
+    private var endShown = false
+
+    /** Resumen al pasar de la última página: progreso en la serie, tiempo, citas y trackers. */
+    private suspend fun showVolumeEnd() {
+        endShown = true
+        val chapters = db.chapterDao().forSeries(seriesId)
+        val notes = annotations.value.ifEmpty { db.annotationDao().observeForChapter(chapterId).first() }
+        val trackers = db.trackLinkDao().observe(seriesId).first().map { link ->
+            when (link.tracker) {
+                "anilist" -> "AniList"
+                "mal" -> "MyAnimeList"
+                else -> link.tracker
+            }
+        }
+        val end = VolumeEndUi(
+            volumesRead = chapters.count { it.isRead || it.id == chapterId },
+            volumesTotal = chapters.size,
+            seriesMinutes = db.readingLogDao().totalDuration(seriesId) / 60_000,
+            quotes = notes.count { it.kind == "highlight" },
+            bookmarks = notes.count { it.kind == "bookmark" },
+            trackers = trackers,
+        )
+        _state.update { it.copy(volumeEnd = end) }
+    }
+
+    fun dismissVolumeEnd() = _state.update { it.copy(volumeEnd = null) }
 
     // ---- Marcadores y citas ----
 

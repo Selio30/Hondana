@@ -410,4 +410,19 @@
     <string name="conectar_con_anilist">Conectar con AniList</string>
     <string name="cerrar_sesion_de_anilist">Cerrar sesión de AniList</string>
     <string name="anade_anilist_clientid_a_local_properties">Añade anilist.clientId=… a local.properties y recompila para activar AniList (redirección: hondana://anilist-auth).</string>
+    <string name="volumenes_leidos_de">Llevas %1$d de %2$d volúmenes de la serie</string>
+    <string name="tiempo_en_la_serie">%1$s leyendo esta serie</string>
+    <string name="progreso_se_envia_a">El progreso se envía a %1$s</string>
+    <string name="empezar_volumen">Empezar: %1$s</string>
+    <string name="no_hay_mas_volumenes">No hay más volúmenes disponibles por ahora.</string>
+    <string name="ir_a_la_serie">Ir a la serie</string>
+    <string name="quedarme_en_este_libro">Quedarme en este libro</string>
+    <plurals name="citas_guardadas">
+        <item quantity="one">%1$d cita guardada en este volumen</item>
+        <item quantity="other">%1$d citas guardadas en este volumen</item>
+    </plurals>
+    <plurals name="marcadores">
+        <item quantity="one">%1$d marcador</item>
+        <item quantity="other">%1$d marcadores</item>
+    </plurals>
 </resources>

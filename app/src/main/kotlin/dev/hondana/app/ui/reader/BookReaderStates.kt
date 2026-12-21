@@ -2,6 +2,8 @@
 
 package dev.hondana.app.ui.reader
 
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.res.pluralStringResource
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -64,6 +66,53 @@ internal fun NextVolumeCard(next: String, palette: Palette, modifier: Modifier, 
         }
     }
 }
+
+/** Resumen al terminar un volumen: progreso en la serie, tiempo, citas, trackers y qué hacer ahora. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun VolumeEndSheet(
+    title: String,
+    end: VolumeEndUi,
+    next: String?,
+    onNext: () -> Unit,
+    onSeries: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+            Text(stringResource(R.string.volumen_terminado), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(16.dp))
+            if (end.volumesTotal > 0) {
+                Text(stringResource(R.string.volumenes_leidos_de, end.volumesRead, end.volumesTotal), style = MaterialTheme.typography.bodyMedium)
+                LinearProgressIndicator(
+                    progress = { end.volumesRead.toFloat() / end.volumesTotal },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                )
+            }
+            val details = buildList {
+                if (end.seriesMinutes > 0) add(stringResource(R.string.tiempo_en_la_serie, formatMinutes(end.seriesMinutes)))
+                if (end.quotes > 0) add(pluralStringResource(R.plurals.citas_guardadas, end.quotes, end.quotes))
+                if (end.bookmarks > 0) add(pluralStringResource(R.plurals.marcadores, end.bookmarks, end.bookmarks))
+                if (end.trackers.isNotEmpty()) add(stringResource(R.string.progreso_se_envia_a, end.trackers.joinToString(" y ")))
+            }
+            details.forEach { Text("· $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 2.dp)) }
+            Spacer(Modifier.height(20.dp))
+            if (next != null) {
+                Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.empezar_volumen, next), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                Text(stringResource(R.string.no_hay_mas_volumenes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+            }
+            OutlinedButton(onClick = onSeries, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.ir_a_la_serie)) }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.quedarme_en_este_libro)) }
+        }
+    }
+}
+
+private fun formatMinutes(minutes: Long): String = if (minutes < 60) "$minutes min" else "${minutes / 60} h ${minutes % 60} min"
 
 @Composable
 internal fun LoadingState(status: String, palette: Palette) {

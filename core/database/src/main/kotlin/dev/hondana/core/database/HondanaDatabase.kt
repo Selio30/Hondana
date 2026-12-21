@@ -513,6 +513,10 @@ interface AnnotationDao {
 
 @Dao
 abstract class ReadingLogDao {
+    /** Tiempo total de lectura de una serie, en milisegundos. */
+    @Query("SELECT COALESCE(SUM(durationMs), 0) FROM reading_log WHERE seriesId = :seriesId")
+    abstract suspend fun totalDuration(seriesId: Long): Long
+
     @Query("SELECT * FROM reading_log WHERE day = :day AND seriesId = :seriesId")
     abstract suspend fun get(day: Long, seriesId: Long): ReadingLogEntity?
 
