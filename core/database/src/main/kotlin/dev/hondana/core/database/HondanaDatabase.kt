@@ -1,5 +1,7 @@
 package dev.hondana.core.database
 
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Embedded
@@ -90,6 +92,9 @@ data class TrackLinkEntity(
     val volumesRead: Int,
     val score: Int,
     val lastSyncedEpochMs: Long,
+    @ColumnInfo(defaultValue = "") val title: String = "",
+    val totalChapters: Int? = null,
+    val totalVolumes: Int? = null,
 )
 
 data class SeriesWithUnread(
@@ -252,14 +257,27 @@ interface TrackLinkDao {
     @Query("SELECT * FROM track_link WHERE seriesId = :seriesId")
     fun observe(seriesId: Long): Flow<List<TrackLinkEntity>>
 
+    @Query("SELECT * FROM track_link WHERE seriesId = :seriesId AND tracker = :tracker")
+    fun observe(seriesId: Long, tracker: String): Flow<TrackLinkEntity?>
+
+    @Query("SELECT * FROM track_link WHERE seriesId = :seriesId AND tracker = :tracker")
+    suspend fun get(seriesId: Long, tracker: String): TrackLinkEntity?
+
+    @Query("DELETE FROM track_link WHERE seriesId = :seriesId AND tracker = :tracker")
+    suspend fun delete(seriesId: Long, tracker: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(link: TrackLinkEntity)
 }
 
 @Database(
     entities = [SeriesEntity::class, ChapterEntity::class, SyncQueueEntity::class, TrackLinkEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    autoMigrations = [
+        // v2: título y totales de la entrada del tracker, para mostrarlos sin conexión.
+        AutoMigration(from = 1, to = 2),
+    ],
 )
 abstract class HondanaDatabase : RoomDatabase() {
     abstract fun seriesDao(): SeriesDao
