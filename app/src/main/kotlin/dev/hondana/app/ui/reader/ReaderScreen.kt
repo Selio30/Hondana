@@ -15,6 +15,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -97,7 +100,6 @@ fun ReaderScreen(
     val settings = state.settings
     ImmersiveMode(hideBars = !showUi)
     ReaderOrientationEffect(settings.orientation)
-    ReaderCutoutEffect(settings.cutoutShort)
 
     val look = remember(settings) { PageLook.from(settings) }
     val context = LocalContext.current
@@ -138,7 +140,9 @@ fun ReaderScreen(
     }
 
     Box(Modifier.fillMaxSize().background(readerBg)) {
-        Box(Modifier.fillMaxSize().tint(settings)) {
+        // Android ya no deja apartar la ventana de la cámara: se aparta el contenido.
+        val cutout = if (settings.cutoutShort) Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout)
+        Box(Modifier.fillMaxSize().then(cutout).tint(settings)) {
             when {
                 state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 state.missingLocalFile -> Column(
