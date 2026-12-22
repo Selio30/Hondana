@@ -45,6 +45,13 @@ data class LibraryPrefs(
 ) {
     val hasFilters: Boolean
         get() = status != null || sourceId != null || tracked != TriFilter.ALL || onlyUnread || onlyDownloaded || onlyFavorites
+
+    /**
+     * Sin el filtro por fuente si ya no queda ninguna serie de ella (p. ej. al quitar el último archivo
+     * del móvil): su botón deja de verse y no habría forma de desactivarlo.
+     */
+    fun forSources(present: Set<String>): LibraryPrefs =
+        if (sourceId == null || sourceId in present) this else copy(sourceId = null)
 }
 
 /** Comprobación de capítulos nuevos en segundo plano. */

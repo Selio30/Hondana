@@ -107,15 +107,15 @@ class LibraryViewModel(
 
     val state: StateFlow<LibraryUi> = combine(data, filters, status) { d, f, (refreshing, noSources, errors) ->
         val selected = f.category?.takeIf { id -> d.categories.any { it.id == id } }
-        val baseList = LibraryFilter.apply(d.all, d.prefs, f.query, selected, f.genre, f.seed)
-        val availableSources = d.all.map { it.series.sourceId }.distinct().sorted().map { id ->
-            id to sourceLabel(id)
-        }
+        val sourceIds = d.all.mapTo(sortedSetOf()) { it.series.sourceId }
+        val prefs = d.prefs.forSources(sourceIds)
+        val baseList = LibraryFilter.apply(d.all, prefs, f.query, selected, f.genre, f.seed)
+        val availableSources = sourceIds.map { id -> id to sourceLabel(id) }
         LibraryUi(
             allSeries = d.all,
             series = baseList,
             continueReading = d.recent,
-            prefs = d.prefs,
+            prefs = prefs,
             categories = d.categories,
             category = selected,
             query = f.query,

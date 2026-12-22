@@ -43,6 +43,15 @@ class LibraryFilterTest {
         LibraryFilter.apply(all, prefs, query, category, genre).map { it.series.id }
 
     @Test
+    fun `el filtro por fuente se ignora si ya no queda ninguna serie de ella`() {
+        val sources = all.map { it.series.sourceId }.toSet()
+        assertEquals(emptyList<Long>(), ids(LibraryPrefs(sourceId = "local")))
+        assertEquals(listOf(2L, 1L, 3L), ids(LibraryPrefs(sourceId = "local").forSources(sources)))
+        assertEquals(false, LibraryPrefs(sourceId = "local").forSources(sources).hasFilters)
+        assertEquals(listOf(1L, 3L), ids(LibraryPrefs(sourceId = "kavita").forSources(sources)))
+    }
+
+    @Test
     fun `ordena por título sin distinguir mayúsculas y puede invertirse`() {
         assertEquals(listOf(2L, 1L, 3L), ids(LibraryPrefs()))
         assertEquals(listOf(3L, 1L, 2L), ids(LibraryPrefs(descending = true)))
