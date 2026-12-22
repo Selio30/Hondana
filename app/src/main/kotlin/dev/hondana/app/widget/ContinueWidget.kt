@@ -50,6 +50,7 @@ open class ContinueWidget : AppWidgetProvider() {
         /** Cada widget del selector y el tamaño con el que se enseña en él. */
         internal val PROVIDERS = mapOf(
             ContinueWidgetSmall::class.java to WidgetLayout.Grid(columns = 1, rows = 1),
+            ContinueWidgetStrip::class.java to WidgetLayout.Strip,
             ContinueWidgetBar::class.java to WidgetLayout.Bar,
             ContinueWidget::class.java to WidgetLayout.Grid(columns = 3, rows = 1),
             ContinueWidgetLarge::class.java to WidgetLayout.Grid(columns = 3, rows = 2),
@@ -74,6 +75,7 @@ private fun AppWidgetManager.lacksPreviews(context: Context) =
     getInstalledProvidersForPackage(context.packageName, null).any { it.generatedPreviewCategories == 0 }
 
 class ContinueWidgetSmall : ContinueWidget()
+class ContinueWidgetStrip : ContinueWidget()
 class ContinueWidgetBar : ContinueWidget()
 class ContinueWidgetLarge : ContinueWidget()
 
@@ -91,18 +93,28 @@ internal sealed interface WidgetLayout {
         override val rows = 1
     }
 
+    /** Una fila baja y corta: hasta tres portadas sin título. */
+    data object Strip : WidgetLayout {
+        override val columns = 3
+        override val rows = 1
+    }
+
     companion object {
         /**
          * Tamaño mínimo, en dp, de cada disposición. Android elige la más parecida de las que caben, también al
          * estirar el widget. Las filas salen de que las portadas queden más altas que anchas.
+         *
+         * Un hueco de la pantalla de inicio mide entre 75 y 100 dp de ancho (en 5 o 4 columnas) y entre 85 y 115 de
+         * alto. Los límites caen entre medias: dos huecos de ancho no llegan a 215, ni uno de alto a 135.
          */
         val BY_SIZE: Map<SizeF, WidgetLayout> = buildMap {
             put(SizeF(60f, 40f), Grid(1, 1))
-            put(SizeF(190f, 40f), Bar)
-            put(SizeF(60f, 110f), Grid(1, 1))
+            put(SizeF(130f, 40f), Strip)
+            put(SizeF(215f, 40f), Bar)
+            put(SizeF(60f, 135f), Grid(1, 1))
             put(SizeF(60f, 460f), Grid(1, 2))
             listOf(190f to 2, 280f to 3, 380f to 4).forEach { (width, columns) ->
-                listOf(110f to 1, 290f to 2, 460f to 3).forEach { (height, rows) -> put(SizeF(width, height), Grid(columns, rows)) }
+                listOf(135f to 1, 290f to 2, 460f to 3).forEach { (height, rows) -> put(SizeF(width, height), Grid(columns, rows)) }
             }
         }
     }
@@ -120,7 +132,9 @@ internal class WidgetViews(private val context: Context, private val items: List
     fun render(layout: WidgetLayout): RemoteViews {
         val first = items.firstOrNull() ?: return empty()
         return when {
-            layout == WidgetLayout.Bar -> item(R.layout.widget_bar, first)
+            // Con una sola serie, la barra pequeña también enseña el título en vez de una portada estirada.
+            layout == WidgetLayout.Bar || layout == WidgetLayout.Strip && items.size == 1 -> item(R.layout.widget_bar, first)
+            layout == WidgetLayout.Strip -> strip()
             layout.columns * layout.rows == 1 -> item(R.layout.widget_single, first)
             else -> grid(layout)
         }
@@ -128,6 +142,12 @@ internal class WidgetViews(private val context: Context, private val items: List
 
     private fun empty() = RemoteViews(context.packageName, R.layout.widget_empty).apply {
         setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+    }
+
+    /** Dos o tres portadas, según lo que haya empezado, a partes iguales. */
+    private fun strip() = RemoteViews(context.packageName, R.layout.widget_strip).apply {
+        removeAllViews(R.id.row)
+        items.take(WidgetLayout.Strip.columns).forEach { addView(R.id.row, item(R.layout.widget_thumb, it)) }
     }
 
     private fun grid(layout: WidgetLayout) = RemoteViews(context.packageName, R.layout.widget_grid).apply {
