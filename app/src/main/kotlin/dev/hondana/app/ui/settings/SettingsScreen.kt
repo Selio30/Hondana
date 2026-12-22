@@ -105,8 +105,11 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
 
+    // El aviso de una sección («Copia guardada…») no debe seguir a la vista en las demás.
+    val openSection: (SettingsSection?) -> Unit = { section = it; vm.clearStatus() }
+
     BackHandler(enabled = section != null || searching) {
-        if (section != null) section = null
+        if (section != null) openSection(null)
         else { searching = false; query = "" }
     }
 
@@ -127,7 +130,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = { if (section != null) section = null else onBack() }) {
+                    IconButton(onClick = { if (section != null) openSection(null) else onBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras))
                     }
                 },
@@ -163,7 +166,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
                         headlineContent = { Text(sec.title) },
                         supportingContent = { Text(sec.subtitle) },
                         leadingContent = { Icon(sec.icon, null, tint = MaterialTheme.colorScheme.primary) },
-                        modifier = Modifier.clickable { section = sec },
+                        modifier = Modifier.clickable { openSection(sec) },
                     )
                 }
                 if (shown.isEmpty()) {
