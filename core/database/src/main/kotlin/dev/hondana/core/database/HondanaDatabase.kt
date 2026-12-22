@@ -257,6 +257,12 @@ abstract class SeriesDao {
     @Query("UPDATE series SET favorite = :favorite WHERE id IN (:ids)")
     abstract suspend fun setFavoriteAll(ids: List<Long>, favorite: Boolean)
 
+    /** Cambia la serie sobre lo que haya guardado en ese momento, no sobre una copia leída antes de esperar a la red. */
+    @Transaction
+    open suspend fun edit(id: Long, change: (SeriesEntity) -> SeriesEntity) {
+        get(id)?.let { update(change(it)) }
+    }
+
     @Query("UPDATE series SET readingStatus = :status WHERE id IN (:ids)")
     abstract suspend fun setReadingStatusAll(ids: List<Long>, status: ReadingStatus?)
 
