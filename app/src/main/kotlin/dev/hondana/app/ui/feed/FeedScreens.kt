@@ -28,10 +28,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,12 +60,18 @@ import java.time.format.FormatStyle
 @Composable
 fun UpdatesScreen(onOpen: (seriesId: Long, chapterId: Long) -> Unit, vm: UpdatesViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(message) {
+        message?.let { snackbar.showSnackbar(it); vm.messageShown() }
+    }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.novedades)) },
                 actions = {
-                    IconButton(onClick = vm::checkNow, enabled = !state.checking) { Icon(Icons.Default.Refresh, stringResource(R.string.buscar_capitulos_nuevos)) }
+                    IconButton(onClick = { vm.checkNow() }, enabled = !state.checking) { Icon(Icons.Default.Refresh, stringResource(R.string.buscar_capitulos_nuevos)) }
                 },
             )
         },

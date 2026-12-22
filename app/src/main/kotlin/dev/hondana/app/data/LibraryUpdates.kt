@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -22,6 +23,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
+import androidx.work.workDataOf
 import dev.hondana.app.MainActivity
 import dev.hondana.app.R
 import dev.hondana.core.database.HondanaDatabase
@@ -34,6 +37,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.koin.core.component.KoinComponent
@@ -53,6 +57,33 @@ class LibraryUpdates(
 ) {
     data class Outcome(val newChapters: List<Pair<SeriesEntity, Int>>, val errors: Int, val checked: Int)
 
+    /** Resultado de una comprobación, para contarlo en Novedades. */
+    data class Summary(val newChapters: Int, val failed: Int, val checked: Int) {
+        constructor(outcome: Outcome) : this(outcome.newChapters.sumOf { it.second }, outcome.errors, outcome.checked)
+
+        fun toData(): Data = workDataOf(KEY_NEW to newChapters, KEY_FAILED to failed, KEY_CHECKED to checked)
+
+        fun message(): String {
+            val found = if (newChapters == 1) "1 capítulo nuevo" else "$newChapters capítulos nuevos"
+            return when {
+                checked == 0 -> "No hay series de servidor que comprobar"
+                failed == checked -> "No se pudo comprobar ninguna serie: revisa la conexión"
+                newChapters == 0 && failed == 0 -> "Sin capítulos nuevos en $checked series"
+                newChapters == 0 -> "Sin capítulos nuevos ($failed de $checked series fallaron)"
+                failed == 0 -> found
+                else -> "$found ($failed series fallaron)"
+            }
+        }
+
+        companion object {
+            private const val KEY_NEW = "new"
+            private const val KEY_FAILED = "failed"
+            private const val KEY_CHECKED = "checked"
+
+            fun from(data: Data) = Summary(data.getInt(KEY_NEW, 0), data.getInt(KEY_FAILED, 0), data.getInt(KEY_CHECKED, 0))
+        }
+    }
+
     /** Programa (o quita) la comprobación periódica según los ajustes. */
     fun schedule(prefs: UpdatePrefs) {
         val work = WorkManager.getInstance(context)
@@ -68,13 +99,17 @@ class LibraryUpdates(
         work.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
-    /** Comprobación inmediata (botón de Novedades). */
-    fun runNow() {
+    /** Comprobación inmediata (botón de Novedades). Espera a que termine; null si no llega a completarse. */
+    suspend fun runNow(): Summary? {
         val request = OneTimeWorkRequestBuilder<LibraryUpdateWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .addTag(TAG)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, request)
+        val work = WorkManager.getInstance(context)
+        // Si ya hay una en marcha no se lanza otra: se espera a esa.
+        work.enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, request).await()
+        val done = work.getWorkInfosForUniqueWorkFlow(NOW).mapNotNull { it.firstOrNull() }.first { it.state.isFinished }
+        return done.takeIf { it.state == WorkInfo.State.SUCCEEDED }?.let { Summary.from(it.outputData) }
     }
 
     /** Si hay una comprobación en marcha (manual o periódica). */
@@ -178,6 +213,6 @@ class LibraryUpdateWorker(context: Context, params: WorkerParameters) : Coroutin
         runCatchingCancellable { folder.scan() }
         val outcome = updates.check()
         updates.notify(outcome)
-        return Result.success()
+        return Result.success(LibraryUpdates.Summary(outcome).toData())
     }
 }
