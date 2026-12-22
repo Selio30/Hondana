@@ -147,10 +147,7 @@ internal fun MangaTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) }
-        Column(Modifier.weight(1f)) {
-            Text(state.series?.title.orEmpty(), style = MaterialTheme.typography.titleSmall, maxLines = 1)
-            Text(state.currentChapter?.title.orEmpty(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
-        }
+        ReaderTitle(state.series?.title.orEmpty(), state.currentChapter?.title.orEmpty())
         IconButton(onClick = onToggleAutoScroll) {
             Icon(
                 if (autoScroll) Icons.Default.Pause else Icons.Default.PlayArrow,

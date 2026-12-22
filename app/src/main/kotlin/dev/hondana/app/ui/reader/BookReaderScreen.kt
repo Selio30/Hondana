@@ -3,8 +3,6 @@
 package dev.hondana.app.ui.reader
 
 import android.content.Intent
-import dev.hondana.app.R
-import androidx.compose.ui.res.stringResource
 import android.content.res.Configuration
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -76,6 +74,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import org.readium.r2.shared.publication.Locator
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 
 @Composable
 fun BookReaderScreen(
@@ -179,40 +179,43 @@ fun BookReaderScreen(
             )
         }
 
+        // Lo que flota (la voz, «Volver») va encima de las barras o, sin ellas, del pie.
+        val density = LocalDensity.current
+        var barHeight by remember { mutableStateOf(0.dp) }
+        val aboveBars = if (showUi) Modifier.padding(bottom = barHeight) else Modifier.navigationBarsPadding().padding(bottom = 44.dp)
         AnimatedVisibility(showUi && publication != null, enter = fadeIn() + slideInVertically(), exit = fadeOut() + slideOutVertically()) {
             BookTopBar(
                 state = state,
-                brightness = state.settings.brightness,
                 onBack = onBack,
-                onBrightness = { v -> vm.updateSettings { it.copy(brightness = v) } },
+                onIllustrations = { sheet = BookSheet.Illustrations },
                 onSpeak = {
                     showUi = false
                     scope.launch { vm.startSpeech(navigator?.visibleLocator(scope)) }
                 },
-                onIllustrations = { sheet = BookSheet.Illustrations },
-                onToc = { sheet = BookSheet.Toc },
-                onSettings = { sheet = BookSheet.Settings },
-                bookmarked = bookmarked,
-                onBookmark = { vm.toggleBookmark(navigator?.currentLocator?.value) },
-                onNotes = { sheet = BookSheet.Notes },
-                onSearch = { sheet = BookSheet.Search },
             )
         }
         AnimatedVisibility(
             showUi && publication != null,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { barHeight = with(density) { it.height.toDp() } },
             enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it },
         ) {
-            BottomBar(
+            BookBottomBar(
                 state = state,
                 bookmarked = bookmarked,
+                compact = landscape,
                 onBookmark = { vm.toggleBookmark(navigator?.currentLocator?.value) },
                 onOrientation = { ori -> vm.updateSettings { it.copy(orientation = ori) } },
                 onSeek = { value ->
                     scope.launch { publication?.locateProgression(value)?.let { to -> jump(to.href) { navigator?.go(to) } } }
                 },
                 onOpenChapter = onOpenChapter,
+                onBrightness = { v -> vm.updateSettings { it.copy(brightness = v) } },
+                onToc = { sheet = BookSheet.Toc },
+                onSearch = { sheet = BookSheet.Search },
+                onNotes = { sheet = BookSheet.Notes },
+                // El panel flotante enseña los cambios sobre la propia página: sin barras se ve entera.
+                onSettings = { sheet = BookSheet.Settings; if (state.settings.floatingSettings) showUi = false },
             )
         }
         // Se queda con el último texto mientras se desvanece.
@@ -220,9 +223,7 @@ fun BookReaderScreen(
         state.returnTo?.let { lastReturn.value = it }
         AnimatedVisibility(
             visible = state.returnTo != null && state.volumeEnd == null,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(
-                bottom = (if (showUi) 160.dp else 44.dp) + (if (state.speech != null) 64.dp else 0.dp),
-            ),
+            modifier = Modifier.align(Alignment.BottomCenter).then(aboveBars).padding(bottom = if (state.speech != null) 64.dp else 0.dp),
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut(),
         ) {
@@ -231,7 +232,7 @@ fun BookReaderScreen(
         state.speech?.let { speech ->
             SpeechBar(
                 speech = speech,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (showUi) 160.dp else 44.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).then(aboveBars),
                 onPrevious = vm::previousSentence,
                 onToggle = vm::toggleSpeech,
                 onNext = vm::nextSentence,

@@ -84,8 +84,6 @@
     <string name="ilustraciones">Ilustraciones</string>
     <string name="leer_en_voz_alta">Leer en voz alta</string>
     <string name="indice">Índice</string>
-    <string name="ajustes_de_lectura">Ajustes de lectura</string>
-    <string name="brillo_automatico">Brillo automático</string>
     <string name="frase_anterior">Frase anterior</string>
     <string name="frase_siguiente">Frase siguiente</string>
     <string name="temporizador">Temporizador</string>
@@ -328,6 +326,7 @@
     <string name="vinculadas">Vinculadas</string>
     <string name="sin_vincular">Sin vincular</string>
     <string name="m">~%1$sm</string>
+    <string name="h">~%1$sh</string>
     <string name="ilustracion">Ilustración %1$s</string>
     <string name="sin_resultados">Sin resultados</string>
     <string name="brillo_bajo_el_minimo">Brillo %1$s %% (bajo el mínimo)</string>
@@ -599,6 +598,8 @@
     <string name="la_ocultan_los_filtros">«%1$s» está en tu biblioteca, pero la ocultan los filtros.</string>
     <string name="quitar_los_filtros">Quitar los filtros</string>
     <string name="automatico">Automático</string>
+    <string name="citas">Citas</string>
+    <string name="menu_brillo">Brillo</string>
     <string name="al_dia">Al día</string>
     <plurals name="quedan_x">
         <item quantity="one">Queda %d por leer</item>

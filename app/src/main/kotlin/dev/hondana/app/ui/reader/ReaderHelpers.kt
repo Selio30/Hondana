@@ -12,6 +12,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import dev.hondana.app.data.ReaderOrientation
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 
 /** Aplica el bloqueo de orientación elegido mientras el lector está abierto. */
 @Composable
@@ -74,3 +82,16 @@ private fun Context.findHostActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findHostActivity()
     else -> null
 }
+
+/** Lo que se lee, con el título entero aunque ocupe dos líneas, y debajo por dónde se va. */
+@Composable
+internal fun RowScope.ReaderTitle(title: String, detail: String) = Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    if (detail.isNotEmpty()) {
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Lo que falta para terminar, a ojo: en minutos o, a partir de una hora, en horas. */
+@Composable
+internal fun timeLeft(minutes: Int): String = if (minutes < 60) stringResource(R.string.m, minutes) else stringResource(R.string.h, (minutes + 30) / 60)

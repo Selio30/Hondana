@@ -15,16 +15,23 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -42,6 +49,8 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import dev.hondana.app.R
 import dev.hondana.app.data.AppPrefs
+import dev.hondana.app.data.BookSettings
+import dev.hondana.app.data.BookTheme
 import dev.hondana.app.data.LibraryDisplay
 import dev.hondana.app.data.LibraryExplore
 import dev.hondana.app.data.LibraryPrefs
@@ -54,8 +63,13 @@ import dev.hondana.app.di.appModule
 import dev.hondana.app.ui.downloads.DownloadsScreen
 import dev.hondana.app.ui.feed.QuotesScreen
 import dev.hondana.app.ui.library.LibraryOptionsSheet
+import dev.hondana.app.ui.reader.BookBottomBar
+import dev.hondana.app.ui.reader.BookTopBar
+import dev.hondana.app.ui.reader.BookUi
+import dev.hondana.app.ui.reader.FloatingSettingsPanel
 import dev.hondana.app.ui.reader.ReaderScreen
 import dev.hondana.app.ui.reader.ReaderViewModel
+import dev.hondana.app.ui.reader.palette
 import dev.hondana.app.ui.series.SeriesScreen
 import dev.hondana.app.ui.series.SeriesViewModel
 import dev.hondana.app.ui.series.TrackDetails
@@ -91,6 +105,8 @@ import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
+import org.readium.r2.shared.publication.Link
+import org.readium.r2.shared.util.Url
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -342,6 +358,39 @@ class DesignPreviews {
             prefs = LibraryPrefs(hideCompleted = true), explore = LibraryExplore.SERIES, sources = listOf("kavita" to "Kavita", "local" to "Local"),
             onExplore = {}, onChange = {}, onDismiss = {},
         )
+    }
+
+    /** El menú del lector de novelas con lo peor que puede pasarle: título largo, ilustraciones y varios volúmenes. */
+    @Test fun menuNovela() = shoot("menu-novela") { BookMenu("La increíble travesía del farero que no sabía nadar", brightness = null) }
+
+    @Test fun menuNovelaClaro() = shoot("menu-novela-claro", dark = false) { BookMenu("Cuaderno de tormentas", brightness = 0.7f) }
+
+    /** El panel de ajustes sobre el libro: el texto de detrás no debe estorbar. */
+    @Test fun ajustesDelLibro() = shoot("ajustes-libro") {
+        val palette = BookTheme.SEPIA.palette()
+        Box(Modifier.fillMaxSize().background(palette.background).padding(24.dp)) {
+            Text("La primera tormenta del año entró en el pueblo por la puerta de atrás, como entran los gatos y las malas noticias. ".repeat(14), color = palette.content, style = MaterialTheme.typography.bodyLarge)
+            FloatingSettingsPanel(BookSettings(), onImportFont = {}, onChange = {}, onDismiss = {}, modifier = Modifier.align(Alignment.CenterEnd))
+        }
+    }
+
+    @Composable
+    private fun BookMenu(title: String, brightness: Float?) {
+        fun volume(n: Int) = ChapterEntity(id = n.toLong(), seriesId = 1, sourceId = "x", remoteId = "$n", title = "Volumen $n", number = n.toFloat(), volume = n.toFloat(), pageCount = null, isRead = false, lastPageRead = 0)
+        val state = BookUi(
+            series = SeriesEntity(sourceId = "x", remoteId = "1", title = title, kind = MediaKind.LIGHT_NOVEL, coverUrl = null),
+            chapter = volume(2), previous = volume(1), next = volume(3), settings = BookSettings(brightness = brightness), progression = 0.35, currentPage = 119, totalPages = 340,
+            chapterMarks = listOf(0f, 0.12f, 0.3f, 0.48f, 0.7f, 0.86f), illustrations = listOf(Link(Url("lamina.jpg")!!)), sectionTitle = "Capítulo 3: la libreta azul",
+        )
+        Box(Modifier.fillMaxSize().background(BookTheme.SEPIA.palette().background)) {
+            BookTopBar(state, onBack = {}, onIllustrations = {}, onSpeak = {})
+            Box(Modifier.align(Alignment.BottomCenter)) {
+                BookBottomBar(
+                    state, bookmarked = true, compact = false, onBookmark = {}, onOrientation = {}, onSeek = {}, onOpenChapter = {}, onBrightness = {},
+                    onToc = {}, onSearch = {}, onNotes = {}, onSettings = {},
+                )
+            }
+        }
     }
 
     @Test fun lectorManga() {
