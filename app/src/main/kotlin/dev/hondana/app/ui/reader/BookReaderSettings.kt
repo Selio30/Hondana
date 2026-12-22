@@ -61,12 +61,9 @@ internal fun FloatingSettingsPanel(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        tonalElevation = 8.dp,
+        shape = RoundedCornerShape(28.dp),
         shadowElevation = 12.dp,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        // Con un color translúcido Material no sabe cuál toca encima y dejaba el título en negro.
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        color = MaterialTheme.colorScheme.surfaceContainer, // opaco: a poco que se transparente, el texto del libro estorba
         modifier = modifier.fillMaxWidth(0.76f).heightIn(max = 520.dp),
     ) {
         Column {
@@ -93,7 +90,7 @@ internal fun BookSettingsContent(
 ) {
     var tab by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxWidth()) {
-        PrimaryTabRow(selectedTabIndex = tab) {
+        PrimaryTabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
             listOf(stringResource(R.string.texto), stringResource(R.string.diseno), stringResource(R.string.tema)).forEachIndexed { i, title ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title, maxLines = 1) })
             }

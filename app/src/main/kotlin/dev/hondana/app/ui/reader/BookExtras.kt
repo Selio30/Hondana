@@ -180,7 +180,7 @@ internal fun ReadingFooter(
             val info = listOfNotNull(
                 if (currentPage != null && totalPages != null) "$currentPage/$totalPages" else null,
                 "${(progression * 100).toInt()}%",
-                remainingMinutes?.let { stringResource(R.string.m, it) },
+                remainingMinutes?.let { timeLeft(it) },
                 clockText.takeIf { it.isNotEmpty() },
                 batteryPct?.let { "$it%" },
             )

@@ -63,66 +63,44 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.hondana.app.data.ReaderOrientation
 import org.readium.r2.shared.ExperimentalReadiumApi
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.BrightnessMedium
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 
 // Barras superior, inferior y de lectura en voz alta del lector de novela.
 
+/** Arriba, solo lo que se lee y escucharlo: el título necesita el sitio. Lo demás está abajo, con su nombre. */
 @Composable
-internal fun BookTopBar(
-    state: BookUi,
-    brightness: Float?,
-    onBack: () -> Unit,
-    onBrightness: (Float?) -> Unit,
-    onSpeak: () -> Unit,
-    onIllustrations: () -> Unit,
-    onToc: () -> Unit,
-    onSettings: () -> Unit,
-    bookmarked: Boolean,
-    onBookmark: () -> Unit,
-    onNotes: () -> Unit,
-    onSearch: () -> Unit,
-) {
-    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.statusBarsPadding()) {
-            Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.volver)) }
-                Column(Modifier.weight(1f)) {
-                    Text(state.series?.title.orEmpty(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val pageStr = if (state.currentPage != null && state.totalPages != null) " · ${state.currentPage}/${state.totalPages}" else ""
-                    Text((state.sectionTitle ?: state.chapter?.title.orEmpty()) + pageStr, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (state.illustrations.isNotEmpty()) {
-                    IconButton(onClick = onIllustrations) { Icon(Icons.Filled.PhotoLibrary, contentDescription = stringResource(R.string.ilustraciones)) }
-                }
-                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.buscar)) }
-                IconButton(onClick = onSpeak) { Icon(Icons.Filled.Headphones, contentDescription = stringResource(R.string.leer_en_voz_alta)) }
-                IconButton(onClick = onToc) { Icon(Icons.AutoMirrored.Filled.List, contentDescription = stringResource(R.string.indice)) }
-                IconButton(onClick = onNotes) { Icon(Icons.Filled.FormatQuote, contentDescription = stringResource(R.string.citas_y_marcadores)) }
-                IconButton(onClick = onSettings) { Icon(Icons.Filled.TextFields, contentDescription = stringResource(R.string.ajustes_de_lectura)) }
+internal fun BookTopBar(state: BookUi, onBack: () -> Unit, onIllustrations: () -> Unit, onSpeak: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.statusBarsPadding().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.volver)) }
+            ReaderTitle(state.series?.title.orEmpty(), state.readingDetail())
+            if (state.illustrations.isNotEmpty()) {
+                IconButton(onClick = onIllustrations) { Icon(Icons.Filled.PhotoLibrary, contentDescription = stringResource(R.string.ilustraciones)) }
             }
-            // Barra de brillo rápida estilo ReadEra con botón Auto
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 0.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(
-                    onClick = { onBrightness(if (brightness == null) 0.5f else null) },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        Icons.Default.BrightnessAuto,
-                        stringResource(R.string.brillo_automatico),
-                        tint = if (brightness == null) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(alpha = 0.5f),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Slider(
-                    value = brightness ?: 0.5f,
-                    onValueChange = { onBrightness(it) },
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                )
-            }
+            IconButton(onClick = onSpeak) { Icon(Icons.Filled.Headphones, contentDescription = stringResource(R.string.leer_en_voz_alta)) }
         }
     }
+}
+
+/** El volumen y la sección que se está leyendo. De «No Game No Life, Vol. 5» queda «Vol. 5»: la serie ya está encima. */
+internal fun BookUi.readingDetail(): String {
+    val volume = chapter?.title.orEmpty().removePrefix(series?.title.orEmpty()).trim(' ', ',', ':', '·', '-', '–')
+    return listOf(volume, sectionTitle.orEmpty()).filter(String::isNotBlank).distinct().joinToString(" · ")
 }
 
 @Composable
@@ -199,78 +177,160 @@ internal fun ReturnPill(page: Int?, onReturn: () -> Unit, onStay: () -> Unit, mo
     }
 }
 
+/** Abajo: por dónde se va, con el avance y los volúmenes, y las herramientas con su nombre. [compact]: sin nombres, si no hay altura. */
 @Composable
-internal fun BottomBar(
+internal fun BookBottomBar(
+    state: BookUi,
+    bookmarked: Boolean,
+    compact: Boolean,
+    onBookmark: () -> Unit,
+    onOrientation: (ReaderOrientation) -> Unit,
+    onSeek: (Double) -> Unit,
+    onOpenChapter: (Long) -> Unit,
+    onBrightness: (Float?) -> Unit,
+    onToc: () -> Unit,
+    onSearch: () -> Unit,
+    onNotes: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    var brightness by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        ProgressPill(state, bookmarked, onBookmark, onOrientation, onSeek, onOpenChapter)
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.navigationBarsPadding()) {
+                AnimatedVisibility(brightness) { BrightnessRow(state.settings.brightness, onBrightness) }
+                Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+                    Tool(Icons.AutoMirrored.Filled.List, stringResource(R.string.indice), compact, onClick = onToc)
+                    Tool(Icons.Filled.Search, stringResource(R.string.buscar), compact, onClick = onSearch)
+                    Tool(Icons.Filled.FormatQuote, stringResource(R.string.citas), compact, onClick = onNotes)
+                    Tool(Icons.Filled.BrightnessMedium, stringResource(R.string.menu_brillo), compact, active = brightness) { brightness = !brightness }
+                    Tool(Icons.Filled.TextFields, stringResource(R.string.texto), compact, onClick = onSettings)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgressPill(
     state: BookUi,
     bookmarked: Boolean,
     onBookmark: () -> Unit,
     onOrientation: (ReaderOrientation) -> Unit,
     onSeek: (Double) -> Unit,
     onOpenChapter: (Long) -> Unit,
+) = Surface(
+    shape = RoundedCornerShape(28.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    shadowElevation = 6.dp,
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
 ) {
     var dragging by remember { mutableStateOf(false) }
     var value by remember { mutableFloatStateOf(0f) }
     val shown = if (dragging) value else state.progression.toFloat()
-    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val page = if (state.currentPage != null && state.totalPages != null) stringResource(R.string.de, state.currentPage, state.totalPages) else null
-                Text(
-                    listOfNotNull(page, "${(shown * 100).toInt()} %").joinToString(" · "),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.weight(1f),
+    Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OrientationButton(state.settings.orientation, onOrientation)
+            // Al arrastrar solo se sabe a qué parte del libro se va; la página y el tiempo son los de ahora.
+            val page = if (state.currentPage != null && state.totalPages != null) stringResource(R.string.de, state.currentPage, state.totalPages) else null
+            val left = state.remainingMinutes?.let { timeLeft(it) }
+            val percent = "${(shown * 100).toInt()} %"
+            Text(
+                if (dragging) percent else listOfNotNull(page, percent, left).joinToString(" · "),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            IconButton(onClick = onBookmark, modifier = Modifier.size(44.dp)) {
+                Icon(
+                    if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    if (bookmarked) stringResource(R.string.quitar_marcador) else stringResource(R.string.anadir_marcador),
+                    tint = if (bookmarked) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                    modifier = Modifier.size(22.dp),
                 )
-                Box {
-                    var oriMenu by remember { mutableStateOf(false) }
-                    IconButton(onClick = { oriMenu = true }, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            Icons.Default.ScreenRotation,
-                            stringResource(R.string.orientacion),
-                            tint = if (state.settings.orientation != ReaderOrientation.FREE) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    DropdownMenu(expanded = oriMenu, onDismissRequest = { oriMenu = false }) {
-                        ReaderOrientation.entries.forEach { o ->
-                            DropdownMenuItem(
-                                text = { Text(if (o == state.settings.orientation) "✓ ${o.label()}" else o.label()) },
-                                onClick = { oriMenu = false; onOrientation(o) },
-                            )
-                        }
-                    }
-                }
-                IconButton(onClick = onBookmark, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                        stringResource(R.string.marcador),
-                        tint = if (bookmarked) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
             }
-            Box(Modifier.fillMaxWidth()) {
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { state.previous?.let { onOpenChapter(it.id) } }, enabled = state.previous != null, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Filled.SkipPrevious, stringResource(R.string.volumen_anterior))
+            }
+            Box(Modifier.weight(1f)) {
                 Slider(
                     value = shown.coerceIn(0f, 1f),
                     onValueChange = { dragging = true; value = it },
                     onValueChangeFinished = { dragging = false; onSeek(value.toDouble()) },
                 )
-                if (state.chapterMarks.isNotEmpty()) {
-                    val markColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-                    Canvas(Modifier.fillMaxWidth().height(8.dp).align(Alignment.BottomCenter).padding(horizontal = 10.dp)) {
-                        for (m in state.chapterMarks) {
-                            drawCircle(markColor, radius = 2.5f, center = Offset(size.width * m, size.height / 2f))
-                        }
-                    }
-                }
+                ChapterMarks(state.chapterMarks, Modifier.align(Alignment.BottomCenter))
             }
-            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = { state.previous?.let { onOpenChapter(it.id) } }, enabled = state.previous != null) {
-                    Text(stringResource(R.string.volumen_anterior))
-                }
-                TextButton(onClick = { state.next?.let { onOpenChapter(it.id) } }, enabled = state.next != null) {
-                    Text(stringResource(R.string.siguiente_volumen))
-                }
+            IconButton(onClick = { state.next?.let { onOpenChapter(it.id) } }, enabled = state.next != null, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Filled.SkipNext, stringResource(R.string.siguiente_volumen))
             }
         }
+    }
+}
+
+/** Dónde empieza cada capítulo, bajo la barra de avance. */
+@Composable
+private fun ChapterMarks(marks: List<Float>, modifier: Modifier) {
+    if (marks.isEmpty()) return
+    val color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+    Canvas(modifier.fillMaxWidth().height(8.dp).padding(horizontal = 10.dp)) {
+        for (m in marks) drawCircle(color, radius = 2.5f, center = Offset(size.width * m, size.height / 2f))
+    }
+}
+
+@Composable
+private fun OrientationButton(orientation: ReaderOrientation, onOrientation: (ReaderOrientation) -> Unit) = Box {
+    var menu by remember { mutableStateOf(false) }
+    IconButton(onClick = { menu = true }, modifier = Modifier.size(44.dp)) {
+        Icon(
+            Icons.Default.ScreenRotation,
+            stringResource(R.string.orientacion),
+            tint = if (orientation != ReaderOrientation.FREE) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        ReaderOrientation.entries.forEach { o ->
+            DropdownMenuItem(
+                text = { Text(if (o == orientation) "✓ ${o.label()}" else o.label()) },
+                onClick = { menu = false; onOrientation(o) },
+            )
+        }
+    }
+}
+
+/** Brillo de la pantalla mientras se lee; en «Auto», el del móvil. */
+@Composable
+private fun BrightnessRow(brightness: Float?, onBrightness: (Float?) -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(start = 16.dp, end = 20.dp, top = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    FilterChip(
+        selected = brightness == null,
+        onClick = { onBrightness(if (brightness == null) 0.5f else null) },
+        label = { Text(stringResource(R.string.auto)) },
+        leadingIcon = { Icon(Icons.Default.BrightnessAuto, null, Modifier.size(18.dp)) },
+    )
+    Slider(value = brightness ?: 0.5f, onValueChange = { onBrightness(it) }, modifier = Modifier.weight(1f))
+}
+
+/** Herramienta del menú. [active]: está abierta. */
+@Composable
+private fun RowScope.Tool(icon: ImageVector, label: String, compact: Boolean, active: Boolean = false, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Box(
+            Modifier.size(width = 56.dp, height = 32.dp).clip(CircleShape).background(if (active) scheme.secondaryContainer else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, if (compact) label else null, tint = if (active) scheme.onSecondaryContainer else scheme.onSurfaceVariant) }
+        if (!compact) Text(label, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
