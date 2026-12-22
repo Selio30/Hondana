@@ -63,6 +63,10 @@ import dev.hondana.app.ui.label
 import dev.hondana.core.database.SeriesWithUnread
 import dev.hondana.core.database.cover
 import dev.hondana.core.model.MediaKind
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import dev.hondana.app.ui.FastScroller
+import dev.hondana.app.ui.position
+import androidx.compose.runtime.remember
 
 // Rejilla y lista de la biblioteca, portadas y distintivos.
 
@@ -93,8 +97,10 @@ internal fun LibraryGrid(
         else -> GridCells.Adaptive(112.dp)
     }
 
+    val grid = rememberLazyGridState()
     LazyVerticalGrid(
         columns = columns,
+        state = grid,
         contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -171,6 +177,12 @@ internal fun LibraryGrid(
             )
         }
     }
+    // Las series van al final de la cuadrícula, detrás de los filtros.
+    FastScroller(
+        list = remember(grid) { grid.position() },
+        label = { i -> items.getOrNull((i - (grid.layoutInfo.totalItemsCount - items.size)).coerceAtLeast(0))?.series?.title },
+        modifier = Modifier.padding(vertical = 8.dp),
+    )
 }
 
 /** Una serie de la biblioteca según la vista elegida, con distintivos estilo Mihon y extras ReadEra. */
