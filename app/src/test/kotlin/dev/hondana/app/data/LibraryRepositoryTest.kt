@@ -23,7 +23,7 @@ internal class PlainCipher : SecretCipher {
 }
 
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35], application = android.app.Application::class)
+@Config(sdk = [36], application = android.app.Application::class)
 class LibraryRepositoryTest {
 
     private lateinit var db: HondanaDatabase

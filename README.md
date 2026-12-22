@@ -47,7 +47,7 @@ Diseño completo en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
 ## Compilar
 
-Requisitos: JDK 17+ y Android SDK (o Android Studio).
+Requisitos: JDK 21+ y Android SDK (o Android Studio).
 
 ```bash
 ./gradlew test lintDebug assembleDebug
@@ -70,7 +70,7 @@ Opcional, para AniList: crear un cliente en <https://anilist.co/settings/develop
 
 ### Baseline Profile
 
-Con un móvil o emulador conectado (Android 13+ o root), `./gradlew :app:generateReleaseBaselineProfile` genera el perfil en `app/src/release/generated/baselineProfiles/`; hay que subirlo al repositorio. El generador instala una build de la app con el mismo `applicationId`: mejor en un emulador que en el móvil de uso diario. `./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest` mide el arranque con y sin perfil.
+Con un móvil o emulador conectado, `./gradlew :app:generateReleaseBaselineProfile` genera el perfil en `app/src/release/generated/baselineProfiles/`; hay que subirlo al repositorio. El generador instala una build de la app con el mismo `applicationId`: mejor en un emulador que en el móvil de uso diario. `./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest` mide el arranque con y sin perfil.
 
 ## Módulos
 

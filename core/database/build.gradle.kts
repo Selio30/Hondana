@@ -9,7 +9,7 @@ android {
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
-    defaultConfig { minSdk = 26 }
+    defaultConfig { minSdk = 36 }
     // Los esquemas exportados sirven a MigrationTestHelper en los tests (Robolectric).
     sourceSets["test"].assets.srcDir("$projectDir/schemas")
     testOptions { unitTests.isIncludeAndroidResources = true }

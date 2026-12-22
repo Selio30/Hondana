@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
@@ -36,22 +35,15 @@ object PageActions {
     /** Guarda en Imágenes/Hondana. Devuelve dónde ha quedado, para decírselo al usuario. */
     suspend fun save(context: Context, bitmap: Bitmap, name: String): String = withContext(Dispatchers.IO) {
         val fileName = "${name.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(80)}.jpg"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Hondana")
-            }
-            val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: throw IOException("No se pudo crear la imagen")
-            context.contentResolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-            "Imágenes/Hondana"
-        } else {
-            // Android 8 y 9: sin permiso de almacenamiento, en la carpeta de imágenes de la app.
-            val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "Hondana").apply { mkdirs() }
-            File(dir, fileName).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-            dir.absolutePath
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Hondana")
         }
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("No se pudo crear la imagen")
+        context.contentResolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        "Imágenes/Hondana"
     }
 
     /** Copia temporal compartible con otras apps (se sobrescribe cada vez). */

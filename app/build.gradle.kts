@@ -25,7 +25,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.hondana.app"
-        minSdk = 26
+        minSdk = 36 // Android 16: la app es para un móvil con Android 17.
         targetSdk = 37
         versionCode = (System.getenv("HONDANA_VERSION_CODE") ?: "1").toInt()
         versionName = "0.7.2"
@@ -67,7 +67,7 @@ android {
         }
     }
     compileOptions {
-        // Readium usa APIs de java.time y similares que necesitan desugaring en Android < 8.
+        // Lo exige Readium, aunque con este minSdk ya no hace nada.
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
