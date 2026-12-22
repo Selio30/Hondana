@@ -18,6 +18,7 @@ import dev.hondana.app.di.appModule
 import dev.hondana.app.widget.ContinueWidget
 import dev.hondana.core.database.HondanaDatabase
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -48,6 +49,12 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
             get<SettingsRepository>().autoBackup.distinctUntilChanged().collect { get<AutoBackup>().schedule(it) }
         }
         // Series de Suwayomi en la biblioteca: al arrancar se aplica el ajuste; al cambiarlo se refresca
+        // «Solo wifi» se aplica también a lo que ya está en la cola.
+        get<CoroutineScope>().launch {
+            get<SettingsRepository>().downloads.map { it.onlyWifi }.distinctUntilChanged().drop(1).collect {
+                runCatchingCancellable { get<DownloadRepository>().restart() }
+            }
+        }
         // (volver a mostrarlas necesita saber cuáles siguen en Suwayomi).
         get<CoroutineScope>().launch {
             var first = true

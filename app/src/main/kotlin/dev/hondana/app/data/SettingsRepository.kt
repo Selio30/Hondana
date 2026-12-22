@@ -120,6 +120,20 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
 
     suspend fun saveAutoBackup(prefs: AutoBackupPrefs) {
         context.settingsStore.edit { it[AUTO_BACKUP] = json.encodeToString(AutoBackupPrefs.serializer(), prefs) }
+    /** Cola de descargas en pausa. Aparte de [DownloadPrefs] para que no viaje en las copias de seguridad. */
+    val downloadsPaused: Flow<Boolean> = context.settingsStore.data.map { it[DOWNLOADS_PAUSED] ?: false }
+
+    suspend fun setDownloadsPaused(paused: Boolean) {
+        context.settingsStore.edit { it[DOWNLOADS_PAUSED] = paused }
+    }
+
+    /** Apunta que se ha pedido permiso para los avisos. Devuelve false si ya se había pedido antes. */
+    suspend fun claimNotificationRequest(): Boolean {
+        var first = false
+        context.settingsStore.edit { first = it[NOTIFICATIONS_ASKED] != true; it[NOTIFICATIONS_ASKED] = true }
+        return first
+    }
+
     }
 
     suspend fun save(s: ServerSettings) {
@@ -191,3 +205,5 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }
 }
+        val DOWNLOADS_PAUSED = booleanPreferencesKey("downloads_paused")
+        val NOTIFICATIONS_ASKED = booleanPreferencesKey("notifications_asked")

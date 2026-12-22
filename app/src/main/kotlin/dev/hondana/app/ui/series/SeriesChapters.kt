@@ -199,7 +199,7 @@ internal fun ChapterRow(
                 if (chapter.sourceId != LocalLibrary.SOURCE_ID) {
                     if (chapter.downloadedPath != null) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.borrar_descarga)) }, onClick = { menu = false; onDeleteDownload() })
-                    } else if (download == null || download == DownloadState.Failed) {
+                    } else if (download == null || download is DownloadState.Failed) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.descargar)) }, onClick = { menu = false; onDownload() })
                     }
                 }
@@ -262,7 +262,7 @@ internal fun DownloadButton(
             state == DownloadState.Queued -> IconButton(onClick = onCancel) {
                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
             }
-            state == DownloadState.Failed -> IconButton(onClick = onDownload) {
+            state is DownloadState.Failed -> IconButton(onClick = onDownload) {
                 Icon(Icons.Outlined.ErrorOutline, stringResource(R.string.error_al_descargar_reintentar), tint = MaterialTheme.colorScheme.error)
             }
             else -> IconButton(onClick = onDownload) { Icon(Icons.Outlined.Download, stringResource(R.string.descargar)) }

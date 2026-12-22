@@ -55,6 +55,7 @@ import dev.hondana.app.ui.settings.SettingsScreen
 import dev.hondana.app.ui.stats.StatsScreen
 import dev.hondana.core.database.HondanaDatabase
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
@@ -77,6 +78,9 @@ object OpenRequests {
 
     /** Género pedido desde la ficha de serie para filtrar la biblioteca. */
     val genre = MutableStateFlow<String?>(null)
+    /** Abrir Descargas (se ha tocado su aviso). */
+    val downloads = MutableStateFlow(false)
+
 
     /** Abre la serie por el capítulo que toca leer. */
     suspend fun continueSeries(db: HondanaDatabase, seriesId: Long) {
@@ -175,7 +179,13 @@ private fun onSettingsOrFallback(cb: () -> Unit) = cb
 @Composable
 fun HondanaNavHost() {
     val nav = rememberNavController()
-    // Peticiones de abrir el lector que llegan de fuera (el widget o abrir último al iniciar).
+    // Peticiones que llegan de fuera: abrir Descargas (su aviso) o el lector (el widget o abrir último al iniciar).
+    LaunchedEffect(nav) {
+        OpenRequests.downloads.filter { it }.collect {
+            OpenRequests.downloads.value = false
+            nav.navigate(DownloadsRoute) { launchSingleTop = true }
+        }
+    }
     LaunchedEffect(nav) {
         OpenRequests.reader.filterNotNull().collect { (seriesId, chapterId) ->
             OpenRequests.reader.value = null

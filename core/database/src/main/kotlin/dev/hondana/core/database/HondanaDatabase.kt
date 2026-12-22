@@ -508,6 +508,73 @@ interface CategoryDao {
     suspend fun unlink(seriesId: Long, categoryId: Long)
 }
 
+/**
+ * Cola de descargas: los capítulos que faltan por bajar, en orden de llegada. Está en la base de datos para que
+ * no se pierda si Android cierra la app o se apaga el móvil.
+ */
+@Entity(tableName = "download_queue", indices = [Index("chapterId", unique = true)])
+data class DownloadQueueEntity(
+    @PrimaryKey(autoGenerate = true) val position: Long = 0,
+    val chapterId: Long,
+    /** Por qué no se pudo bajar tras varios intentos; null = pendiente. */
+    val error: String? = null,
+)
+
+/** Capítulo pendiente de bajar y el servidor del que sale. */
+data class PendingDownload(val chapterId: Long, val sourceId: String)
+
+/** Capítulo de la cola con su serie, para enseñarlo. */
+data class QueuedChapter(
+    @Embedded val chapter: ChapterEntity,
+    val seriesTitle: String,
+    val seriesCover: String?,
+    val error: String?,
+)
+
+@Dao
+interface DownloadQueueDao {
+    @Query("SELECT * FROM download_queue ORDER BY position")
+    fun observe(): Flow<List<DownloadQueueEntity>>
+
+    @Query(
+        """
+        SELECT c.*, s.title AS seriesTitle, COALESCE(s.customCover, s.volumeCover, s.coverUrl) AS seriesCover, q.error AS error
+        FROM download_queue q JOIN chapter c ON c.id = q.chapterId JOIN series s ON s.id = c.seriesId
+        ORDER BY q.position
+        """,
+    )
+    fun observeWithSeries(): Flow<List<QueuedChapter>>
+
+    /** Lo que falta por bajar, en orden. No cuenta los capítulos que ya no existen. */
+    @Query(
+        """
+        SELECT q.chapterId AS chapterId, c.sourceId AS sourceId FROM download_queue q JOIN chapter c ON c.id = q.chapterId
+        WHERE q.error IS NULL ORDER BY q.position
+        """,
+    )
+    suspend fun pending(): List<PendingDownload>
+
+    /** Añade al final. Los que ya estaban conservan su sitio. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun add(items: List<DownloadQueueEntity>)
+
+    @Query("UPDATE download_queue SET error = :error WHERE chapterId = :chapterId")
+    suspend fun setError(chapterId: Long, error: String)
+
+    /** Vuelve a dejar pendientes los fallidos de [chapterIds] (como mucho 999, por el límite de SQLite). */
+    @Query("UPDATE download_queue SET error = NULL WHERE error IS NOT NULL AND chapterId IN (:chapterIds)")
+    suspend fun retry(chapterIds: List<Long>)
+
+    @Query("UPDATE download_queue SET error = NULL WHERE error IS NOT NULL")
+    suspend fun retryFailed()
+
+    @Query("DELETE FROM download_queue WHERE chapterId = :chapterId")
+    suspend fun remove(chapterId: Long)
+
+    @Query("DELETE FROM download_queue")
+    suspend fun clear()
+}
+
 @Dao
 interface AnnotationDao {
     @Query("SELECT * FROM annotation WHERE chapterId = :chapterId ORDER BY createdAtEpochMs")
@@ -568,8 +635,9 @@ abstract class ReadingLogDao {
     entities = [
         SeriesEntity::class, ChapterEntity::class, SyncQueueEntity::class, TrackLinkEntity::class,
         CategoryEntity::class, SeriesCategoryEntity::class, AnnotationEntity::class, ReadingLogEntity::class,
+        DownloadQueueEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
     autoMigrations = [
         // v2: título y totales de la entrada del tracker, para mostrarlos sin conexión.
@@ -580,6 +648,8 @@ abstract class ReadingLogDao {
         AutoMigration(from = 3, to = 4),
         // v5: portada del volumen que se está leyendo.
         AutoMigration(from = 4, to = 5),
+        // v6: cola de descargas.
+        AutoMigration(from = 5, to = 6),
     ],
 )
 abstract class HondanaDatabase : RoomDatabase() {
@@ -590,4 +660,5 @@ abstract class HondanaDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun annotationDao(): AnnotationDao
     abstract fun readingLogDao(): ReadingLogDao
+    abstract fun downloadQueueDao(): DownloadQueueDao
 }

@@ -49,6 +49,13 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
+import dev.hondana.app.data.ChapterDownloader
+import dev.hondana.app.data.DownloadJobs
+import dev.hondana.app.data.DownloadNotices
+import dev.hondana.app.data.DownloadRunner
+import dev.hondana.app.data.DownloadStarter
+import dev.hondana.app.data.isServerDown
+import kotlinx.coroutines.flow.first
 
 const val MAL_REDIRECT_URI = "hondana://mal-auth"
 
@@ -75,7 +82,22 @@ val appModule = module {
     single { ReadingTracker(get<HondanaDatabase>().readingLogDao(), get()) }
     single { Backup(androidContext(), get(), get()) }
     single { AutoBackup(androidContext(), get(), get()) }
-    single { DownloadRepository(androidContext(), get(), get(), get(), get(), get()) }
+    single { ChapterDownloader(androidContext(), get(), get(), get(), get()) }
+    single {
+        val settings = get<SettingsRepository>()
+        val sources = get<SourceManager>()
+        val downloader = get<ChapterDownloader>()
+        DownloadRunner(
+            queue = get<HondanaDatabase>().downloadQueueDao(),
+            maxConcurrent = { settings.downloads.first().maxConcurrent },
+            isPaused = { settings.downloadsPaused.first() },
+            isServerDown = { sources.await(it)?.ping()?.exceptionOrNull()?.isServerDown() == true },
+            download = downloader::download,
+        )
+    }
+    single { DownloadNotices(androidContext()) }
+    single<DownloadStarter> { DownloadJobs(androidContext(), get(), get()) }
+    single { DownloadRepository(get(), get(), get(), get(), get(), get()) }
 
     single<MalTokenStore> { DataStoreMalTokenStore(androidContext(), get()) }
     single { MalOAuth(BuildConfig.MAL_CLIENT_ID, MAL_REDIRECT_URI, get()) }

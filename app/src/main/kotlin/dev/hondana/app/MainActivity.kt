@@ -1,7 +1,9 @@
 package dev.hondana.app
 
 import dev.hondana.core.model.runCatchingCancellable
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -14,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hondana.app.data.AppLock
 import dev.hondana.app.data.AppPrefs
+import dev.hondana.app.data.DownloadNotices
+import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.ProgressRepository
 import dev.hondana.app.data.SecurityPrefs
 import dev.hondana.app.data.SettingsRepository
@@ -21,9 +25,12 @@ import kotlinx.coroutines.flow.first
 import dev.hondana.app.ui.LockScreen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.commitNow
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withStarted
 import android.widget.Toast
 import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.LibraryUpdates
@@ -51,6 +58,8 @@ class MainActivity : FragmentActivity() {
     private val db: HondanaDatabase by inject()
     private val settings: SettingsRepository by inject()
     private val progress: ProgressRepository by inject()
+    private val downloads: DownloadRepository by inject()
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private var security = SecurityPrefs()
 
     /**
@@ -69,6 +78,7 @@ class MainActivity : FragmentActivity() {
         removeRestoredReaders()
         enableEdgeToEdge()
         val hasDeepLink = intent?.action == LibraryUpdates.ACTION_OPEN_UPDATES ||
+            intent?.action == DownloadNotices.ACTION_OPEN_DOWNLOADS ||
             intent?.action == ContinueWidget.ACTION_CONTINUE ||
             intent?.data != null
         handleIntent(intent)
@@ -84,6 +94,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             settings.app.collect { progress.incognito = it.incognito }
         }
+        lifecycleScope.launch { askNotificationsOnFirstDownload() }
         if (savedInstanceState == null && !hasDeepLink) {
             lifecycleScope.launch {
                 if (settings.app.first().openLastOnStart) {
@@ -134,6 +145,21 @@ class MainActivity : FragmentActivity() {
         if (AppLock.shouldLock(security, System.currentTimeMillis())) AppLock.locked.value = true
     }
 
+    /** Android solo deja arrancar las descargas con la app a la vista: aquí ya lo está. */
+    override fun onResume() {
+        super.onResume()
+        lifecycleScope.launch { runCatchingCancellable { downloads.resume() } }
+    }
+
+    /** El progreso de las descargas se ve en un aviso: el permiso se pide una vez, con la primera descarga. */
+    private suspend fun askNotificationsOnFirstDownload() {
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) return
+        downloads.observeStates().first { it.isNotEmpty() }
+        withStarted { }
+        if (settings.claimNotificationRequest()) askNotifications.launch(permission)
+    }
+
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) AppLock.onBackground(System.currentTimeMillis())
@@ -149,6 +175,11 @@ class MainActivity : FragmentActivity() {
         if (intent?.action == LibraryUpdates.ACTION_OPEN_UPDATES) {
             intent.action = null
             OpenRequests.tab.value = HomeTab.UPDATES
+            return
+        }
+        if (intent?.action == DownloadNotices.ACTION_OPEN_DOWNLOADS) {
+            intent.action = null
+            OpenRequests.downloads.value = true
             return
         }
         if (intent?.action == ContinueWidget.ACTION_CONTINUE) {

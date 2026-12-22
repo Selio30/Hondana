@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,15 +46,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.DownloadState
-import dev.hondana.core.database.ChapterEntity
-import dev.hondana.core.database.HondanaDatabase
-import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.database.cover
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-
-private data class QueueEntry(val chapter: ChapterEntity, val series: SeriesEntity, val state: DownloadState)
 
 /** Pantalla de cola de descargas activas (estilo Mihon). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,32 +56,10 @@ private data class QueueEntry(val chapter: ChapterEntity, val series: SeriesEnti
 fun DownloadsScreen(
     onBack: () -> Unit,
     downloads: DownloadRepository = koinInject(),
-    db: HondanaDatabase = koinInject(),
 ) {
     val scope = rememberCoroutineScope()
-    val paused by downloads.paused.collectAsStateWithLifecycle()
-    val queueFlow = androidx.compose.runtime.remember(downloads, db) {
-        combine(downloads.observeStates(), db.seriesDao().observeLibrary()) { states, _ ->
-            states.entries.mapNotNull { (chapterId, state) ->
-                val ch = db.chapterDao().get(chapterId) ?: return@mapNotNull null
-                val s = db.seriesDao().get(ch.seriesId) ?: return@mapNotNull null
-                QueueEntry(ch, s, state)
-            }.sortedWith(
-                compareBy<QueueEntry>(
-                    {
-                        when (it.state) {
-                            is DownloadState.Running -> 0
-                            DownloadState.Queued -> 1
-                            DownloadState.Failed -> 2
-                        }
-                    },
-                    { it.series.title.lowercase() },
-                    { it.chapter.number },
-                ),
-            )
-        }
-    }
-    val queue by queueFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val paused by remember { downloads.paused }.collectAsStateWithLifecycle(initialValue = false)
+    val queue by remember { downloads.observeQueue() }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Scaffold(
         topBar = {
@@ -95,8 +67,13 @@ fun DownloadsScreen(
                 title = { Text(if (queue.isEmpty()) stringResource(R.string.descargas) else stringResource(R.string.descargas_2, queue.size)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) } },
                 actions = {
+                    if (queue.count { it.state is DownloadState.Failed } > 1) {
+                        IconButton(onClick = { scope.launch { downloads.retryFailed() } }) {
+                            Icon(Icons.Default.Refresh, stringResource(R.string.reintentar_las_que_fallaron))
+                        }
+                    }
                     if (queue.isNotEmpty()) {
-                        IconButton(onClick = { downloads.cancelAll() }) {
+                        IconButton(onClick = { scope.launch { downloads.cancelAll() } }) {
                             Icon(Icons.Default.DeleteSweep, stringResource(R.string.cancelar_toda_la_cola))
                         }
                     }
@@ -123,13 +100,13 @@ fun DownloadsScreen(
                     ListItem(
                         leadingContent = {
                             AsyncImage(
-                                model = entry.series.cover,
+                                model = entry.cover,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.width(42.dp).height(62.dp).clip(RoundedCornerShape(6.dp)),
                             )
                         },
-                        headlineContent = { Text(entry.series.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        headlineContent = { Text(entry.seriesTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
                             Column {
                                 Text(entry.chapter.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -146,8 +123,8 @@ fun DownloadsScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    DownloadState.Failed -> Text(
-                                        stringResource(R.string.error_al_descargar),
+                                    is DownloadState.Failed -> Text(
+                                        stringResource(R.string.error_al_descargar_motivo, st.reason),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                     )
@@ -156,12 +133,12 @@ fun DownloadsScreen(
                         },
                         trailingContent = {
                             Row {
-                                if (entry.state == DownloadState.Failed) {
+                                if (entry.state is DownloadState.Failed) {
                                     IconButton(onClick = { scope.launch { downloads.enqueue(listOf(entry.chapter)) } }) {
                                         Icon(Icons.Default.Refresh, stringResource(R.string.reintentar))
                                     }
                                 }
-                                IconButton(onClick = { downloads.cancel(entry.chapter) }) {
+                                IconButton(onClick = { scope.launch { downloads.cancel(entry.chapter) } }) {
                                     Icon(Icons.Default.Close, stringResource(R.string.cancelar))
                                 }
                             }
