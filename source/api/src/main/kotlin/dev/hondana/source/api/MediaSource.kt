@@ -43,6 +43,12 @@ interface MediaSource {
 
     /** Cabeceras que Coil debe enviar para portadas y páginas de esta fuente. */
     fun imageHeaders(): Map<String, String> = emptyMap()
+
+    /**
+     * Dirección con la que pedir una portada. La que se guarda (base de datos, copias de seguridad…)
+     * no lleva credenciales; si el servidor las quiere en la URL, se añaden aquí, justo al pedirla.
+     */
+    fun authorizeImageUrl(url: String): String = url
 }
 
 enum class SourceCapability {

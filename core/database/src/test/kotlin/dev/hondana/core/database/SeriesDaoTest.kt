@@ -48,6 +48,18 @@ class SeriesDaoTest {
         assertEquals(listOf("Frieren (nuevo título)"), dao.observeLibrary().first().map { it.series.title })
     }
 
+    @Test fun `quita la API key de las portadas guardadas por versiones anteriores`() = runTest {
+        dao.insert(series("kavita", "1", "Frieren").copy(coverUrl = "https://k/api/Image/series-cover?seriesId=1&apiKey=abc"))
+        dao.insert(series("kavita", "2", "Mashle").copy(coverUrl = "https://k/api/Image/series-cover?seriesId=2"))
+        dao.insert(series("local", "3", "Sin portada"))
+
+        dao.removeCoverKeys()
+
+        assertEquals("https://k/api/Image/series-cover?seriesId=1", dao.find("kavita", "1")!!.coverUrl)
+        assertEquals("https://k/api/Image/series-cover?seriesId=2", dao.find("kavita", "2")!!.coverUrl)
+        assertEquals(null, dao.find("local", "3")!!.coverUrl)
+    }
+
     @Test fun `lo que sale de la biblioteca no aparece en seguir leyendo`() = runTest {
         dao.syncSource("kavita", listOf(series("kavita", "1", "Frieren")))
         dao.syncSource("suwayomi", listOf(series("suwayomi", "9", "Frieren")))

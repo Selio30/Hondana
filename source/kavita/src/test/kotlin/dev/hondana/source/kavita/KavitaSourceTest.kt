@@ -58,6 +58,18 @@ class KavitaSourceTest {
         assertTrue(page.items[0].coverUrl!!.contains("seriesId=10"))
     }
 
+    @Test fun `la API key no va en la portada que se guarda y se añade al pedirla`() = runTest {
+        val base = server.url("/").toString()
+        val source = KavitaSource(KavitaConfig("k1", "Kavita", base, "clave-secreta"), OkHttpClient())
+        val stored = source.getSeries(library = null, page = 1).items[0].coverUrl!!
+        assertFalse(stored.contains("clave-secreta"))
+
+        assertEquals("$stored&apiKey=clave-secreta", source.authorizeImageUrl(stored))
+        // Una dirección antigua con otra clave se pide con la actual, y las ajenas no se tocan.
+        assertEquals("$stored&apiKey=clave-secreta", source.authorizeImageUrl("$stored&apiKey=vieja"))
+        assertEquals("https://otro.sitio/api/Image/x", source.authorizeImageUrl("https://otro.sitio/api/Image/x"))
+    }
+
     @Test fun `cabecera de paginacion`() {
         assertTrue(KavitaSource.hasNextPage("""{"totalPages":3}""", 1, 50))
         assertFalse(KavitaSource.hasNextPage("""{"totalPages":3}""", 3, 50))

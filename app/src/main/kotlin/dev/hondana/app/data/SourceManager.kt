@@ -17,7 +17,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /** Construye las fuentes activas a partir de los ajustes y las mantiene actualizadas. */
 class SourceManager(settings: SettingsRepository, private val http: OkHttpClient) {
@@ -60,12 +63,24 @@ class SourceManager(settings: SettingsRepository, private val http: OkHttpClient
 
     suspend fun await(id: String): MediaSource? = awaitSources().firstOrNull { it.id == id }
 
-    /** Cabeceras de autenticación para una URL de imagen, según el servidor al que pertenezca. */
-    fun imageHeadersFor(url: String): Map<String, String> =
-        entries.value?.firstOrNull { url.startsWith(it.baseUrl) }?.source?.imageHeaders().orEmpty()
+    /**
+     * Añade a la petición de una imagen las credenciales del servidor al que pertenezca.
+     * Bloquea hasta que se leen los ajustes (el widget pide portadas nada más arrancar el proceso):
+     * llamar solo desde los hilos de OkHttp.
+     */
+    fun authorizeImage(request: Request): Request {
+        val url = request.url.toString()
+        val active = entries.value ?: runBlocking { withTimeoutOrNull(SETTINGS_TIMEOUT_MS) { entries.filterNotNull().first() } }
+        val source = active?.firstOrNull { url.startsWith(it.baseUrl) }?.source ?: return request
+        return request.newBuilder()
+            .url(source.authorizeImageUrl(url))
+            .apply { source.imageHeaders().forEach { (k, v) -> header(k, v) } }
+            .build()
+    }
 
     companion object {
         const val KAVITA_ID = "kavita"
         const val SUWAYOMI_ID = "suwayomi"
+        private const val SETTINGS_TIMEOUT_MS = 3_000L
     }
 }

@@ -235,7 +235,13 @@ class KavitaSource(
         if (!response.isSuccessful) throw HttpException(response)
     }
 
-    fun coverUrl(seriesId: Int): String = "$baseUrl/api/Image/series-cover?seriesId=$seriesId&apiKey=${config.apiKey}"
+    /** Sin API key: esta dirección se guarda y viaja en las copias (ver [authorizeImageUrl]). */
+    fun coverUrl(seriesId: Int): String = "$baseUrl/api/Image/series-cover?seriesId=$seriesId"
+
+    override fun authorizeImageUrl(url: String): String {
+        if (!url.startsWith("$baseUrl/api/Image/")) return url
+        return url.toHttpUrl().newBuilder().setQueryParameter("apiKey", config.apiKey).build().toString()
+    }
 
     private fun KavitaSeriesDto.toSeries(kind: MediaKind?): Series = Series(
         key = RemoteKey(this@KavitaSource.id, "$libraryId/$id"),

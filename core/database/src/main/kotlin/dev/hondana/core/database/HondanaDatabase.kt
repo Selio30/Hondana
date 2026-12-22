@@ -269,6 +269,10 @@ abstract class SeriesDao {
     @Query("UPDATE series SET lastReadAtEpochMs = :at WHERE id = :id")
     abstract suspend fun touchRead(id: Long, at: Long)
 
+    /** Quita la API key de las portadas guardadas por versiones anteriores (era siempre el último parámetro). */
+    @Query("UPDATE series SET coverUrl = substr(coverUrl, 1, instr(coverUrl, '&apiKey=') - 1) WHERE instr(coverUrl, '&apiKey=') > 0")
+    abstract suspend fun removeCoverKeys()
+
     /**
      * Sincroniza la biblioteca remota de una fuente: inserta nuevas, actualiza las existentes
      * (conservando datos locales como el modo de lectura) y saca de la biblioteca las que ya no están.

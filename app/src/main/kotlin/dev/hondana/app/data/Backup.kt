@@ -73,7 +73,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
             series = series.map { s ->
                 val seriesChapters = chapters[s.id].orEmpty()
                 BSeries(
-                    sourceId = s.sourceId, remoteId = s.remoteId, title = s.title, kind = s.kind.name, coverUrl = s.coverUrl,
+                    sourceId = s.sourceId, remoteId = s.remoteId, title = s.title, kind = s.kind.name, coverUrl = s.coverUrl?.let(::withoutKey),
                     readingStatus = s.readingStatus?.name, favorite = s.favorite, readingMode = s.readingMode?.name,
                     addedAtEpochMs = s.addedAtEpochMs, lastReadAtEpochMs = s.lastReadAtEpochMs,
                     notes = s.notes, readerProfile = s.readerProfile, chapterPrefs = s.chapterPrefs,
@@ -139,7 +139,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                 } else {
                     db.seriesDao().insert(
                         SeriesEntity(
-                            sourceId = b.sourceId, remoteId = b.remoteId, title = b.title, kind = kind, coverUrl = b.coverUrl,
+                            sourceId = b.sourceId, remoteId = b.remoteId, title = b.title, kind = kind, coverUrl = b.coverUrl?.let(::withoutKey),
                             readingStatus = enumOrNull<ReadingStatus>(b.readingStatus), favorite = b.favorite,
                             readingMode = enumOrNull<ReadingMode>(b.readingMode), addedAtEpochMs = b.addedAtEpochMs,
                             lastReadAtEpochMs = b.lastReadAtEpochMs, notes = b.notes,
@@ -211,6 +211,10 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
         val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
         fun fileName(now: java.time.LocalDate = java.time.LocalDate.now()) = "hondana-$now.hondana"
+
+        /** Las copias no llevan claves: quita la API key de una dirección (las copias antiguas la incluían). */
+        fun withoutKey(url: String): String =
+            url.replace(Regex("([?&])apiKey=[^&]*&?", RegexOption.IGNORE_CASE), "$1").trimEnd('?', '&')
 
         /** Lo leído y la página más avanzada ganan. */
         fun mergeChapter(have: ChapterEntity, c: BChapter): ChapterEntity {

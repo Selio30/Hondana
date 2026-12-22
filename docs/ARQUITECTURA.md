@@ -201,6 +201,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - La API key de Kavita, la contraseña de Suwayomi y los tokens de MAL se guardan cifrados con **AES-256-GCM** usando una clave del **Android Keystore** (`hondana_secrets`, no exportable). Formato `enc1:` + Base64(IV + texto cifrado), en DataStore.
 - Los valores antiguos en texto plano se cifran solos al arrancar la app (`encryptLegacySecrets`). Si la clave se pierde (p. ej. restaurar en otro móvil), el valor se descarta y se pide de nuevo, sin fallar.
 - Nunca se escriben secretos en logs.
+- Kavita exige la API key en la URL de las portadas, pero la dirección se guarda **sin ella**: `SourceManager.authorizeImage` la añade justo al pedir cada imagen. Hasta la 0.7.1 iba dentro y, con ella, en las copias de seguridad; al arrancar se limpia la base de datos (`removeCoverKeys`) y `Backup` la quita al exportar y al restaurar copias antiguas.
 - HTTP sin cifrar solo en la red local (ver §4.4), así la API key de Kavita o la contraseña de Suwayomi no salen en claro a Internet.
 - Copia automática de Android con reglas propias (`backup_rules.xml` y `data_extraction_rules.xml`): se copian base de datos, ajustes, portadas y fuentes; se excluyen la caché de EPUB, las descargas, las copias de archivos del móvil (solo viajan en la transferencia directa entre móviles) y los tokens de MAL, que no se podrían descifrar.
 - El `client_id` de MAL y cualquier secreto van en `local.properties` (ignorado por git).

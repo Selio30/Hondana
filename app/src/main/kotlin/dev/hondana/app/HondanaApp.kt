@@ -37,6 +37,8 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
         // Versiones anteriores guardaban API key y contraseña en claro: se cifran una sola vez.
         get<CoroutineScope>().launch { runCatchingCancellable { get<SettingsRepository>().encryptLegacySecrets() }
             runCatchingCancellable { get<DownloadRepository>().deleteReadIfEnabled() } }
+        // Hasta la 0.7.1 la dirección de las portadas de Kavita se guardaba con la API key dentro.
+        get<CoroutineScope>().launch { runCatchingCancellable { get<HondanaDatabase>().seriesDao().removeCoverKeys() } }
         // Comprobación periódica de capítulos nuevos: se reprograma al cambiar sus ajustes.
         get<CoroutineScope>().launch {
             get<SettingsRepository>().updates.distinctUntilChanged().collect { get<LibraryUpdates>().schedule(it) }
@@ -70,13 +72,7 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         val sources: SourceManager = get()
         val client = get<OkHttpClient>().newBuilder()
-            .addInterceptor { chain ->
-                val request = chain.request()
-                val headers = sources.imageHeadersFor(request.url.toString())
-                chain.proceed(
-                    request.newBuilder().apply { headers.forEach { (k, v) -> header(k, v) } }.build(),
-                )
-            }
+            .addInterceptor { chain -> chain.proceed(sources.authorizeImage(chain.request())) }
             .build()
         return ImageLoader.Builder(context)
             .components {
