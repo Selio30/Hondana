@@ -46,6 +46,7 @@ import dev.hondana.core.database.SeriesWithUnread
 import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingStatus
 import java.util.Locale
+import dev.hondana.app.data.Genres
 
 // Hoja de opciones (filtros, orden, vista) y exploración por autores, formatos y géneros.
 
@@ -225,7 +226,7 @@ internal fun exploreKeys(item: SeriesWithUnread, mode: LibraryExplore): List<Str
     LibraryExplore.SERIES -> listOf(item.series.title)
     LibraryExplore.AUTHORS -> item.series.authors.split(',').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("Autor desconocido") }
     LibraryExplore.FORMATS -> listOf(if (item.series.kind == MediaKind.MANGA) "Manga / Cómic" else "Novela ligera (EPUB)")
-    LibraryExplore.COLLECTIONS -> item.series.genres.split(',').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("Sin género") }
+    LibraryExplore.COLLECTIONS -> Genres.of(item.series.genres).ifEmpty { listOf("Sin género") }
 }
 
 /**
