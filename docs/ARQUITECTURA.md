@@ -291,3 +291,4 @@ Revisión directa de Mihon y ReadEra en dispositivo físico para completar la pa
 1. Abrir la carpeta en Android Studio (o `./gradlew assembleDebug`).
 2. Opcional: añadir `mal.clientId=TU_CLIENT_ID` y `anilist.clientId=TU_CLIENT_ID` a `local.properties`.
 3. Instalar en el móvil y configurar servidores en **Ajustes**.
+4. La variante `debug` es una app aparte (`dev.hondana.app.debug`, «Hondana (pruebas)») con sus propios datos: probar cambios no toca la de uso diario.

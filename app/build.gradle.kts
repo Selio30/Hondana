@@ -46,6 +46,11 @@ android {
     }
 
     buildTypes {
+        // La versión de depuración es una app aparte: probarla no toca la de uso diario ni sus datos.
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             // Sin clave configurada (forks, PRs) se firma con la clave de depuración para que compile igual.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")

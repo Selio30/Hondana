@@ -53,6 +53,8 @@ Requisitos: JDK 17+ y Android SDK (o Android Studio).
 ./gradlew test lintDebug assembleDebug
 ```
 
+La versión `debug` se instala como app aparte («Hondana (pruebas)»), sin tocar la de uso diario ni sus datos.
+
 ### Firma
 
 Las versiones publicadas se firman siempre con la misma clave, para poder actualizar la app sin desinstalarla.
