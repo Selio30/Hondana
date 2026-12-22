@@ -26,7 +26,7 @@ jobs:
           distribution: temurin
           java-version: 21   # Robolectric lo pide para simular Android 16
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Configurar local.properties
         env:
