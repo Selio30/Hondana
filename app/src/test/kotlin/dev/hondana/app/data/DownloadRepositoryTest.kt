@@ -118,4 +118,23 @@ class DownloadRepositoryTest {
         assertEquals(emptyList<QueueItem>(), downloads.observeQueue().first())
         assertFalse(downloads.paused.first())
     }
+
+    @Test fun `una serie se puede bajar antes o dejar para el final`() = runBlocking {
+        val (downloads, _) = repository()
+        val berserk = chapters(1, 2)
+        val frieren = chapters(3, 4, source = "suwayomi")
+        downloads.enqueue(berserk + frieren)
+        suspend fun order() = downloads.observeQueue().first().map { it.chapter.number.toInt() }
+
+        downloads.move(frieren.map { it.id }, first = true)
+        assertEquals(listOf(3, 4, 1, 2), order())
+        downloads.move(listOf(berserk[1].id), first = true)
+        assertEquals(listOf(2, 3, 4, 1), order())
+        downloads.move(frieren.map { it.id }, first = false)
+        assertEquals(listOf(2, 1, 3, 4), order())
+        // Lo que se añade después sigue yendo al final.
+        val more = chapters(5, source = "otro")
+        downloads.enqueue(more)
+        assertEquals(listOf(2, 1, 3, 4, 5), order())
+    }
 }

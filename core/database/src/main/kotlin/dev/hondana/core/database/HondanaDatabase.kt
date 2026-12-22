@@ -586,6 +586,20 @@ interface DownloadQueueDao {
 
     @Query("DELETE FROM download_queue")
     suspend fun clear()
+
+    @Query("SELECT * FROM download_queue ORDER BY position")
+    suspend fun all(): List<DownloadQueueEntity>
+
+    @Insert
+    suspend fun insertAll(items: List<DownloadQueueEntity>)
+
+    /** Deja la cola en el orden que diga [order]. */
+    @Transaction
+    suspend fun reorder(order: (List<DownloadQueueEntity>) -> List<DownloadQueueEntity>) {
+        val sorted = order(all())
+        clear()
+        insertAll(sorted.mapIndexed { i, item -> item.copy(position = i + 1L) })
+    }
 }
 
 @Dao
