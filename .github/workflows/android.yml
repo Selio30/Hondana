@@ -26,7 +26,9 @@ jobs:
           distribution: temurin
           java-version: 21   # Robolectric lo pide para simular Android 16
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic   # la caché libre (MIT); la «enhanced» es un componente comercial con condiciones propias
 
       - name: Configurar local.properties
         env:
