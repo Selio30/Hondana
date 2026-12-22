@@ -60,9 +60,11 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 import dev.hondana.app.ui.finder.FinderScreen
+import dev.hondana.app.ui.link.LinkLibraryScreen
 
 @Serializable object LibraryRoute
 @Serializable object SettingsRoute
+@Serializable object LinkLibraryRoute
 @Serializable object DownloadsRoute
 @Serializable data class FinderRoute(val title: String = "")
 @Serializable object QuotesRoute
@@ -231,7 +233,8 @@ fun HondanaNavHost() {
             })
         }
         composable<StatsRoute> { StatsScreen(onBack = nav::popBackStack) }
-        composable<SettingsRoute> { SettingsScreen(onBack = nav::popBackStack) }
+        composable<SettingsRoute> { SettingsScreen(onBack = nav::popBackStack, onLinkLibrary = { nav.navigate(LinkLibraryRoute) }) }
+        composable<LinkLibraryRoute> { LinkLibraryScreen(onBack = nav::popBackStack) }
         composable<SeriesRoute> { entry ->
             val route = entry.toRoute<SeriesRoute>()
             SeriesScreen(

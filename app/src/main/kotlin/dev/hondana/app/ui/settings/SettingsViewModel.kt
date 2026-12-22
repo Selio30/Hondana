@@ -76,9 +76,7 @@ class SettingsViewModel(
     val state: StateFlow<SettingsState> = _state
 
     init {
-        viewModelScope.launch {
-            _state.update { it.copy(form = settings.current(), malLoggedIn = mal.isLoggedIn(), aniListLoggedIn = aniList.isLoggedIn()) }
-        }
+        viewModelScope.launch { _state.update { it.copy(form = settings.current()) } }
         viewModelScope.launch { settings.app.collect { v -> _state.update { it.copy(app = v) } } }
         viewModelScope.launch { settings.library.collect { v -> _state.update { it.copy(library = v) } } }
         viewModelScope.launch { settings.manga.collect { v -> _state.update { it.copy(manga = v) } } }
@@ -108,6 +106,11 @@ class SettingsViewModel(
                 if (msg != null) _state.update { it.copy(status = msg, aniListLoggedIn = aniList.isLoggedIn()) }
             }
         }
+    }
+
+    /** Las sesiones se pueden cerrar solas (caducadas) mientras se está en otra pantalla. */
+    fun refreshSessions() = viewModelScope.launch {
+        _state.update { it.copy(malLoggedIn = mal.isLoggedIn(), aniListLoggedIn = aniList.isLoggedIn()) }
     }
 
     private fun treeDisplayName(uriStr: String): String =
