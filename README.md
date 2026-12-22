@@ -8,7 +8,7 @@ Lector para **Android 16 o posterior** de **manga** y **novela ligera** para un 
 - **Última compilación**: en [Actions](../../actions/workflows/android.yml) → abre la última ejecución → artefacto `hondana-apk`.
 - **Resultados de los tests**: en cada ejecución de Actions, la pestaña *Resultados de tests* y el artefacto `informes-tests` (informe HTML por módulo).
 
-Para publicar una versión: `git tag v0.7.2 && git push origin v0.7.2`. El workflow adjunta el APK firmado a la Release y escribe las notas con los cambios desde la versión anterior; si existe `.github/release-notes/<tag>.md`, su texto va delante.
+Para publicar una versión: `git tag v0.8.0 && git push origin v0.8.0`. El workflow adjunta el APK firmado a la Release y escribe las notas con los cambios desde la versión anterior; si existe `.github/release-notes/<tag>.md`, su texto va delante.
 
 ## Funciones
 
