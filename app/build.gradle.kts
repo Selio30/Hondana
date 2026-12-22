@@ -28,7 +28,7 @@ android {
         minSdk = 36 // Android 16: la app es para un móvil con Android 17.
         targetSdk = 37
         versionCode = (System.getenv("HONDANA_VERSION_CODE") ?: "1").toInt()
-        versionName = "0.7.2"
+        versionName = "0.8.0"
         buildConfigField("String", "MAL_CLIENT_ID", "\"${localProps.getProperty("mal.clientId", "")}\"")
         buildConfigField("String", "ANILIST_CLIENT_ID", "\"${localProps.getProperty("anilist.clientId", "")}\"")
         manifestPlaceholders["malRedirectScheme"] = "hondana"
