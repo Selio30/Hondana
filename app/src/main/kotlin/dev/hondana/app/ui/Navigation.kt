@@ -66,7 +66,9 @@ import dev.hondana.app.ui.link.LinkLibraryScreen
 @Serializable object SettingsRoute
 @Serializable object LinkLibraryRoute
 @Serializable object DownloadsRoute
-@Serializable data class FinderRoute(val title: String = "")
+
+/** [search]: buscar [title] nada más abrir. */
+@Serializable data class FinderRoute(val title: String = "", val novel: Boolean = false, val search: Boolean = true)
 @Serializable object QuotesRoute
 @Serializable object StatsRoute
 @Serializable data class SeriesRoute(val seriesId: Long)
@@ -88,6 +90,9 @@ object OpenRequests {
 
     /** Ficha de serie pedida desde fuera. */
     val series = MutableStateFlow<Long?>(null)
+
+    /** Obra que buscar para añadirla: se ha compartido desde otra app. */
+    val find = MutableStateFlow<FinderRoute?>(null)
 
     /** Abre la serie por el capítulo que toca leer. Devuelve false si aún no se conocen sus capítulos. */
     suspend fun continueSeries(db: HondanaDatabase, seriesId: Long): Boolean {
@@ -202,6 +207,12 @@ fun HondanaNavHost() {
         }
     }
     LaunchedEffect(nav) {
+        OpenRequests.find.filterNotNull().collect { route ->
+            OpenRequests.find.value = null
+            nav.navigate(route) { popUpTo<LibraryRoute>() }
+        }
+    }
+    LaunchedEffect(nav) {
         OpenRequests.reader.filterNotNull().collect { (seriesId, chapterId) ->
             OpenRequests.reader.value = null
             nav.navigate(ReaderRoute(seriesId, chapterId)) { popUpTo<LibraryRoute>() }
@@ -221,7 +232,7 @@ fun HondanaNavHost() {
         }
         composable<FinderRoute> { entry ->
             FinderScreen(
-                initialTitle = entry.toRoute<FinderRoute>().title,
+                request = entry.toRoute<FinderRoute>(),
                 onBack = nav::popBackStack,
                 onOpenSettings = { nav.navigate(SettingsRoute) },
             )

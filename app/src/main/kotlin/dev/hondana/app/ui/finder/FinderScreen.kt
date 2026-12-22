@@ -65,16 +65,17 @@ import dev.hondana.app.data.FinderCandidate
 import dev.hondana.app.data.FinderJob
 import dev.hondana.app.data.FinderSearch
 import org.koin.compose.viewmodel.koinViewModel
+import dev.hondana.app.ui.FinderRoute
 
 /** Busca mangas y novelas en las fuentes del servidor y los añade a su biblioteca. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FinderScreen(initialTitle: String, onBack: () -> Unit, onOpenSettings: () -> Unit, vm: FinderViewModel = koinViewModel()) {
+fun FinderScreen(request: FinderRoute, onBack: () -> Unit, onOpenSettings: () -> Unit, vm: FinderViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
-    var title by rememberSaveable { mutableStateOf(initialTitle) }
-    var novel by rememberSaveable { mutableStateOf(false) }
+    var title by rememberSaveable { mutableStateOf(request.title) }
+    var novel by rememberSaveable { mutableStateOf(request.novel) }
     var onlySpain by rememberSaveable { mutableStateOf(false) }
-    var pendingFirstSearch by rememberSaveable { mutableStateOf(initialTitle.isNotBlank()) }
+    var pendingFirstSearch by rememberSaveable { mutableStateOf(request.search && !request.novel && request.title.isNotBlank()) }
     var chosen by remember { mutableStateOf<FinderCandidate?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
 

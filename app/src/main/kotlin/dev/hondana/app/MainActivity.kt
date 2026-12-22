@@ -48,6 +48,9 @@ import dev.hondana.app.ui.theme.HondanaTheme
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
+import dev.hondana.app.data.Shared
+import dev.hondana.app.data.SharedText
+import dev.hondana.app.ui.FinderRoute
 
 /** FragmentActivity: el lector EPUB (Readium) es un Fragment incrustado en Compose. */
 class MainActivity : FragmentActivity() {
@@ -56,6 +59,7 @@ class MainActivity : FragmentActivity() {
     private val aniListLogin: AniListLoginCoordinator by inject()
     private val local: LocalLibrary by inject()
     private val db: HondanaDatabase by inject()
+    private val sharedText: SharedText by inject()
     private val settings: SettingsRepository by inject()
     private val progress: ProgressRepository by inject()
     private val downloads: DownloadRepository by inject()
@@ -80,6 +84,7 @@ class MainActivity : FragmentActivity() {
         val hasDeepLink = intent?.action == LibraryUpdates.ACTION_OPEN_UPDATES ||
             intent?.action == DownloadNotices.ACTION_OPEN_DOWNLOADS ||
             intent?.action == ContinueWidget.ACTION_CONTINUE ||
+            intent?.action == Intent.ACTION_SEND ||
             intent?.data != null
         handleIntent(intent)
         lifecycleScope.launch {
@@ -171,6 +176,15 @@ class MainActivity : FragmentActivity() {
     }
 
     /** Recoge la redirección OAuth hondana://mal-auth?code=…&state=… */
+    /** Lo que se ha compartido desde otra app: su ficha si ya está en la biblioteca o, si no, el buscador. */
+    private fun openShared(shared: Shared) = when (shared) {
+        is Shared.InLibrary -> OpenRequests.series.value = shared.seriesId
+        is Shared.Find -> {
+            if (shared.title.isEmpty()) Toast.makeText(this, R.string.el_enlace_no_dice_el_titulo, Toast.LENGTH_LONG).show()
+            OpenRequests.find.value = FinderRoute(shared.title, novel = shared.novel, search = shared.sure)
+        }
+    }
+
     private fun handleIntent(intent: Intent?) {
         if (intent?.action == LibraryUpdates.ACTION_OPEN_UPDATES) {
             intent.action = null
@@ -187,6 +201,13 @@ class MainActivity : FragmentActivity() {
             intent.action = null
             // Sin capítulos por los que seguir se abre la ficha, que los carga: tocar el widget siempre lleva a esa serie.
             if (seriesId >= 0) lifecycleScope.launch { if (!OpenRequests.continueSeries(db, seriesId)) OpenRequests.series.value = seriesId }
+            return
+        }
+        if (intent?.action == Intent.ACTION_SEND) {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+            val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+            intent.action = null
+            lifecycleScope.launch { openShared(sharedText.resolve(text, subject)) }
             return
         }
         val uri = intent?.data ?: return

@@ -12,7 +12,6 @@ import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.MediaKind
-import dev.hondana.tracker.anilist.Catalog
 import dev.hondana.tracker.anilist.CatalogEntry
 import dev.hondana.tracker.api.TrackEntry
 import dev.hondana.tracker.api.TrackSearchResult
@@ -53,16 +52,6 @@ class LibraryLinkerTest {
 
         override suspend fun update(entry: TrackEntry, force: Boolean) = entry.also { sent += it }
         override suspend fun logout() = Unit
-    }
-
-    private class FakeCatalog(private val entries: List<CatalogEntry>) : Catalog {
-        val searched = mutableListOf<String>()
-        override suspend fun byAniListIds(ids: Collection<Long>) = entries.filter { it.aniListId in ids }
-        override suspend fun byMalIds(ids: Collection<Long>) = entries.filter { it.malId in ids }
-        override suspend fun search(titles: Collection<String>): Map<String, List<CatalogEntry>> {
-            searched += titles
-            return titles.associateWith { t -> entries.filter { t.substringBefore(' ').lowercase() in it.title.lowercase() } }
-        }
     }
 
     private val mal = FakeTracker(MAL)

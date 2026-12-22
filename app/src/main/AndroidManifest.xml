@@ -58,6 +58,12 @@
                 <data android:mimeType="application/vnd.comicbook+zip" />
                 <data android:mimeType="application/pdf" />
             </intent-filter>
+            <!-- Compartir un título o un enlace desde otra app, para buscarlo y añadirlo al servidor. -->
+            <intent-filter android:label="@string/buscar_en_hondana">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <provider

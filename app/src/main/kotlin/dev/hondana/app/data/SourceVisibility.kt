@@ -24,10 +24,7 @@ object SourceVisibility {
 
     /** Título comparable: sin acentos, mayúsculas, signos ni espacios ("Dan·Da·Dan!" → "dandadan"). */
     fun normalize(title: String): String =
-        Normalizer.normalize(title, Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}+"), "")
-            .lowercase()
-            .filter { it.isLetterOrDigit() }
+        Normalizer.normalize(title, Normalizer.Form.NFKD).lowercase().filter(Char::isLetterOrDigit)
 
     /**
      * ¿Debe estar en la biblioteca una serie de Suwayomi con este título?
