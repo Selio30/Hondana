@@ -20,6 +20,7 @@ private val GATEWAY_ERROR = Regex("\\bHTTP 50[234]\\b")
 /** Mensaje legible para mostrar al usuario en lugar del texto técnico de la excepción. */
 fun Throwable.userMessage(fallback: String = "Ha ocurrido un error"): String = when {
     isOffline() -> "Sin conexión con el servidor"
+    isServerDown() -> "El servidor no responde: puede estar apagado o reiniciándose"
     this is IOException && message.isNullOrBlank() -> fallback
     else -> message?.takeIf { it.isNotBlank() } ?: fallback
 }

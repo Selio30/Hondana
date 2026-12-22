@@ -16,6 +16,7 @@ class ErrorsTest {
 
     @Test fun `el mensaje tecnico de DNS se sustituye`() {
         assertEquals("Sin conexión con el servidor", UnknownHostException("Unable to resolve host").userMessage())
+        assertEquals("El servidor no responde: puede estar apagado o reiniciándose", IOException("Suwayomi HTTP 502").userMessage())
         assertEquals("HTTP 500", IOException("HTTP 500").userMessage())
         assertEquals("fallo", RuntimeException().userMessage("fallo"))
     }
