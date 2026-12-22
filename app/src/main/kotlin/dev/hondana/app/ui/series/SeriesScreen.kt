@@ -107,6 +107,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
+import dev.hondana.app.ui.FastScroller
+import dev.hondana.app.ui.position
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -583,6 +585,12 @@ fun SeriesScreen(
                     }
                     item { Spacer(Modifier.height(padding.calculateBottomPadding() + 88.dp)) }
                 }
+                // Los capítulos van al final de la lista, antes del último hueco.
+                FastScroller(
+                    list = remember(listState) { listState.position() },
+                    label = { i -> state.shown.getOrNull(i - (listState.layoutInfo.totalItemsCount - state.shown.size - 1))?.title ?: state.shown.firstOrNull()?.title },
+                    modifier = Modifier.padding(top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 96.dp),
+                )
             }
         }
     }
