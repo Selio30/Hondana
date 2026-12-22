@@ -27,7 +27,7 @@ Para publicar una versión: `git tag v0.7.2 && git push origin v0.7.2`. El workf
 - **Archivos del móvil**: abre **EPUB, CBZ y PDF** (renderizado nativo con `PdfRenderer`) desde la biblioteca o con «Abrir con Hondana», con **re-vinculación** si un archivo desaparece. Una **carpeta vigilada** importa sola lo nuevo; las subcarpetas y el `ComicInfo.xml` de los CBZ agrupan los capítulos en su serie.
 - **Copia de seguridad v2** (retrocompatible con v1) de biblioteca, progreso, categorías, citas, notas, marcadores, perfiles, vínculos con MAL, estadísticas y ajustes (sin claves ni contraseñas), más **copias automáticas programadas** con retención de las últimas N copias.
 - **Bloqueo** con huella, cara o PIN del móvil, y contenido oculto en apps recientes.
-- **Widget «Seguir leyendo»** con las tres últimas series, para continuar con un toque.
+- **Widget «Seguir leyendo»** en cuatro tamaños (pequeño, barra, mediano y grande) que se adapta al estirarlo: de una serie a doce, para continuar con un toque.
 - **Credenciales cifradas** con Android Keystore (API key de Kavita, contraseñas de Suwayomi y del buscador, y sesión de MAL). Compatible con autorrelleno de Bitwarden. **HTTP sin cifrar solo en la red local** (LAN y Tailscale); fuera de casa, HTTPS.
 
 ## Estado

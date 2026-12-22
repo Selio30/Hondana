@@ -323,6 +323,7 @@ Revisión directa de Mihon y ReadEra en dispositivo físico para completar la pa
 - **Android 16 como mínimo** (`minSdk 36`): la app es para un solo móvil con Android 17, así que no hay código para versiones anteriores. Los tests con Robolectric simulan Android 16 y necesitan Java 21.
 - **Zona de la cámara** en el lector de manga: desde Android 15 el sistema ignora `layoutInDisplayCutoutMode`, así que se aparta el contenido con los *insets*.
 - **Explorar por autores**: tampoco cuenta el nombre en japonés entre paréntesis.
+- **Widget** adaptable: `WidgetViews` monta una versión por tamaño (`WidgetLayout.BY_SIZE`) y Android elige la que cabe. Las subclases de `ContinueWidget` solo sirven para ofrecer varios tamaños en el selector, con las portadas del usuario como vista previa. El test deja en `app/build/widgets` una imagen de cada tamaño.
 
 ## 13. Cómo compilar
 
