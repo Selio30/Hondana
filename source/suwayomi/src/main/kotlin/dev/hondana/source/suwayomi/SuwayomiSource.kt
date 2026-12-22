@@ -15,6 +15,9 @@ import dev.hondana.core.network.normalizeBaseUrl
 import dev.hondana.source.api.MediaSource
 import dev.hondana.source.api.SourceAuthException
 import dev.hondana.source.api.SourceCapability
+import dev.hondana.source.api.ServerDownload
+import dev.hondana.source.api.ServerDownloads
+import dev.hondana.source.api.ServerDownloadsSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -61,7 +64,7 @@ data class SuwayomiConfig(
 class SuwayomiSource(
     private val config: SuwayomiConfig,
     baseClient: OkHttpClient,
-) : MediaSource {
+) : MediaSource, ServerDownloadsSource {
 
     override val id: String = config.id
     override val name: String = config.name
@@ -251,6 +254,31 @@ class SuwayomiSource(
             },
             JsonElement.serializer(),
         )
+    }
+
+    override suspend fun serverDownloads(): ServerDownloads {
+        val status = query(Queries.DOWNLOAD_STATUS, buildJsonObject { }, DownloadStatusData.serializer()).downloadStatus
+        // En el orden de la cola: primero la serie que se está bajando.
+        val series = status.queue.groupBy { it.manga.id }.values.map { items ->
+            val manga = items.first().manga
+            val current = items.firstOrNull { it.state == "DOWNLOADING" }
+            val failed = items.count { it.state == "ERROR" }
+            ServerDownload(
+                title = manga.title,
+                coverUrl = manga.thumbnailUrl?.let(::absolute),
+                chapter = current?.chapter?.name,
+                progress = current?.progress ?: 0f,
+                downloaded = manga.downloadCount,
+                total = manga.chapters.totalCount,
+                pending = items.size - failed,
+                failed = failed,
+            )
+        }
+        return ServerDownloads(running = status.state == "STARTED", series)
+    }
+
+    override suspend fun resumeServerDownloads() {
+        query(Queries.START_DOWNLOADER, buildJsonObject { }, JsonElement.serializer())
     }
 
     /** Pide al servidor que descargue capítulos (los guarda Suwayomi, no el móvil). */

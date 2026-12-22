@@ -463,6 +463,22 @@
     <string name="usuario">Usuario</string>
     <string name="no_hay_x_en_tu_biblioteca">No hay nada con «%1$s» en tu biblioteca.</string>
     <string name="buscar_para_descargar">Buscar para descargar</string>
+    <string name="este_movil">Este móvil</string>
+    <string name="servidor">Servidor</string>
+    <string name="reanudando">Reanudando…</string>
+    <string name="parado_x">Parado · %1$s</string>
+    <string name="x_de_y_capitulos">Capítulos: %1$d de %2$d</string>
+    <string name="el_servidor_no_tiene_nada_pendiente">El servidor no tiene nada pendiente de descargar.</string>
+    <plurals name="capitulos_por_bajar">
+        <item quantity="one">%d capítulo por bajar</item>
+        <item quantity="many">%d capítulos por bajar</item>
+        <item quantity="other">%d capítulos por bajar</item>
+    </plurals>
+    <plurals name="capitulos_con_error">
+        <item quantity="one">%d capítulo con error</item>
+        <item quantity="many">%d capítulos con error</item>
+        <item quantity="other">%d capítulos con error</item>
+    </plurals>
     <string name="preparando_las_descargas">Preparando las descargas</string>
     <string name="descargando_x_de_y">Descargando %1$d de %2$d</string>
     <string name="cancelar_todo">Cancelar todo</string>

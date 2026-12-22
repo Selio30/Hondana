@@ -87,6 +87,23 @@ internal object Queries {
         }
     """.trimIndent()
 
+    val DOWNLOAD_STATUS = """
+        query {
+          downloadStatus {
+            state
+            queue {
+              state progress
+              chapter { name }
+              manga { id title thumbnailUrl downloadCount chapters { totalCount } }
+            }
+          }
+        }
+    """.trimIndent()
+
+    val START_DOWNLOADER = """
+        mutation { startDownloader(input: {}) { clientMutationId } }
+    """.trimIndent()
+
     val ENQUEUE_DOWNLOADS = """
         mutation(${'$'}ids: [Int!]!) {
           enqueueChapterDownloads(input: { ids: ${'$'}ids }) { downloadStatus { state } }
@@ -132,6 +149,21 @@ internal data class SuwayomiChapterDto(
     val uploadDate: String = "0",
 )
 
+@Serializable internal data class DownloadStatusData(val downloadStatus: DownloadStatusDto)
+@Serializable internal data class DownloadStatusDto(val state: String, val queue: List<QueuedDownloadDto> = emptyList())
+@Serializable internal data class QueuedDownloadDto(val state: String, val progress: Float = 0f, val chapter: QueuedChapterDto, val manga: QueuedMangaDto)
+@Serializable internal data class QueuedChapterDto(val name: String)
+
+@Serializable
+internal data class QueuedMangaDto(
+    val id: Int,
+    val title: String,
+    val thumbnailUrl: String? = null,
+    val downloadCount: Int = 0,
+    val chapters: TotalCount = TotalCount(),
+)
+
+@Serializable internal data class TotalCount(val totalCount: Int = 0)
 @Serializable internal data class ChaptersData(val chapters: Nodes<SuwayomiChapterDto>)
 @Serializable internal data class FetchPagesPayload(val pages: List<String> = emptyList())
 @Serializable internal data class FetchPagesData(val fetchChapterPages: FetchPagesPayload)
