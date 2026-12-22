@@ -27,4 +27,20 @@
         android:paddingBottom="12dp"
         android:textColor="#FFFFFFFF"
         android:textSize="14sp" />
+
+    <!-- Cuántos capítulos nuevos hay (solo en el widget de novedades). -->
+    <TextView
+        android:id="@+id/badge"
+        android:layout_width="wrap_content"
+        android:layout_height="20dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="10dp"
+        android:background="@drawable/widget_badge"
+        android:gravity="center"
+        android:minWidth="20dp"
+        android:paddingHorizontal="6dp"
+        android:textColor="#FF21005D"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 </FrameLayout>

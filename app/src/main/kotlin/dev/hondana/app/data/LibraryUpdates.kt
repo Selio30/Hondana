@@ -1,16 +1,9 @@
 package dev.hondana.app.data
 
 import dev.hondana.core.model.runCatchingCancellable
-import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
@@ -24,8 +17,6 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.await
 import androidx.work.workDataOf
-import dev.hondana.app.MainActivity
-import dev.hondana.app.R
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.PublicationStatus
@@ -54,11 +45,12 @@ class LibraryUpdates(
     private val series: SeriesRepository,
     private val downloads: DownloadRepository? = null,
 ) {
-    data class Outcome(val newChapters: List<Pair<SeriesEntity, Int>>, val errors: Int, val checked: Int)
+    /** [downloading]: los capítulos nuevos ya se están descargando solos. */
+    data class Outcome(val newChapters: List<NewChapters>, val errors: Int, val checked: Int, val downloading: Boolean = false)
 
     /** Resultado de una comprobación, para contarlo en Novedades. */
     data class Summary(val newChapters: Int, val failed: Int, val checked: Int) {
-        constructor(outcome: Outcome) : this(outcome.newChapters.sumOf { it.second }, outcome.errors, outcome.checked)
+        constructor(outcome: Outcome) : this(outcome.newChapters.sumOf { it.chapters.size }, outcome.errors, outcome.checked)
 
         fun toData(): Data = workDataOf(KEY_NEW to newChapters, KEY_FAILED to failed, KEY_CHECKED to checked)
 
@@ -141,37 +133,17 @@ class LibraryUpdates(
                         series.refresh(s.id)
                         val added = db.chapterDao().forSeries(s.id).filter { (it.fetchedAtEpochMs ?: 0) >= start }
                         if (autoDownload && added.isNotEmpty()) downloads?.enqueue(added)
-                        added.size
+                        added
                     }
                 }
             }
         }.awaitAll()
-        val fresh = targets.zip(results).mapNotNull { (s, r) -> r.getOrNull()?.takeIf { it > 0 }?.let { s to it } }
-        Outcome(fresh, results.count { it.isFailure }, targets.size)
+        val fresh = targets.zip(results).mapNotNull { (s, r) -> r.getOrNull()?.takeIf { it.isNotEmpty() }?.let { NewChapters(s, it) } }
+        Outcome(fresh, results.count { it.isFailure }, targets.size, downloading = autoDownload)
     }
 
     /** Avisa de los capítulos nuevos. Sin permiso de notificaciones no hace nada. */
-    fun notify(outcome: Outcome) {
-        if (outcome.newChapters.isEmpty()) return
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        ensureChannel(context)
-        val total = outcome.newChapters.sumOf { it.second }
-        val open = PendingIntent.getActivity(
-            context, 1,
-            Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_UPDATES).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val lines = outcome.newChapters.map { (s, n) -> "${s.title}: $n" }
-        val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(if (total == 1) "1 capítulo nuevo" else "$total capítulos nuevos")
-            .setContentText(lines.joinToString(" · "))
-            .setStyle(NotificationCompat.InboxStyle().also { style -> lines.take(6).forEach(style::addLine) })
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
-    }
+    suspend fun notify(outcome: Outcome) = NewChapterNotices(context).show(outcome.newChapters, offerDownload = !outcome.downloading)
 
     private fun SeriesEntity.isFinished() =
         status == PublicationStatus.COMPLETED || status == PublicationStatus.CANCELLED ||
@@ -188,8 +160,7 @@ class LibraryUpdates(
         const val ACTION_OPEN_UPDATES = "dev.hondana.app.action.UPDATES"
         private const val PERIODIC = "library-update-periodic"
         private const val NOW = "library-update-now"
-        private const val CHANNEL = "updates"
-        private const val NOTIFICATION_ID = 2001
+        internal const val CHANNEL = "updates"
         private const val PARALLEL = 3
 
         fun ensureChannel(context: Context) {

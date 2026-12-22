@@ -27,6 +27,7 @@ import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import dev.hondana.app.data.MangaFinder
+import kotlinx.coroutines.flow.combine
 
 class HondanaApp : Application(), SingletonImageLoader.Factory {
 
@@ -67,10 +68,12 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
         }
         // Carpeta vigilada: importa lo nuevo al abrir la app.
         get<CoroutineScope>().launch { runCatchingCancellable { get<LocalFolder>().scan() } }
-        // El widget "Seguir leyendo" se repinta cada vez que cambia lo último leído.
+        // Los widgets se repintan cada vez que cambia lo último leído o hay capítulos nuevos.
         get<CoroutineScope>().launch {
-            get<HondanaDatabase>().seriesDao().observeContinueReading(limit = ContinueWidget.MAX_SERIES)
-                .map { list -> list.map { Triple(it.id, it.title, it.cover) } }
+            val series = get<HondanaDatabase>().seriesDao()
+            combine(series.observeContinueReading(ContinueWidget.MAX_SERIES), series.observeNews(ContinueWidget.MAX_SERIES)) { reading, news ->
+                (reading.map { it to 0 } + news.map { it.series to it.news }).map { (s, count) -> listOf(s.id, s.title, s.cover, count) }
+            }
                 .distinctUntilChanged()
                 .collect { ContinueWidget.refresh(this@HondanaApp) }
         }

@@ -37,12 +37,12 @@ class ContinueWidgetTest {
     }
 
     /** El widget tal como queda en [width] × [height] dp. */
-    private fun show(items: List<WidgetItem>, width: Int, height: Int): ViewGroup {
+    private fun show(items: List<WidgetItem>, width: Int, height: Int, heading: Int = R.string.widget_continue_title): ViewGroup {
         val parent = FrameLayout(context)
         val size = android.util.SizeF(width.toFloat(), height.toFloat())
         val layout = WidgetLayout.BY_SIZE.entries.filter { it.key.width <= size.width && it.key.height <= size.height }
             .minBy { (it.key.width - size.width).let { d -> d * d } + (it.key.height - size.height).let { d -> d * d } }.value
-        parent.addView(WidgetViews(context, items).render(layout).apply(context, parent))
+        parent.addView(WidgetViews(context, items, heading).render(layout).apply(context, parent))
         val (w, h) = (width * density).toInt() to (height * density).toInt()
         parent.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         parent.layout(0, 0, w, h)
@@ -122,5 +122,17 @@ class ContinueWidgetTest {
         val once = 12 * 320 * 480 * 4
         assertTrue("$once de ${limit.toInt()}", once < limit)
         assertEquals(context.packageName, views.`package`)
+    }
+
+    @Test fun `el de novedades dice cuántos capítulos nuevos hay`() {
+        val news = items(5).mapIndexed { i, item -> WidgetItem(item.seriesId, item.title, item.cover, news = i + 1) }
+        val grid = show(news, 370, 200, R.string.widget_news_title)
+        assertEquals("Novedades", grid.all().filterIsInstance<TextView>().single { it.id == R.id.heading }.text.toString())
+        fun badges(width: Int, height: Int) = show(news, width, height).all().filterIsInstance<TextView>().filter { it.id == R.id.badge && it.visibility == View.VISIBLE }.map { it.text.toString() }.toList()
+        assertEquals(listOf("1", "2", "3"), badges(370, 200))
+        assertEquals(listOf("1", "2", "3"), badges(176, 88))
+        val bar = show(news.drop(2), 370, 90)
+        assertEquals("3 capítulos nuevos", bar.all().filterIsInstance<TextView>().single { it.id == R.id.label }.text.toString())
+        assertTrue("en «Seguir leyendo» no hay", show(items(3), 370, 200).all().none { it.id == R.id.badge && it.visibility == View.VISIBLE })
     }
 }

@@ -7,6 +7,11 @@
     <string name="widget_strip_title">Seguir leyendo (barra pequeña)</string>
     <string name="widget_bar_title">Seguir leyendo (barra)</string>
     <string name="widget_large_title">Seguir leyendo (grande)</string>
+    <string name="widget_news_title">Novedades</string>
+    <string name="widget_news_strip_title">Novedades (barra pequeña)</string>
+    <string name="widget_news_empty">Los capítulos nuevos aparecerán aquí</string>
+    <string name="widget_news_description">Las series con capítulos nuevos sin leer y cuántos son. Se adapta al estirarlo.</string>
+    <string name="x_capitulos_nuevos_de">%1$s: %2$s</string>
     <string name="seguir_leyendo_x">Seguir leyendo %1$s</string>
     <string name="hondana_esta_bloqueada">Hondana está bloqueada</string>
     <string name="desbloquear">Desbloquear</string>
@@ -500,6 +505,11 @@
         <item quantity="one">%d serie vinculada</item>
         <item quantity="many">%d series vinculadas</item>
         <item quantity="other">%d series vinculadas</item>
+    </plurals>
+    <plurals name="capitulos_nuevos">
+        <item quantity="one">%d capítulo nuevo</item>
+        <item quantity="many">%d capítulos nuevos</item>
+        <item quantity="other">%d capítulos nuevos</item>
     </plurals>
     <string name="este_movil">Este móvil</string>
     <string name="servidor">Servidor</string>

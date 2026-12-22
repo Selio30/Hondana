@@ -188,6 +188,9 @@ data class SeriesWithUnread(
     val categories: Set<Long> get() = categoryIds?.split(',')?.mapNotNullTo(HashSet()) { it.trim().toLongOrNull() }.orEmpty()
 }
 
+/** Serie con [news] capítulos nuevos sin leer. */
+data class SeriesNews(@Embedded val series: SeriesEntity, val news: Int)
+
 @Dao
 abstract class SeriesDao {
     @Query(
@@ -204,6 +207,16 @@ abstract class SeriesDao {
         """,
     )
     abstract fun observeLibrary(): Flow<List<SeriesWithUnread>>
+
+    /** Series con capítulos nuevos sin leer, primero las que los han recibido hace menos. */
+    @Query(
+        """
+        SELECT s.*, COUNT(*) AS news FROM chapter c JOIN series s ON s.id = c.seriesId
+        WHERE c.fetchedAtEpochMs IS NOT NULL AND c.isRead = 0 AND s.inLibrary = 1
+        GROUP BY s.id ORDER BY MAX(c.fetchedAtEpochMs) DESC LIMIT :limit
+        """,
+    )
+    abstract fun observeNews(limit: Int): Flow<List<SeriesNews>>
 
     @Query("SELECT * FROM series WHERE lastReadAtEpochMs IS NOT NULL AND inLibrary = 1 ORDER BY lastReadAtEpochMs DESC LIMIT :limit")
     abstract fun observeContinueReading(limit: Int = 15): Flow<List<SeriesEntity>>
