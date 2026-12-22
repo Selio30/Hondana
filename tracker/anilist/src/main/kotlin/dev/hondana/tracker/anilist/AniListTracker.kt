@@ -1,28 +1,17 @@
 package dev.hondana.tracker.anilist
 
-import dev.hondana.core.network.HondanaJson
 import dev.hondana.tracker.api.TrackEntry
 import dev.hondana.tracker.api.TrackSearchResult
 import dev.hondana.tracker.api.TrackStatus
 import dev.hondana.tracker.api.Tracker
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 
 /** Token de AniList (concesión implícita: dura un año y no se renueva). */
@@ -116,28 +105,14 @@ class AniListTracker(
         )
     }
 
-    private suspend fun graphql(query: String, variables: JsonObject, auth: Boolean = true): JsonObject = withContext(Dispatchers.IO) {
-        val token = if (auth) tokenStore.load() ?: throw AniListNotLoggedInException() else tokenStore.load()
-        val body = buildJsonObject {
-            put("query", query)
-            put("variables", variables)
-        }.toString().toRequestBody(JSON)
-        val request = Request.Builder().url(endpoint.toHttpUrl()).post(body)
-            .header("Accept", "application/json")
-            .apply { if (token != null) header("Authorization", "Bearer $token") }
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (response.code == 401) {
-                tokenStore.save(null) // token caducado o revocado: hay que volver a entrar
-                throw AniListNotLoggedInException()
-            }
-            val json = HondanaJson.parseToJsonElement(response.body.string()).jsonObject
-            val errors = json["errors"]?.takeIf { it !is JsonNull }?.jsonArray
-            if (!response.isSuccessful || !errors.isNullOrEmpty()) {
-                val msg = errors?.firstOrNull()?.obj()?.string("message") ?: "HTTP ${response.code}"
-                throw IOException("AniList: $msg")
-            }
-            json["data"]!!.jsonObject
+    private suspend fun graphql(query: String, variables: JsonObject, auth: Boolean = true): JsonObject {
+        val token = tokenStore.load()
+        if (auth && token == null) throw AniListNotLoggedInException()
+        return try {
+            client.aniList(endpoint, query, variables, token)
+        } catch (e: AniListNotLoggedInException) {
+            tokenStore.save(null) // token caducado o revocado: hay que volver a entrar
+            throw e
         }
     }
 
@@ -145,7 +120,6 @@ class AniListTracker(
         const val ID = "anilist"
         const val ENDPOINT = "https://graphql.anilist.co"
         private const val MAX_QUERY = 100
-        private val JSON = "application/json".toMediaType()
 
         /** URL para iniciar sesión (concesión implícita; la redirección configurada en AniList es hondana://anilist-auth). */
         fun authorizeUrl(clientId: String): String =
@@ -228,9 +202,6 @@ class AniListTracker(
             }
         }
 
-        private fun JsonElement.obj(): JsonObject? = this as? JsonObject
-        private fun JsonObject.string(key: String): String? = (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
-        private fun JsonObject.int(key: String): Int? = (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.intOrNull
         private fun JsonObject.title(): String = this["title"]?.obj()?.let { t ->
             t.string("userPreferred") ?: t.string("english") ?: t.string("romaji")
         } ?: "Sin título"
