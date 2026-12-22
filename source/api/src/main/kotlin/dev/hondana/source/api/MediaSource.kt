@@ -41,6 +41,9 @@ interface MediaSource {
 
     suspend fun updateProgress(chapter: Chapter, progress: ReadingProgress)
 
+    /** Portada del volumen al que pertenece un capítulo, si la fuente la tiene. Sin credenciales (ver [authorizeImageUrl]). */
+    fun volumeCoverUrl(chapterKey: RemoteKey): String? = null
+
     /** Cabeceras que Coil debe enviar para portadas y páginas de esta fuente. */
     fun imageHeaders(): Map<String, String> = emptyMap()
 

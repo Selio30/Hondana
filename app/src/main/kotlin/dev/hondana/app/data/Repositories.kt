@@ -18,6 +18,7 @@ class LibraryRepository(
     private val db: HondanaDatabase,
     private val sources: SourceManager,
     private val settings: SettingsRepository,
+    private val covers: VolumeCovers? = null,
 ) {
 
     fun observeLibrary(): Flow<List<SeriesWithUnread>> = db.seriesDao().observeLibrary()
@@ -41,6 +42,7 @@ class LibraryRepository(
                 }.awaitAll().filterNotNull()
         }
         applySourceVisibility()
+        covers?.refreshAll()
         return errors
     }
 
@@ -80,6 +82,7 @@ class SeriesRepository(
     private val db: HondanaDatabase,
     private val sources: SourceManager,
     private val progress: ProgressRepository,
+    private val covers: VolumeCovers? = null,
 ) {
     fun observeSeries(id: Long): Flow<SeriesEntity?> = db.seriesDao().observe(id)
 
@@ -110,6 +113,7 @@ class SeriesRepository(
         db.chapterDao().syncSeries(seriesId, remoteChapters) { local, remote ->
             mergeChapter(local, remote, hasPendingLocalChange = local.id in pending)
         }
+        covers?.refresh(seriesId)
     }
 
     suspend fun setReadingMode(seriesId: Long, mode: ReadingMode?) = db.seriesDao().setReadingMode(seriesId, mode)
@@ -120,6 +124,7 @@ class SeriesRepository(
             val pages = if (read) ch.pageCount ?: ch.lastPageRead else 0
             progress.enqueue(ch.id, pages, read)
         }
+        chapters.mapTo(HashSet()) { it.seriesId }.forEach { covers?.refresh(it) }
     }
 }
 
@@ -128,6 +133,7 @@ class ProgressRepository(
     private val db: HondanaDatabase,
     private val scheduler: SyncScheduler,
     private val settings: SettingsRepository? = null,
+    private val covers: VolumeCovers? = null,
 ) {
 
     @Volatile
@@ -140,6 +146,7 @@ class ProgressRepository(
         db.chapterDao().updateProgress(chapter.id, pagesRead, read, now)
         db.seriesDao().touchRead(chapter.seriesId, now)
         enqueue(chapter.id, pagesRead, read)
+        covers?.refresh(chapter.seriesId)
     }
 
     suspend fun enqueue(chapterId: Long, pagesRead: Int, completed: Boolean) {

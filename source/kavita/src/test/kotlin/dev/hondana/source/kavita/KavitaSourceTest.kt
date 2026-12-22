@@ -1,6 +1,7 @@
 package dev.hondana.source.kavita
 
 import dev.hondana.core.model.MediaKind
+import dev.hondana.core.model.RemoteKey
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -68,6 +69,13 @@ class KavitaSourceTest {
         // Una dirección antigua con otra clave se pide con la actual, y las ajenas no se tocan.
         assertEquals("$stored&apiKey=clave-secreta", source.authorizeImageUrl("$stored&apiKey=vieja"))
         assertEquals("https://otro.sitio/api/Image/x", source.authorizeImageUrl("https://otro.sitio/api/Image/x"))
+    }
+
+    @Test fun `la portada de un volumen sale de la clave del capítulo y no lleva la API key`() {
+        val source = KavitaSource(KavitaConfig("k1", "Kavita", "https://kavita.casa/", "clave"), OkHttpClient())
+        val url = source.volumeCoverUrl(RemoteKey("k1", "77/801"))
+        assertEquals("https://kavita.casa/api/Image/volume-cover?volumeId=77", url)
+        assertEquals("$url&apiKey=clave", source.authorizeImageUrl(url))
     }
 
     @Test fun `cabecera de paginacion`() {

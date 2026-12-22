@@ -238,6 +238,11 @@ class KavitaSource(
     /** Sin API key: esta dirección se guarda y viaja en las copias (ver [authorizeImageUrl]). */
     fun coverUrl(seriesId: Int): String = "$baseUrl/api/Image/series-cover?seriesId=$seriesId"
 
+    override fun volumeCoverUrl(chapterKey: RemoteKey): String {
+        val (volumeId) = chapterKey.split()
+        return "$baseUrl/api/Image/volume-cover?volumeId=$volumeId"
+    }
+
     override fun authorizeImageUrl(url: String): String {
         if (!url.startsWith("$baseUrl/api/Image/")) return url
         return url.toHttpUrl().newBuilder().setQueryParameter("apiKey", config.apiKey).build().toString()

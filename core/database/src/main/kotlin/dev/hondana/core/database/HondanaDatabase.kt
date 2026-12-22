@@ -57,10 +57,12 @@ data class SeriesEntity(
     val readerProfile: String? = null,
     /** Preferencias de filtro/orden de capítulos específicas para esta serie (JSON). */
     val chapterPrefs: String? = null,
+    /** Portada del volumen que se está leyendo, si la serie son volúmenes enteros; null = la de la serie. */
+    val volumeCover: String? = null,
 )
 
-/** Portada a mostrar: la elegida por el usuario o la del servidor. */
-val SeriesEntity.cover: String? get() = customCover ?: coverUrl
+/** Portada a mostrar: la elegida por el usuario, la del volumen que se está leyendo o la de la serie. */
+val SeriesEntity.cover: String? get() = customCover ?: volumeCover ?: coverUrl
 
 @Entity(
     tableName = "chapter",
@@ -271,8 +273,21 @@ abstract class SeriesDao {
     abstract suspend fun touchRead(id: Long, at: Long)
 
     /** Quita la API key de las portadas guardadas por versiones anteriores (era siempre el último parámetro). */
+    @Transaction
+    open suspend fun removeCoverKeys() {
+        removeSeriesCoverKeys()
+        removeVolumeCoverKeys()
+    }
+
     @Query("UPDATE series SET coverUrl = substr(coverUrl, 1, instr(coverUrl, '&apiKey=') - 1) WHERE instr(coverUrl, '&apiKey=') > 0")
-    abstract suspend fun removeCoverKeys()
+    abstract suspend fun removeSeriesCoverKeys()
+
+    @Query("UPDATE series SET volumeCover = substr(volumeCover, 1, instr(volumeCover, '&apiKey=') - 1) WHERE instr(volumeCover, '&apiKey=') > 0")
+    abstract suspend fun removeVolumeCoverKeys()
+
+    /** Solo escribe si cambia, para no despertar a las pantallas que observan la serie. */
+    @Query("UPDATE series SET volumeCover = :url WHERE id = :id AND volumeCover IS NOT :url")
+    abstract suspend fun setVolumeCover(id: Long, url: String?)
 
     /**
      * Sincroniza la biblioteca remota de una fuente: inserta nuevas, actualiza las existentes
@@ -353,7 +368,7 @@ abstract class ChapterDao {
 
     @Query(
         """
-        SELECT c.*, s.title AS seriesTitle, COALESCE(s.customCover, s.coverUrl) AS seriesCover, s.kind AS seriesKind
+        SELECT c.*, s.title AS seriesTitle, COALESCE(s.customCover, s.volumeCover, s.coverUrl) AS seriesCover, s.kind AS seriesKind
         FROM chapter c JOIN series s ON s.id = c.seriesId
         WHERE c.fetchedAtEpochMs IS NOT NULL AND s.inLibrary = 1
         ORDER BY c.fetchedAtEpochMs DESC, c.number DESC LIMIT :limit
@@ -364,7 +379,7 @@ abstract class ChapterDao {
     /** Último capítulo leído de cada serie, del más reciente al más antiguo. */
     @Query(
         """
-        SELECT c.*, s.title AS seriesTitle, COALESCE(s.customCover, s.coverUrl) AS seriesCover, s.kind AS seriesKind
+        SELECT c.*, s.title AS seriesTitle, COALESCE(s.customCover, s.volumeCover, s.coverUrl) AS seriesCover, s.kind AS seriesKind
         FROM chapter c JOIN series s ON s.id = c.seriesId
         WHERE c.readAtEpochMs IS NOT NULL AND s.inLibrary = 1 AND c.readAtEpochMs = (
           SELECT MAX(c2.readAtEpochMs) FROM chapter c2 WHERE c2.seriesId = c.seriesId
@@ -554,7 +569,7 @@ abstract class ReadingLogDao {
         SeriesEntity::class, ChapterEntity::class, SyncQueueEntity::class, TrackLinkEntity::class,
         CategoryEntity::class, SeriesCategoryEntity::class, AnnotationEntity::class, ReadingLogEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
     autoMigrations = [
         // v2: título y totales de la entrada del tracker, para mostrarlos sin conexión.
@@ -563,6 +578,8 @@ abstract class ReadingLogDao {
         AutoMigration(from = 2, to = 3),
         // v4: notas de serie, perfil de lector/capítulos por serie y marcadores de capítulo.
         AutoMigration(from = 3, to = 4),
+        // v5: portada del volumen que se está leyendo.
+        AutoMigration(from = 4, to = 5),
     ],
 )
 abstract class HondanaDatabase : RoomDatabase() {

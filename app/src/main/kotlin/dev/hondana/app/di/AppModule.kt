@@ -33,6 +33,7 @@ import kotlinx.coroutines.SupervisorJob
 import dev.hondana.app.data.MalLoginCoordinator
 import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.SourceManager
+import dev.hondana.app.data.VolumeCovers
 import dev.hondana.app.ui.library.LibraryViewModel
 import dev.hondana.app.ui.reader.BookReaderViewModel
 import dev.hondana.app.ui.reader.ReaderViewModel
@@ -62,9 +63,10 @@ val appModule = module {
     /** Ámbito de aplicación para trabajo que debe sobrevivir a una pantalla (p. ej. guardar progreso al salir). */
     single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     single { SyncScheduler(androidContext()) }
-    single { ProgressRepository(get(), get(), get()) }
-    single { LibraryRepository(get(), get(), get()) }
-    single { SeriesRepository(get(), get(), get()) }
+    single { VolumeCovers(get(), get()) }
+    single { ProgressRepository(get(), get(), get(), get()) }
+    single { LibraryRepository(get(), get(), get(), get()) }
+    single { SeriesRepository(get(), get(), get(), get()) }
     single { BookRepository(androidContext(), get(), get()) }
     single { LocalLibrary(androidContext(), get(), get()) }
     single { Covers(androidContext(), get()) }

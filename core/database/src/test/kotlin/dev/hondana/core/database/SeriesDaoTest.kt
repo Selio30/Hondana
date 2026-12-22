@@ -52,12 +52,27 @@ class SeriesDaoTest {
         dao.insert(series("kavita", "1", "Frieren").copy(coverUrl = "https://k/api/Image/series-cover?seriesId=1&apiKey=abc"))
         dao.insert(series("kavita", "2", "Mashle").copy(coverUrl = "https://k/api/Image/series-cover?seriesId=2"))
         dao.insert(series("local", "3", "Sin portada"))
+        dao.setVolumeCover(dao.find("kavita", "2")!!.id, "https://k/api/Image/volume-cover?volumeId=7&apiKey=abc")
 
         dao.removeCoverKeys()
+
+        assertEquals("https://k/api/Image/volume-cover?volumeId=7", dao.find("kavita", "2")!!.volumeCover)
 
         assertEquals("https://k/api/Image/series-cover?seriesId=1", dao.find("kavita", "1")!!.coverUrl)
         assertEquals("https://k/api/Image/series-cover?seriesId=2", dao.find("kavita", "2")!!.coverUrl)
         assertEquals(null, dao.find("local", "3")!!.coverUrl)
+    }
+
+    @Test fun `la portada elegida gana a la del volumen y esta a la de la serie`() = runTest {
+        val id = dao.insert(series("kavita", "1", "Frieren").copy(coverUrl = "serie"))
+        assertEquals("serie", dao.get(id)!!.cover)
+        dao.setVolumeCover(id, "volumen")
+        assertEquals("volumen", dao.get(id)!!.cover)
+        dao.syncSource("kavita", listOf(series("kavita", "1", "Frieren").copy(coverUrl = "serie nueva")))
+        assertEquals("sincronizar la biblioteca no la pierde", "volumen", dao.get(id)!!.cover)
+        assertEquals("propia", dao.get(id)!!.copy(customCover = "propia").cover)
+        dao.setVolumeCover(id, null)
+        assertEquals("serie nueva", dao.get(id)!!.cover)
     }
 
     @Test fun `lo que sale de la biblioteca no aparece en seguir leyendo`() = runTest {
