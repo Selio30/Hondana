@@ -332,12 +332,12 @@
     <string name="seleccionar">Seleccionar</string>
     <string name="vinculadas">Vinculadas</string>
     <string name="sin_vincular">Sin vincular</string>
-    <string name="m">~%1$sm · </string>
+    <string name="m">~%1$sm</string>
     <string name="ilustracion">Ilustración %1$s</string>
     <string name="sin_resultados">Sin resultados</string>
     <string name="brillo_bajo_el_minimo">Brillo %1$s %% (bajo el mínimo)</string>
     <string name="brillo">Brillo %1$s %%</string>
-    <string name="de">%1$s de %2$s · </string>
+    <string name="de">%1$s de %2$s</string>
     <string name="texto">Texto</string>
     <string name="diseno">Diseño</string>
     <string name="tema">Tema</string>

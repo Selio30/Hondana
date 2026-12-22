@@ -111,6 +111,7 @@ import org.readium.r2.shared.publication.Publication
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import dev.hondana.app.ui.components.bottomCornerInset
 
 internal val HIGHLIGHT_COLORS = listOf(0xFFFFEB3B.toInt(), 0xFF81C784.toInt(), 0xFF64B5F6.toInt(), 0xFFF06292.toInt())
 
@@ -165,7 +166,9 @@ internal fun ReadingFooter(
             }
         }
         Spacer(Modifier.height(2.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // El texto va pegado al final de la pantalla, donde las esquinas ya se curvan.
+        val corner = (bottomCornerInset(8.dp) - 10.dp).coerceAtLeast(0.dp)
+        Row(Modifier.fillMaxWidth().padding(horizontal = corner), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 sectionTitle.orEmpty(),
                 color = fg,
@@ -174,11 +177,15 @@ internal fun ReadingFooter(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            val pageInfo = if (currentPage != null && totalPages != null) "$currentPage/$totalPages · " else ""
-            val eta = remainingMinutes?.let { stringResource(R.string.m, it) }.orEmpty()
-            val bat = batteryPct?.let { " · $it%" }.orEmpty()
+            val info = listOfNotNull(
+                if (currentPage != null && totalPages != null) "$currentPage/$totalPages" else null,
+                "${(progression * 100).toInt()}%",
+                remainingMinutes?.let { stringResource(R.string.m, it) },
+                clockText.takeIf { it.isNotEmpty() },
+                batteryPct?.let { "$it%" },
+            )
             Text(
-                "$pageInfo${(progression * 100).toInt()}% · $eta$clockText$bat",
+                info.joinToString(" · "),
                 color = fg,
                 fontSize = 10.sp,
                 maxLines = 1,
