@@ -84,10 +84,14 @@ object OpenRequests {
     /** Género pedido desde la ficha de serie para filtrar la biblioteca. */
     val genre = MutableStateFlow<String?>(null)
 
-    /** Abre la serie por el capítulo que toca leer. */
-    suspend fun continueSeries(db: HondanaDatabase, seriesId: Long) {
-        val chapter = db.chapterDao().forSeries(seriesId).nextToRead() ?: return
+    /** Ficha de serie pedida desde fuera. */
+    val series = MutableStateFlow<Long?>(null)
+
+    /** Abre la serie por el capítulo que toca leer. Devuelve false si aún no se conocen sus capítulos. */
+    suspend fun continueSeries(db: HondanaDatabase, seriesId: Long): Boolean {
+        val chapter = db.chapterDao().forSeries(seriesId).nextToRead() ?: return false
         reader.value = seriesId to chapter.id
+        return true
     }
 }
 
@@ -187,6 +191,12 @@ fun HondanaNavHost() {
         OpenRequests.downloads.filter { it }.collect {
             OpenRequests.downloads.value = false
             nav.navigate(DownloadsRoute) { launchSingleTop = true }
+        }
+    }
+    LaunchedEffect(nav) {
+        OpenRequests.series.filterNotNull().collect { seriesId ->
+            OpenRequests.series.value = null
+            nav.navigate(SeriesRoute(seriesId)) { popUpTo<LibraryRoute>() }
         }
     }
     LaunchedEffect(nav) {

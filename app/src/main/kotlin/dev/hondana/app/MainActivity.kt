@@ -185,7 +185,8 @@ class MainActivity : FragmentActivity() {
         if (intent?.action == ContinueWidget.ACTION_CONTINUE) {
             val seriesId = intent.getLongExtra(ContinueWidget.EXTRA_SERIES_ID, -1)
             intent.action = null
-            if (seriesId >= 0) lifecycleScope.launch { OpenRequests.continueSeries(db, seriesId) }
+            // Sin capítulos por los que seguir se abre la ficha, que los carga: tocar el widget siempre lleva a esa serie.
+            if (seriesId >= 0) lifecycleScope.launch { if (!OpenRequests.continueSeries(db, seriesId)) OpenRequests.series.value = seriesId }
             return
         }
         val uri = intent?.data ?: return
