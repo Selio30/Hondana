@@ -112,6 +112,10 @@ reading_log(day, seriesId, durationMs, pages)
 
 Desde la versión 3 de la base de datos (migración automática 2→3), `series` guarda además la portada elegida por el usuario (`customCover`), el estado de lectura, favorito y la fecha en que se añadió; `chapter` guarda cuándo apareció en una comprobación de novedades (`fetchedAtEpochMs`).
 
+Desde la versión 5 (4→5, también automática), `series.volumeCover` guarda la portada del volumen que se está leyendo. La calcula `VolumeCovers` al refrescar, al guardar progreso y al marcar capítulos; solo si se leen volúmenes enteros (EPUB o tomos sin capítulos sueltos). Orden de prioridad: `customCover`, `volumeCover`, `coverUrl`.
+
+El orden de lectura no lo da el SQL sino `ReadingOrder`: los especiales de Kavita van al final, los capítulos sin tomo detrás de los que lo tienen y, si la numeración es corrida, manda el número.
+
 ### 3.5 Sincronización de progreso
 
 ```
@@ -286,6 +290,16 @@ Revisión directa de Mihon y ReadEra en dispositivo físico para completar la pa
 - **Baseline Profiles**: `profileinstaller` en la app (instala ya los perfiles de Compose y demás librerías) y módulo `:baselineprofile` con el generador (arranque y pestañas) y un benchmark de arranque en frío.
 - **Descargas**: reanudar vuelve a encolar lo pendiente, el límite de concurrencia se lee en vivo y `runCatchingCancellable` sustituye a `runCatching` para no tragarse las cancelaciones de corrutinas.
 - **Calidad**: Kotlin 2.5, OkHttp 5, Retrofit 3, targetSdk 37; Android Lint en el CI (SARIF en *Code scanning*); Dependabot; tests de migraciones de Room 1→4 (Robolectric + `MigrationTestHelper`), del DAO de series, de `LibraryRepository` y de ViewModels; pantallas grandes partidas en ficheros por responsabilidad; textos de la UI en `strings.xml` (lo generado fuera de Compose —Toasts, errores de repositorio, notificaciones— sigue en código).
+
+### Retoques de la 0.7.2
+
+- **Portada del volumen** en curso y **orden de lectura** propio (§3.4).
+- **Novedades**: `LibraryUpdates.runNow` espera a que termine la búsqueda y la pantalla cuenta el resultado, también si algún servidor falla.
+- **Lector de novela**: el hueco del texto no depende de las barras ni del pie, así que abrir el menú no lo vuelve a paginar; `overflow-wrap` en la raíz parte las palabras que no caben y que descuadraban el capítulo; enlaces y selección legibles en temas oscuros.
+- **Voz alta**: `SpeechStart` busca entre los párrafos del capítulo el que se ve en pantalla; el motor no entiende la posición del lector y empezaba por el principio.
+- **Volver tras un salto** (§2.3) y portadas sin la API key de Kavita (§6).
+- **Arranque**: `MainActivity` quita el lector de Readium que Android restaura sin libro tras cerrar el proceso.
+- **Explorar por autores** junta las distintas formas de escribir un nombre japonés (`exploreId`).
 
 ## 13. Cómo compilar
 
