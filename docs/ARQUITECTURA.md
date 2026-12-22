@@ -334,6 +334,8 @@ Revisión directa de Mihon y ReadEra en dispositivo físico para completar la pa
 - **Orden de la cola** (`DownloadRepository.move`): un capítulo o una serie entera pueden bajar antes o quedarse para el final.
 - **Barra rápida** (`FastScroller`) en los capítulos y en la biblioteca, a partir de 40 elementos.
 - **Widget de novedades** (`NewsWidget`): las series con capítulos nuevos sin leer y cuántos son. Comparte diseño con «Seguir leyendo».
+- **Ajustes, «Más» y seguimiento** con filas agrupadas e icono (`ui/components/Options.kt`), como los ajustes de Android. Cada sección dice lo que tiene puesto, los campos de cada servidor solo se abren al tocarlo y en la ficha se ven a la vez MyAnimeList y AniList; al tocar uno se abre su hoja (`TrackSheet`) y desvincular pide confirmación.
+- **`DesignPreviews`** dibuja las pantallas con datos inventados en `app/build/previews`, sin móvil: `HONDANA_PREVIEWS=1`.
 - **Android 16 como mínimo** (`minSdk 36`): la app es para un solo móvil con Android 17, así que no hay código para versiones anteriores. Los tests con Robolectric simulan Android 16 y necesitan Java 21.
 - **Zona de la cámara** en el lector de manga: desde Android 15 el sistema ignora `layoutInDisplayCutoutMode`, así que se aparta el contenido con los *insets*.
 - **Explorar por autores**: tampoco cuenta el nombre en japonés entre paréntesis.
