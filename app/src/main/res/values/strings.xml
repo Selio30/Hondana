@@ -463,6 +463,37 @@
     <string name="usuario">Usuario</string>
     <string name="no_hay_x_en_tu_biblioteca">No hay nada con «%1$s» en tu biblioteca.</string>
     <string name="buscar_para_descargar">Buscar para descargar</string>
+    <string name="vincular_la_biblioteca">Vincular la biblioteca</string>
+    <string name="vincular_la_biblioteca_resumen">Busca todas las series sin vincular en MyAnimeList y AniList y las vincula de una vez.</string>
+    <string name="vincular_la_biblioteca_explicacion">Se buscan las series de la biblioteca que aún no estén vinculadas en los servicios con sesión iniciada. Después eliges cuáles vincular: hasta entonces no cambia nada en tus listas.\n\nAl vincular una serie se envía también lo que ya hayas leído, sin bajar nunca lo que ya tengas apuntado allí.</string>
+    <string name="buscar_coincidencias">Buscar coincidencias</string>
+    <string name="buscando_coincidencias">Buscando coincidencias…</string>
+    <string name="vinculando">Vinculando…</string>
+    <string name="ya_esta_todo_vinculado">Ya está todo vinculado.</string>
+    <string name="enlace_exacto">Enlace exacto</string>
+    <string name="enlace_exacto_explicacion">El servidor dice cuál es, o ya la tenías vinculada en el otro servicio.</string>
+    <string name="mismo_titulo">Mismo título</string>
+    <string name="mismo_titulo_explicacion">Coincide el nombre. Marca las que sean.</string>
+    <string name="parecidas">Parecidas</string>
+    <string name="parecidas_explicacion">Es lo más cercano que se ha encontrado: míralas antes de marcarlas.</string>
+    <string name="sin_coincidencias">Sin coincidencias</string>
+    <string name="sin_coincidencias_explicacion">Puedes buscarlas a mano desde su ficha.</string>
+    <string name="marcar_todas">Marcar todas</string>
+    <string name="quitar_todas">Quitar todas</string>
+    <string name="x_de_y">%1$d de %2$d</string>
+    <string name="titulo_y_cuantas">%1$s (%2$d)</string>
+    <string name="no_se_pudieron_vincular">No se pudieron vincular: %1$s</string>
+    <string name="listo">Listo</string>
+    <plurals name="vincular_series">
+        <item quantity="one">Vincular %d serie</item>
+        <item quantity="many">Vincular %d series</item>
+        <item quantity="other">Vincular %d series</item>
+    </plurals>
+    <plurals name="series_vinculadas">
+        <item quantity="one">%d serie vinculada</item>
+        <item quantity="many">%d series vinculadas</item>
+        <item quantity="other">%d series vinculadas</item>
+    </plurals>
     <string name="este_movil">Este móvil</string>
     <string name="servidor">Servidor</string>
     <string name="reanudando">Reanudando…</string>

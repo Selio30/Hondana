@@ -44,10 +44,8 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
         }
 
     /** Vincula la serie y sube lo que se haya leído en local si va por delante del tracker. */
-    suspend fun link(tracker: String, seriesId: Long, remoteId: Long): TrackLinkEntity {
-        save(tracker, seriesId, tracker(tracker).entry(remoteId))
-        return sync(tracker, seriesId) ?: requireNotNull(db.trackLinkDao().get(seriesId, tracker))
-    }
+    suspend fun link(tracker: String, seriesId: Long, remoteId: Long): TrackLinkEntity =
+        push(tracker, seriesId, tracker(tracker).entry(remoteId))
 
     suspend fun unlink(tracker: String, seriesId: Long) = db.trackLinkDao().delete(seriesId, tracker)
 
@@ -63,11 +61,16 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
      */
     suspend fun sync(tracker: String, seriesId: Long): TrackLinkEntity? {
         val link = db.trackLinkDao().get(seriesId, tracker) ?: return null
-        val t = tracker(tracker)
-        val remote = t.entry(link.remoteId)
+        return push(tracker, seriesId, tracker(tracker).entry(link.remoteId))
+    }
+
+    /** Guarda el enlace y, si lo leído en local va por delante de [remote], lo envía. */
+    private suspend fun push(tracker: String, seriesId: Long, remote: TrackEntry): TrackLinkEntity {
         val read = TrackProgress.from(db.chapterDao().forSeries(seriesId))
-        val updated = remote.advancedBy(read.chapters, read.volumes, today())?.let { t.update(it, force = true) }
-        return save(tracker, seriesId, updated ?: remote)
+        // Se guarda antes de enviar: si el envío falla, la serie ya queda vinculada y se reintenta.
+        val link = save(tracker, seriesId, remote)
+        val ahead = remote.advancedBy(read.chapters, read.volumes, today()) ?: return link
+        return save(tracker, seriesId, tracker(tracker).update(ahead, force = true))
     }
 
     /** Envía el progreso a todos los trackers vinculados y con sesión. Falla si falla alguno (se reintenta). */

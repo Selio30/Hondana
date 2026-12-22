@@ -54,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hondana.app.data.AppLock
 import dev.hondana.app.data.AppPalette
@@ -98,11 +100,16 @@ private enum class SettingsSection(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) {
+fun SettingsScreen(onBack: () -> Unit, onLinkLibrary: () -> Unit, vm: SettingsViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
-    var section by remember { mutableStateOf<SettingsSection?>(null) }
+    var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+
+    LifecycleResumeEffect(vm) {
+        vm.refreshSessions()
+        onPauseOrDispose { }
+    }
 
     // El aviso de una sección («Copia guardada…») no debe seguir a la vista en las demás.
     val openSection: (SettingsSection?) -> Unit = { section = it; vm.clearStatus() }
@@ -177,7 +184,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
                         SettingsSection.APPEARANCE -> AppearanceSection(state, vm)
                         SettingsSection.LIBRARY -> LibrarySection(state, vm)
                         SettingsSection.READER -> ReaderSection(state, vm)
-                        SettingsSection.SERVERS -> ServersSection(state, vm)
+                        SettingsSection.SERVERS -> ServersSection(state, vm, onLinkLibrary)
                         SettingsSection.DOWNLOADS -> DownloadsSection(state, vm)
                         SettingsSection.DATA -> DataSection(state, vm)
                         SettingsSection.SECURITY -> SecuritySection(state, vm)
@@ -336,7 +343,7 @@ private fun ReaderSection(state: SettingsState, vm: SettingsViewModel) {
 }
 
 @Composable
-private fun ServersSection(state: SettingsState, vm: SettingsViewModel) {
+private fun ServersSection(state: SettingsState, vm: SettingsViewModel, onLinkLibrary: () -> Unit) {
     val context = LocalContext.current
     val f = state.form
     SectionLabel(stringResource(R.string.kavita))
@@ -382,6 +389,12 @@ private fun ServersSection(state: SettingsState, vm: SettingsViewModel) {
         else -> Button(onClick = {
             CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(vm.aniListAuthUrl()))
         }) { Text(stringResource(R.string.conectar_con_anilist)) }
+    }
+    if (state.malLoggedIn || state.aniListLoggedIn) {
+        HorizontalDivider()
+        SectionLabel(stringResource(R.string.vincular_la_biblioteca))
+        Text(stringResource(R.string.vincular_la_biblioteca_resumen), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = onLinkLibrary) { Text(stringResource(R.string.buscar_coincidencias)) }
     }
 }
 
