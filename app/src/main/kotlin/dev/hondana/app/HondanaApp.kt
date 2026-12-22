@@ -69,7 +69,7 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
         get<CoroutineScope>().launch { runCatchingCancellable { get<LocalFolder>().scan() } }
         // El widget "Seguir leyendo" se repinta cada vez que cambia lo último leído.
         get<CoroutineScope>().launch {
-            get<HondanaDatabase>().seriesDao().observeContinueReading(limit = 3)
+            get<HondanaDatabase>().seriesDao().observeContinueReading(limit = ContinueWidget.MAX_SERIES)
                 .map { list -> list.map { Triple(it.id, it.title, it.cover) } }
                 .distinctUntilChanged()
                 .collect { ContinueWidget.refresh(this@HondanaApp) }
