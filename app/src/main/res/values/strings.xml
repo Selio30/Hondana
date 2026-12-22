@@ -315,7 +315,6 @@
     <string name="m">~%1$sm · </string>
     <string name="ilustracion">Ilustración %1$s</string>
     <string name="sin_resultados">Sin resultados</string>
-    <string name="resultados">%1$s resultados</string>
     <string name="brillo_bajo_el_minimo">Brillo %1$s %% (bajo el mínimo)</string>
     <string name="brillo">Brillo %1$s %%</string>
     <string name="de">%1$s de %2$s · </string>
@@ -423,6 +422,10 @@
     <plurals name="marcadores">
         <item quantity="one">%1$d marcador</item>
         <item quantity="other">%1$d marcadores</item>
+    </plurals>
+    <plurals name="resultados">
+        <item quantity="one">%1$d resultado</item>
+        <item quantity="other">%1$d resultados</item>
     </plurals>
     <plurals name="capitulos">
         <item quantity="one">%1$d capítulo</item>

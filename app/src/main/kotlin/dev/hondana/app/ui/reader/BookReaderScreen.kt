@@ -89,6 +89,8 @@ fun BookReaderScreen(
     var editing by remember { mutableStateOf<AnnotationEntity?>(null) }
     var footnote by remember { mutableStateOf<String?>(null) }
     var autoSpoken by remember { mutableStateOf(false) }
+    // Subrayado recién creado con «Nota»: si se cancela, no se queda guardado.
+    var newNoteId by remember { mutableStateOf<Long?>(null) }
     val bookmarked = remember(current, annotations) { vm.bookmarkAt(current, annotations) != null }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -130,6 +132,7 @@ fun BookReaderScreen(
                         onEditAnnotation = { editing = it },
                     )
                 }
+                        onNewNote = { newNoteId = it.id; editing = it },
             }
             if (publication != null && state.settings.showFooter && !showUi) {
                 ReadingFooter(
@@ -290,8 +293,12 @@ fun BookReaderScreen(
     editing?.let { annotation ->
         AnnotationDialog(
             annotation = annotation,
-            onDismiss = { editing = null },
-            onSave = { vm.updateAnnotation(it); editing = null },
+            onDismiss = {
+                if (annotation.id == newNoteId) vm.deleteAnnotation(annotation.id)
+                newNoteId = null
+                editing = null
+            },
+            onSave = { vm.updateAnnotation(it); newNoteId = null; editing = null },
             onDelete = { vm.deleteAnnotation(annotation.id); editing = null },
         )
     }
@@ -319,6 +326,7 @@ internal fun BookNavigator(
     onEditAnnotation: (AnnotationEntity) -> Unit,
 ) {
     val context = LocalContext.current
+    onNewNote: (AnnotationEntity) -> Unit,
     val factory = vm.navigatorFactory ?: return
     val toggleUi by rememberUpdatedState(onToggleUi)
     val scope = rememberCoroutineScope()
@@ -327,6 +335,7 @@ internal fun BookNavigator(
     val edit by rememberUpdatedState(onEditAnnotation)
     val currentAnnotations by rememberUpdatedState(annotations)
     var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
+    val newNote by rememberUpdatedState(onNewNote)
 
     val configKey = "${state.settings.colorKey()}-${state.settings.customFontPath.orEmpty()}"
     remember(factory, configKey) {
@@ -354,7 +363,7 @@ internal fun BookNavigator(
                     onHighlight = { selection, withNote ->
                         scope.launch {
                             val id = vm.addHighlight(selection, HIGHLIGHT_COLORS[0])
-                            if (withNote) currentAnnotationsAfterInsert(vm, id)?.let(edit)
+                            if (withNote) currentAnnotationsAfterInsert(vm, id)?.let(newNote)
                         }
                     },
                 )

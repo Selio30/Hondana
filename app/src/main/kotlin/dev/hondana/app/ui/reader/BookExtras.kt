@@ -3,6 +3,7 @@
 package dev.hondana.app.ui.reader
 
 import dev.hondana.app.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.hondana.core.model.runCatchingCancellable
 import android.app.Activity
@@ -374,7 +375,7 @@ internal fun SearchSheet(search: SearchUi, onQuery: (String) -> Unit, onDismiss:
             if (search.running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
             val info = when {
                 search.error != null -> search.error
-                search.query.isNotBlank() && !search.running -> if (search.results.isEmpty()) stringResource(R.string.sin_resultados) else stringResource(R.string.resultados, search.results.size)
+                search.query.isNotBlank() && !search.running -> if (search.results.isEmpty()) stringResource(R.string.sin_resultados) else pluralStringResource(R.plurals.resultados, search.results.size, search.results.size)
                 else -> null
             }
             info?.let { Text(it, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(16.dp, 8.dp)) }
@@ -399,7 +400,7 @@ private fun snippet(locator: Locator): AnnotatedString = buildAnnotatedString {
 
 @Composable
 internal fun FootnoteDialog(html: String, onDismiss: () -> Unit) {
-    val text = remember(html) { AnnotatedString.fromHtml(html) }
+    val text = remember(html) { AnnotatedString.fromHtml(html).let { it.subSequence(0, it.text.trimEnd().length) } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.nota)) },
@@ -432,6 +433,8 @@ internal fun ReaderBrightness(value: Float?) {
 internal fun BrightnessEdge(value: Float?, modifier: Modifier, onChange: (Float) -> Unit, onTap: () -> Unit) {
     var dragging by remember { mutableStateOf(false) }
     var current by remember { mutableFloatStateOf(value ?: 0.6f) }
+    // pointerInput(Unit) no se reinicia: sin esto cada arrastre partiría del brillo al abrir el libro.
+    val latest by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
     val tap by rememberUpdatedState(onTap)
     Box(
@@ -439,7 +442,7 @@ internal fun BrightnessEdge(value: Float?, modifier: Modifier, onChange: (Float)
             .pointerInput(Unit) { detectTapGestures { tap() } }
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
-                    onDragStart = { dragging = true; current = value ?: 0.6f },
+                    onDragStart = { dragging = true; current = latest ?: 0.6f },
                     onDragEnd = { dragging = false },
                     onDragCancel = { dragging = false },
                 ) { _, dy ->

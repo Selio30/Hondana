@@ -174,6 +174,12 @@ internal fun BookSettings.rsProperties(): RsProperties {
         backgroundColor = CssColor.Int(palette.background.toArgbInt()),
         linkColor = CssColor.Int(if (dark) 0xFF63CAFF.toInt() else 0xFF0000EE.toInt()),
         visitedColor = CssColor.Int(if (dark) 0xFF0099E5.toInt() else 0xFF551A8B.toInt()),
+        // Por defecto la selección es azul claro con el color del texto: ilegible con texto claro.
+        selectionBackgroundColor = if (dark) CssColor.Int(0xFF2E5C8A.toInt()) else null,
+        selectionTextColor = if (dark) CssColor.Int(0xFFFFFFFF.toInt()) else null,
+        // linkColor solo se aplica a libros sin estilos propios. En los demás, el navegador pinta los
+        // enlaces de azul oscuro salvo que sepa que el fondo es oscuro (el libro puede cambiarlo).
+        overrides = mapOf("color-scheme" to if (dark) "dark" else "light"),
     )
 }
 
