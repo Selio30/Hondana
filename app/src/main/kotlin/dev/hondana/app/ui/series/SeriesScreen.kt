@@ -121,6 +121,10 @@ fun SeriesScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val track by vm.track.collectAsStateWithLifecycle()
+    val links by vm.links.collectAsStateWithLifecycle()
+    var openTracker by remember { mutableStateOf<String?>(null) }
+    // Si el servicio no dice de cuántos capítulos es la obra, se compara con lo que hay en la biblioteca.
+    val latestChapter = remember(state.chapters) { state.chapters.maxOfOrNull { it.number }?.toInt()?.takeIf { it in 1..9_999 } }
     val series = state.series
     val categories by vm.categories.collectAsStateWithLifecycle()
     val selectedCategories by vm.seriesCategories.collectAsStateWithLifecycle()
@@ -196,6 +200,9 @@ fun SeriesScreen(
                 onSave = vm::updateMetadata,
                 onDismiss = { editingMeta = false },
             )
+        }
+        openTracker?.let { id ->
+            links[id]?.let { link -> TrackSheet(link, track.available.firstOrNull { it.first == id }?.second ?: id, latestChapter, track, vm, onDismiss = { openTracker = null }) }
         }
         if (searchingTrack) {
             TrackSearchSheet(
@@ -444,9 +451,18 @@ fun SeriesScreen(
                                         } else {
                                             ActionButton(
                                                 icon = Icons.Outlined.Sync,
-                                                label = state.track?.let { if (it.score > 0) stringResource(R.string.mal, it.score) else "MAL" } ?: "MAL",
-                                                active = state.track != null,
-                                                onClick = { if (track.loggedIn) { vm.openTrackSearch(); searchingTrack = true } },
+                                                label = links.values.maxOfOrNull { it.score }?.takeIf { it > 0 }?.let { "★ $it" } ?: stringResource(R.string.seguir),
+                                                active = links.isNotEmpty(),
+                                                onClick = {
+                                                    val linked = links.keys.firstOrNull()
+                                                    if (linked != null) {
+                                                        vm.selectTracker(linked)
+                                                        openTracker = linked
+                                                    } else if (track.loggedIn) {
+                                                        vm.openTrackSearch()
+                                                        searchingTrack = true
+                                                    }
+                                                },
                                             )
                                         }
                                         ActionButton(
@@ -538,9 +554,11 @@ fun SeriesScreen(
 
                         state.error?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.error) }
                         TrackSection(
-                            link = state.track,
+                            links = links,
+                            latestChapter = latestChapter,
                             ui = track,
-                            onLink = { vm.openTrackSearch(); searchingTrack = true },
+                            onOpen = { vm.selectTracker(it); openTracker = it },
+                            onLink = { vm.selectTracker(it); vm.openTrackSearch(); searchingTrack = true },
                             vm = vm,
                         )
 

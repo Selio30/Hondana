@@ -28,14 +28,20 @@ fun HondanaTheme(
     },
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
-    val base = when {
-        prefs.palette == AppPalette.DYNAMIC ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        else -> paletteScheme(prefs.palette, dark)
-    }
+    val base = schemeFor(prefs.palette, dark)
     val scheme = if (dark && prefs.amoled) base.toAmoled() else base
     MaterialTheme(colorScheme = scheme, content = content)
+}
+
+/** Colores de una paleta. Por defecto en el modo, claro u oscuro, que ya tenga la app. */
+@Composable
+internal fun schemeFor(palette: AppPalette, dark: Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f): ColorScheme {
+    val context = LocalContext.current
+    return when {
+        palette != AppPalette.DYNAMIC -> paletteScheme(palette, dark)
+        dark -> dynamicDarkColorScheme(context)
+        else -> dynamicLightColorScheme(context)
+    }
 }
 
 /** Negro puro (#000000) para pantallas OLED/AMOLED (estilo Mihon). */
