@@ -214,9 +214,9 @@ internal fun BottomBar(
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val pageInfo = if (state.currentPage != null && state.totalPages != null) stringResource(R.string.de, state.currentPage, state.totalPages) else ""
+                val page = if (state.currentPage != null && state.totalPages != null) stringResource(R.string.de, state.currentPage, state.totalPages) else null
                 Text(
-                    "$pageInfo${(shown * 100).toInt()} %",
+                    listOfNotNull(page, "${(shown * 100).toInt()} %").joinToString(" · "),
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.weight(1f),
                 )
