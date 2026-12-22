@@ -114,6 +114,8 @@ Desde la versión 3 de la base de datos (migración automática 2→3), `series`
 
 Desde la versión 5 (4→5, también automática), `series.volumeCover` guarda la portada del volumen que se está leyendo. La calcula `VolumeCovers` al refrescar, al guardar progreso y al marcar capítulos; solo si se leen volúmenes enteros (EPUB o tomos sin capítulos sueltos). Orden de prioridad: `customCover`, `volumeCover`, `coverUrl`.
 
+Desde la versión 7 (6→7, también automática), `series.adult` guarda si el usuario ha dicho que una serie es solo para adultos o que no lo es; sin decir nada (`null`) lo deciden sus géneros (`Genres.isAdult`). Kavita no da un género sino una clasificación por edad: a partir de «Adults Only» (13) se añade el género `+18`.
+
 El orden de lectura no lo da el SQL sino `ReadingOrder`: los especiales de Kavita van al final, los capítulos sin tomo detrás de los que lo tienen y, si la numeración es corrida, manda el número.
 
 La versión 6 (5→6, automática) añade `download_queue(position, chapterId, error)`, la cola de descargas (§5).
@@ -282,6 +284,9 @@ Revisión de Mihon (Apache-2.0) y ReadEra para traer lo que aporta. Las ideas y 
   - **Transición de capítulo**: avisa si faltan capítulos entre los dos (`ChapterGaps`) y de si el siguiente está descargado.
   - **Webtoon nítido**: en vertical se piden bitmaps de hasta 1440×16384 (Coil limita a 4096 por defecto y las tiras altas salían borrosas).
 - **Biblioteca**: estados de lectura, favoritos, categorías (desde la ficha: «Estado y categorías»), vistas, distintivos y orden (`LibraryPrefs`, `LibraryFilter`).
+  - **Ocultar completadas**: las marcadas como completadas, las que lo están en MyAnimeList o AniList (si no se les ha puesto otro estado) y las leídas enteras cuya obra ha terminado. Estar al día de una que sigue saliendo no cuenta. Al buscar sí salen, para no volver a descargar algo que ya se tiene.
+  - **Ocultar +18**: por género o por la marca de «Estado y categorías», también al buscar. Si lo que se busca está oculto, se dice y se ofrece quitar los filtros. Los dos filtros valen también para «Seguir leyendo» de la biblioteca; no para Novedades, Historial ni los widgets.
+  - **Géneros** (`Genres`): cada fuente los escribe a su manera («Action», «Accion», «Acción»); se enseñan y se filtran como uno solo.
 - **Novedades**: `LibraryUpdates` refresca las series cada X horas con WorkManager (solo Wi-Fi y batería no baja, si se elige; salta las terminadas, abandonadas o completadas) y avisa con una notificación que abre la pestaña Novedades. Los capítulos nuevos se marcan con `fetchedAtEpochMs`.
 - **Historial**: último capítulo leído de cada serie, por día; se puede quitar una serie o borrar todo (solo olvida las fechas, no el progreso).
 - **Novela ligera**: marcadores y citas (`annotation`, con el `Locator` de Readium en JSON) pintadas como decoraciones; tocar una abre su nota. Búsqueda con el `SearchService` de Readium. Notas al pie en una ventana (`shouldFollowInternalLink` con `FootnoteContext`). Brillo por el borde izquierdo: por encima del 20 % ajusta el brillo de la ventana; por debajo lo deja al mínimo y añade una capa negra. Cambio rápido día/noche en la esquina superior derecha.
@@ -335,7 +340,7 @@ Revisión directa de Mihon y ReadEra en dispositivo físico para completar la pa
 - **Barra rápida** (`FastScroller`) en los capítulos y en la biblioteca, a partir de 40 elementos.
 - **Widget de novedades** (`NewsWidget`): las series con capítulos nuevos sin leer y cuántos son. Comparte diseño con «Seguir leyendo».
 - **Ajustes, «Más» y seguimiento** con filas agrupadas e icono (`ui/components/Options.kt`), como los ajustes de Android. Cada sección dice lo que tiene puesto, los campos de cada servidor solo se abren al tocarlo y en la ficha se ven a la vez MyAnimeList y AniList; al tocar uno se abre su hoja (`TrackSheet`) y desvincular pide confirmación.
-- **`DesignPreviews`** dibuja las pantallas con datos inventados en `app/build/previews`, sin móvil: `HONDANA_PREVIEWS=1`.
+- **`DesignPreviews`** dibuja las pantallas con datos inventados en `app/build/previews`, sin móvil: `HONDANA_PREVIEWS=1`. Salen dentro de `PhoneScreen`, la plantilla del móvil (esquinas, cámara y barras con las medidas que da `dumpsys display`), para ver qué se corta. Lo que se escriba pegado al borde de abajo se aparta con `bottomCornerInset`.
 - **Android 16 como mínimo** (`minSdk 36`): la app es para un solo móvil con Android 17, así que no hay código para versiones anteriores. Los tests con Robolectric simulan Android 16 y necesitan Java 21.
 - **Zona de la cámara** en el lector de manga: desde Android 15 el sistema ignora `layoutInDisplayCutoutMode`, así que se aparta el contenido con los *insets*.
 - **Explorar por autores**: tampoco cuenta el nombre en japonés entre paréntesis.
