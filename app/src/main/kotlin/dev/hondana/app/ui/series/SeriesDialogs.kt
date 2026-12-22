@@ -122,17 +122,17 @@ private fun TriFilterRow(label: String, state: TriFilter, onChange: (TriFilter) 
         TriFilter.ONLY -> MaterialTheme.colorScheme.primary
         TriFilter.EXCLUDE -> MaterialTheme.colorScheme.error
     }
-    val suffix = when (state) {
-        TriFilter.ALL -> ""
-        TriFilter.ONLY -> stringResource(R.string.solo)
-        TriFilter.EXCLUDE -> stringResource(R.string.excluir)
+    val text = when (state) {
+        TriFilter.ALL -> label
+        TriFilter.ONLY -> stringResource(R.string.solo, label)
+        TriFilter.EXCLUDE -> stringResource(R.string.excluir, label)
     }
     Row(
         Modifier.fillMaxWidth().clickable { onChange(state.next()) }.padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = tint, modifier = Modifier.padding(end = 12.dp))
-        Text("$label$suffix", style = MaterialTheme.typography.bodyLarge)
+        Text(text, style = MaterialTheme.typography.bodyLarge)
     }
 }
 

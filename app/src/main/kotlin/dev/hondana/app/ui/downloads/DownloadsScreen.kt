@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -38,12 +36,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.DownloadState
 import kotlinx.coroutines.launch
@@ -64,6 +59,14 @@ import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.filled.DownloadDone
+import dev.hondana.app.ui.components.Cover
+import dev.hondana.app.ui.components.EmptyState
+import dev.hondana.app.ui.components.SMALL_COVER_SHAPE
+import dev.hondana.app.ui.components.groupedItemColors
+import dev.hondana.app.ui.components.groupedRow
 
 /** Descargas en curso: las de este móvil y, si hay un servidor que descarga por su cuenta, las suyas. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -130,9 +133,7 @@ fun DownloadsScreen(
     ) { padding ->
         when {
             onServer -> ServerQueue(serverState, Modifier.padding(padding))
-            queue.isEmpty() -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.no_hay_descargas_en_curso_ni), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            queue.isEmpty() -> EmptyState(Icons.Default.DownloadDone, stringResource(R.string.no_hay_descargas_en_curso_ni), Modifier.padding(padding))
             else -> PhoneQueue(
                 queue = queue,
                 paused = paused,
@@ -163,16 +164,11 @@ private fun PhoneQueue(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier.fillMaxSize()) {
-        items(queue, key = { it.chapter.id }) { entry ->
+        itemsIndexed(queue, key = { _, entry -> entry.chapter.id }) { i, entry ->
             ListItem(
-                leadingContent = {
-                    AsyncImage(
-                        model = entry.cover,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.width(42.dp).height(62.dp).clip(RoundedCornerShape(6.dp)),
-                    )
-                },
+                colors = groupedItemColors(),
+                modifier = Modifier.animateItem().groupedRow(i, queue.size),
+                leadingContent = { Cover(entry.cover, entry.seriesTitle, Modifier.width(48.dp).aspectRatio(2f / 3f), SMALL_COVER_SHAPE, decorative = true) },
                 headlineContent = { Text(entry.seriesTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = {
                     Column {

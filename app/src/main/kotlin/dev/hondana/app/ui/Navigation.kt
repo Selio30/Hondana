@@ -5,7 +5,6 @@ import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,11 +12,9 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CollectionsBookmark
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -66,6 +63,28 @@ import androidx.compose.material3.BadgedBox
 import dev.hondana.app.data.AppUpdater
 import dev.hondana.app.data.UpdateState
 import dev.hondana.app.ui.settings.SettingsSection
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.WatchLater
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.filled.WatchLater
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import dev.hondana.app.ui.components.CoverTransition
+import dev.hondana.app.ui.components.LocalCoverTransition
+import androidx.compose.animation.EnterTransition
 
 @Serializable object LibraryRoute
 @Serializable data class SettingsRoute(val section: String = "")
@@ -137,11 +156,12 @@ private fun HomeScreen(
         bottomBar = {
             NavigationBar {
                 listOf(
-                    Triple(HomeTab.LIBRARY, Icons.Default.CollectionsBookmark, stringResource(R.string.biblioteca)),
-                    Triple(HomeTab.UPDATES, Icons.Default.NewReleases, stringResource(R.string.novedades)),
-                    Triple(HomeTab.HISTORY, Icons.Default.History, stringResource(R.string.historial)),
-                    Triple(HomeTab.MORE, Icons.Default.MoreHoriz, stringResource(R.string.mas)),
-                ).forEach { (t, icon, label) ->
+                    Triple(HomeTab.LIBRARY, Icons.Default.CollectionsBookmark to Icons.Outlined.CollectionsBookmark, stringResource(R.string.biblioteca)),
+                    Triple(HomeTab.UPDATES, Icons.Default.NewReleases to Icons.Outlined.NewReleases, stringResource(R.string.novedades)),
+                    Triple(HomeTab.HISTORY, Icons.Default.WatchLater to Icons.Outlined.WatchLater, stringResource(R.string.historial)),
+                    Triple(HomeTab.MORE, Icons.Default.MoreHoriz to Icons.Outlined.MoreHoriz, stringResource(R.string.mas)),
+                ).forEach { (t, icons, label) ->
+                    val icon = if (tab == t) icons.first else icons.second
                     NavigationBarItem(
                         selected = tab == t,
                         onClick = { tab = t },
@@ -175,31 +195,43 @@ private fun HomeScreen(
                     )
                 }
             }
-            Box(Modifier.weight(1f)) {
-                when (tab) {
-                    HomeTab.LIBRARY -> LibraryScreen(
-                        onOpenSeries = onOpenSeries,
-                        onContinue = onRead,
-                        onFind = onFind,
-                    )
-                    HomeTab.UPDATES -> UpdatesScreen(onOpen = onRead)
-                    HomeTab.HISTORY -> HistoryScreen(onOpen = onRead)
-                    HomeTab.MORE -> MoreScreen(
-                        onDownloads = onOpenDownloads,
-                        onQuotes = onOpenQuotes,
-                        onStats = onOpenStats,
-                        onSettings = onSettingsOrFallback(onOpenSettings),
-                        update = (update as? UpdateState.Available)?.release?.version,
-                        onUpdate = onOpenUpdate,
-                    )
+            // Cada pestaña recuerda por dónde se iba al volver a ella.
+            val tabs = rememberSaveableStateHolder()
+            AnimatedContent(tab, Modifier.weight(1f), transitionSpec = { fadeIn(tween(NAV_MS)) togetherWith fadeOut(tween(NAV_MS / 2)) }, label = "pestaña") { current ->
+                tabs.SaveableStateProvider(current) {
+                    when (current) {
+                        HomeTab.LIBRARY -> LibraryScreen(
+                            onOpenSeries = onOpenSeries,
+                            onContinue = onRead,
+                            onFind = onFind,
+                        )
+                        HomeTab.UPDATES -> UpdatesScreen(onOpen = onRead)
+                        HomeTab.HISTORY -> HistoryScreen(onOpen = onRead)
+                        HomeTab.MORE -> MoreScreen(
+                            onDownloads = onOpenDownloads,
+                            onQuotes = onOpenQuotes,
+                            onStats = onOpenStats,
+                            onSettings = onOpenSettings,
+                            update = (update as? UpdateState.Available)?.release?.version,
+                            onUpdate = onOpenUpdate,
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-private fun onSettingsOrFallback(cb: () -> Unit) = cb
+/** Lo que duran los cambios de pantalla. */
+private const val NAV_MS = 250
 
+/** Deja que las portadas de [content] viajen a otra pantalla. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun SharedTransitionScope.TravelingCovers(visibility: AnimatedVisibilityScope, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalCoverTransition provides remember(this, visibility) { CoverTransition(this, visibility) }, content)
+
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun HondanaNavHost() {
     val nav = rememberNavController()
@@ -228,74 +260,90 @@ fun HondanaNavHost() {
             nav.navigate(ReaderRoute(seriesId, chapterId)) { popUpTo<LibraryRoute>() }
         }
     }
-    NavHost(navController = nav, startDestination = LibraryRoute) {
-        composable<LibraryRoute> {
-            HomeScreen(
-                onOpenSeries = { nav.navigate(SeriesRoute(it)) },
-                onRead = { seriesId, chapterId -> nav.navigate(ReaderRoute(seriesId, chapterId)) },
-                onOpenDownloads = { nav.navigate(DownloadsRoute) },
-                onOpenSettings = { nav.navigate(SettingsRoute()) },
-                onOpenUpdate = { nav.navigate(SettingsRoute(SettingsSection.ABOUT.name)) },
-                onOpenQuotes = { nav.navigate(QuotesRoute) },
-                onOpenStats = { nav.navigate(StatsRoute) },
-                onFind = { nav.navigate(FinderRoute(it)) },
-            )
-        }
-        composable<FinderRoute> { entry ->
-            FinderScreen(
-                request = entry.toRoute<FinderRoute>(),
-                onBack = nav::popBackStack,
-                onOpenSettings = { nav.navigate(SettingsRoute()) },
-            )
-        }
-        composable<DownloadsRoute> { DownloadsScreen(onBack = nav::popBackStack) }
-        composable<QuotesRoute> {
-            QuotesScreen(onBack = nav::popBackStack, onOpen = { seriesId, chapterId, annotationId ->
-                nav.navigate(ReaderRoute(seriesId, chapterId, annotationId = annotationId))
-            })
-        }
-        composable<StatsRoute> { StatsScreen(onBack = nav::popBackStack) }
-        composable<SettingsRoute> { entry ->
-            SettingsScreen(
-                onBack = nav::popBackStack,
-                onLinkLibrary = { nav.navigate(LinkLibraryRoute) },
-                initialSection = entry.toRoute<SettingsRoute>().section,
-            )
-        }
-        composable<LinkLibraryRoute> { LinkLibraryScreen(onBack = nav::popBackStack) }
-        composable<SeriesRoute> { entry ->
-            val route = entry.toRoute<SeriesRoute>()
-            SeriesScreen(
-                seriesId = route.seriesId,
-                onBack = nav::popBackStack,
-                onRead = { chapterId, autoSpeak -> nav.navigate(ReaderRoute(route.seriesId, chapterId, autoSpeak)) },
-                onGenreClick = { genre ->
-                    OpenRequests.genre.value = genre
-                    OpenRequests.tab.value = HomeTab.LIBRARY
-                    nav.popBackStack<LibraryRoute>(inclusive = false)
-                },
-            )
-        }
-        composable<ReaderRoute> { entry ->
-            val route = entry.toRoute<ReaderRoute>()
-            ReaderHost(
-                seriesId = route.seriesId,
-                chapterId = route.chapterId,
-                autoSpeak = route.autoSpeak,
-                annotationId = route.annotationId,
-                onBack = nav::popBackStack,
-                onOpenChapter = { chapterId ->
-                    nav.navigate(ReaderRoute(route.seriesId, chapterId)) {
-                        popUpTo<ReaderRoute> { inclusive = true }
-                    }
-                },
-                onOpenSeries = {
-                    // Si se llegó desde la ficha, se vuelve a ella; si no (Seguir leyendo, widget…), se abre.
-                    val fromSeries = nav.previousBackStackEntry?.destination?.hasRoute<SeriesRoute>() == true
-                    if (fromSeries) nav.popBackStack()
-                    else nav.navigate(SeriesRoute(route.seriesId)) { popUpTo<ReaderRoute> { inclusive = true } }
-                },
-            )
+    SharedTransitionLayout {
+        NavHost(
+            navController = nav,
+            startDestination = LibraryRoute,
+            modifier = Modifier.background(MaterialTheme.colorScheme.background),
+            enterTransition = { fadeIn(tween(NAV_MS)) + slideInHorizontally(tween(NAV_MS)) { it / 12 } },
+            // La de debajo se queda quieta mientras la otra aparece o se va: si se fundieran las dos, se vería el fondo.
+            exitTransition = { fadeOut(tween(1, delayMillis = NAV_MS)) },
+            popEnterTransition = { EnterTransition.None },
+            popExitTransition = { fadeOut(tween(NAV_MS)) + slideOutHorizontally(tween(NAV_MS)) { it / 12 } },
+        ) {
+            composable<LibraryRoute> {
+                TravelingCovers(this) {
+                    HomeScreen(
+                        onOpenSeries = { nav.navigate(SeriesRoute(it)) },
+                        onRead = { seriesId, chapterId -> nav.navigate(ReaderRoute(seriesId, chapterId)) },
+                        onOpenDownloads = { nav.navigate(DownloadsRoute) },
+                        onOpenSettings = { nav.navigate(SettingsRoute()) },
+                        onOpenUpdate = { nav.navigate(SettingsRoute(SettingsSection.ABOUT.name)) },
+                        onOpenQuotes = { nav.navigate(QuotesRoute) },
+                        onOpenStats = { nav.navigate(StatsRoute) },
+                        onFind = { nav.navigate(FinderRoute(it)) },
+                    )
+                }
+            }
+            composable<FinderRoute> { entry ->
+                FinderScreen(
+                    request = entry.toRoute<FinderRoute>(),
+                    onBack = nav::popBackStack,
+                    onOpenSettings = { nav.navigate(SettingsRoute()) },
+                )
+            }
+            composable<DownloadsRoute> { DownloadsScreen(onBack = nav::popBackStack) }
+            composable<QuotesRoute> {
+                QuotesScreen(onBack = nav::popBackStack, onOpen = { seriesId, chapterId, annotationId ->
+                    nav.navigate(ReaderRoute(seriesId, chapterId, annotationId = annotationId))
+                })
+            }
+            composable<StatsRoute> { StatsScreen(onBack = nav::popBackStack) }
+            composable<SettingsRoute> { entry ->
+                SettingsScreen(
+                    onBack = nav::popBackStack,
+                    onLinkLibrary = { nav.navigate(LinkLibraryRoute) },
+                    initialSection = entry.toRoute<SettingsRoute>().section,
+                )
+            }
+            composable<LinkLibraryRoute> { LinkLibraryScreen(onBack = nav::popBackStack) }
+            // Sin deslizarse: lo que se mueve es la portada, de la biblioteca a su sitio en la ficha.
+            composable<SeriesRoute>(enterTransition = { fadeIn(tween(NAV_MS)) }, popExitTransition = { fadeOut(tween(NAV_MS)) }) { entry ->
+                val route = entry.toRoute<SeriesRoute>()
+                TravelingCovers(this) {
+                    SeriesScreen(
+                        seriesId = route.seriesId,
+                        onBack = nav::popBackStack,
+                        onRead = { chapterId, autoSpeak -> nav.navigate(ReaderRoute(route.seriesId, chapterId, autoSpeak)) },
+                        onGenreClick = { genre ->
+                            OpenRequests.genre.value = genre
+                            OpenRequests.tab.value = HomeTab.LIBRARY
+                            nav.popBackStack<LibraryRoute>(inclusive = false)
+                        },
+                    )
+                }
+            }
+            composable<ReaderRoute> { entry ->
+                val route = entry.toRoute<ReaderRoute>()
+                ReaderHost(
+                    seriesId = route.seriesId,
+                    chapterId = route.chapterId,
+                    autoSpeak = route.autoSpeak,
+                    annotationId = route.annotationId,
+                    onBack = nav::popBackStack,
+                    onOpenChapter = { chapterId ->
+                        nav.navigate(ReaderRoute(route.seriesId, chapterId)) {
+                            popUpTo<ReaderRoute> { inclusive = true }
+                        }
+                    },
+                    onOpenSeries = {
+                        // Si se llegó desde la ficha, se vuelve a ella; si no (Seguir leyendo, widget…), se abre.
+                        val fromSeries = nav.previousBackStackEntry?.destination?.hasRoute<SeriesRoute>() == true
+                        if (fromSeries) nav.popBackStack()
+                        else nav.navigate(SeriesRoute(route.seriesId)) { popUpTo<ReaderRoute> { inclusive = true } }
+                    },
+                )
+            }
         }
     }
 }

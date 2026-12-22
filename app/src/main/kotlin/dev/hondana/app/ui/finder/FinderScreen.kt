@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -59,13 +57,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import dev.hondana.app.R
 import dev.hondana.app.data.FinderCandidate
 import dev.hondana.app.data.FinderJob
 import dev.hondana.app.data.FinderSearch
 import org.koin.compose.viewmodel.koinViewModel
 import dev.hondana.app.ui.FinderRoute
+import androidx.compose.foundation.layout.aspectRatio
+import dev.hondana.app.ui.components.Cover
+import dev.hondana.app.ui.components.EmptyState
+import dev.hondana.app.ui.components.SMALL_COVER_SHAPE
 
 /** Busca mangas y novelas en las fuentes del servidor y los añade a su biblioteca. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -117,12 +118,7 @@ fun FinderScreen(request: FinderRoute, onBack: () -> Unit, onOpenSettings: () ->
         },
     ) { padding ->
         if (state.configured == false) {
-            Column(
-                Modifier.padding(padding).fillMaxSize().padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(stringResource(R.string.configura_el_buscador))
+            EmptyState(Icons.Default.Search, stringResource(R.string.configura_el_buscador), Modifier.padding(padding)) {
                 Button(onClick = onOpenSettings) { Text(stringResource(R.string.ajustes)) }
             }
             return@Scaffold
@@ -214,14 +210,12 @@ private fun LazyListScope.results(search: FinderSearch.Found, onChoose: (FinderC
 
 @Composable
 private fun CandidateRow(candidate: FinderCandidate, onChoose: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val shape = RoundedCornerShape(8.dp)
-        AsyncImage(
-            model = candidate.cover,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.width(56.dp).height(80.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
-        )
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Cover(candidate.cover, candidate.title, Modifier.width(56.dp).aspectRatio(2f / 3f), SMALL_COVER_SHAPE, decorative = true)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(candidate.source, style = MaterialTheme.typography.bodyLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -229,7 +223,7 @@ private fun CandidateRow(candidate: FinderCandidate, onChoose: () -> Unit) {
                 if (candidate.fromSpain) Tag(stringResource(R.string.espana), colors.primaryContainer, colors.onPrimaryContainer)
                 else Tag(stringResource(R.string.latinoamerica), colors.surfaceVariant, colors.onSurfaceVariant)
                 Tag(pluralStringResource(R.plurals.capitulos, candidate.chapters, candidate.chapters), colors.surfaceVariant, colors.onSurfaceVariant)
-                if (candidate.owned) Tag(stringResource(R.string.ya_la_tienes), colors.tertiaryContainer, colors.onTertiaryContainer)
+                if (candidate.owned) Tag(stringResource(R.string.ya_la_tienes), colors.secondaryContainer, colors.onSecondaryContainer)
             }
         }
         FilledTonalButton(onClick = onChoose) { Text(stringResource(R.string.anadir)) }

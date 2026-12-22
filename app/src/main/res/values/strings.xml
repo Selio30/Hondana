@@ -364,17 +364,17 @@
     <string name="menu">Menú</string>
     <string name="no">No</string>
     <string name="siempre">Siempre</string>
-    <string name="capitulo">Capítulo </string>
-    <string name="vol">Vol. %1$s · </string>
-    <string name="extra">Extra · </string>
+    <string name="capitulo">Capítulo %1$s</string>
+    <string name="vol">Vol. %1$s</string>
+    <string name="extra">Extra</string>
     <string name="marcar_como_no_leido">Marcar como no leído</string>
     <string name="marcar_como_leido">Marcar como leído</string>
     <string name="leer">Leer</string>
     <string name="anadir_marcador">Añadir marcador</string>
     <string name="titulo_completo">Título completo</string>
     <string name="numero_de_capitulo">Número de capítulo</string>
-    <string name="solo"> (solo)</string>
-    <string name="excluir"> (excluir)</string>
+    <string name="solo">%1$s (solo)</string>
+    <string name="excluir">%1$s (excluir)</string>
     <string name="continuar">Continuar</string>
     <string name="empezar">Empezar</string>
     <string name="anadir">Añadir</string>
@@ -577,6 +577,28 @@
     <string name="abrir_web">Abrir la web</string>
     <string name="desvincular_de">¿Desvincular de %1$s?</string>
     <string name="desvincular_explicacion">Hondana dejará de enviar tu progreso. En %1$s no se borra nada.</string>
+    <string name="buscar_series">Buscar series</string>
+    <string name="por_donde_vas">Por donde vas</string>
+    <plurals name="x_paginas">
+        <item quantity="one">%d página</item>
+        <item quantity="many">%d páginas</item>
+        <item quantity="other">%d páginas</item>
+    </plurals>
+    <plurals name="ver_x_mas">
+        <item quantity="one">Ver %d más</item>
+        <item quantity="many">Ver %d más</item>
+        <item quantity="other">Ver %d más</item>
+    </plurals>
+    <string name="al_dia">Al día</string>
+    <plurals name="quedan_x">
+        <item quantity="one">Queda %d por leer</item>
+        <item quantity="many">Quedan %d por leer</item>
+        <item quantity="other">Quedan %d por leer</item>
+    </plurals>
+    <string name="el_dia_que_mas">El que más, el %1$s: %2$s</string>
+    <string name="x_por_ciento">%1$d %%</string>
+    <string name="continuar_x">Continuar · %1$s</string>
+    <string name="empezar_x">Empezar · %1$s</string>
     <string name="este_movil">Este móvil</string>
     <string name="servidor">Servidor</string>
     <string name="reanudando">Reanudando…</string>

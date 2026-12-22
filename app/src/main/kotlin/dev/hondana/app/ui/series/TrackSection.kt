@@ -40,13 +40,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import dev.hondana.app.data.trackStatus
 import dev.hondana.app.data.TrackRepository
 import dev.hondana.core.database.TrackLinkEntity
@@ -88,6 +85,9 @@ import dev.hondana.app.ui.components.TrackerBadge
 import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.aspectRatio
+import dev.hondana.app.ui.components.Cover
+import dev.hondana.app.ui.components.SMALL_COVER_SHAPE
 
 /** Color y dibujo de cada estado, para reconocerlo de un vistazo. */
 private fun TrackStatus.icon(): ImageVector = when (this) {
@@ -331,12 +331,7 @@ private fun ResultRow(result: TrackSearchResult, suggested: Boolean, onClick: ()
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(
-            result.coverUrl,
-            null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.width(48.dp).height(72.dp).clip(RoundedCornerShape(4.dp)),
-        )
+        Cover(result.coverUrl, result.title, Modifier.width(48.dp).aspectRatio(2f / 3f), SMALL_COVER_SHAPE, decorative = true)
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             if (suggested) Text(stringResource(R.string.enlace_de_la_fuente), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             Text(result.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -4,20 +4,14 @@ import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
@@ -33,7 +27,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -47,10 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.hondana.app.data.ChapterDisplay
@@ -60,30 +50,27 @@ import dev.hondana.app.data.SwipeAction
 import dev.hondana.app.data.TrackProgress
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.model.PublicationStatus
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.font.FontWeight
+import dev.hondana.core.model.ChapterFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 // Fila de capítulo, botón de descarga y acciones rápidas de la ficha.
-
-@Composable
-internal fun ActionButton(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
-    val tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-            .width(64.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, label, tint = tint, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
-    }
-}
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChapterRow(
+    modifier: Modifier,
     chapter: ChapterEntity,
+    /** Es por donde se va leyendo la serie. */
+    isNext: Boolean,
     display: ChapterDisplay,
     download: DownloadState?,
     selected: Boolean,
@@ -128,64 +115,52 @@ internal fun ChapterRow(
     )
 
     val rowContent: @Composable () -> Unit = {
-        Box(Modifier.background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else MaterialTheme.colorScheme.surface)) {
-            ListItem(
-                headlineContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (!chapter.isRead) {
-                            Box(
-                                Modifier
-                                    .padding(end = 6.dp)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                            )
-                        }
-                        if (chapter.bookmarked) {
-                            Icon(
-                                Icons.Default.Bookmark,
-                                contentDescription = stringResource(R.string.marcado),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(end = 4.dp).size(15.dp),
-                            )
-                        }
-                        val label = if (display == ChapterDisplay.NUMBER && chapter.number > 0f) {
-                            stringResource(R.string.capitulo) + if (chapter.number % 1f == 0f) chapter.number.toInt() else chapter.number
-                        } else chapter.title
-                        Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                },
-                supportingContent = {
-                    val vol = when {
-                        TrackProgress.isRealVolume(chapter.volume) -> stringResource(R.string.vol, chapter.volume!!.toInt())
-                        chapter.volume != null -> stringResource(R.string.extra)
-                        else -> ""
-                    }
-                    val progress = when {
-                        chapter.isRead -> stringResource(R.string.leido)
-                        chapter.lastPageRead > 0 -> stringResource(R.string.pagina, chapter.lastPageRead) + (chapter.pageCount?.let { "/$it" } ?: "")
-                        else -> ""
-                    }
-                    Text("$vol$progress")
-                },
-                trailingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (chapter.sourceId != LocalLibrary.SOURCE_ID) {
-                            DownloadButton(chapter.downloadedPath != null, download, onDownload, onCancelDownload, onDeleteDownload)
-                        }
-                        IconButton(onClick = onToggleRead) {
-                            Icon(
-                                if (chapter.isRead) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                                if (chapter.isRead) stringResource(R.string.marcar_como_no_leido) else stringResource(R.string.marcar_como_leido),
-                            )
-                        }
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
+        val scheme = MaterialTheme.colorScheme
+        Box(Modifier.background(if (selected) scheme.primaryContainer else scheme.surfaceContainer)) {
+            Row(
+                Modifier.fillMaxWidth()
                     .combinedClickable(onClick = onOpen, onClickLabel = stringResource(R.string.leer), onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.mas_opciones))
+                    .heightIn(min = 60.dp).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
                     .alpha(if (chapter.isRead) 0.5f else 1f),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isNext) Icon(Icons.Default.PlayArrow, stringResource(R.string.por_donde_vas), Modifier.padding(end = 4.dp).size(18.dp), tint = scheme.primary)
+                        if (chapter.bookmarked) Icon(Icons.Default.Bookmark, stringResource(R.string.marcado), Modifier.padding(end = 4.dp).size(16.dp), tint = scheme.primary)
+                        val label = if (display == ChapterDisplay.NUMBER && chapter.number > 0f) {
+                            stringResource(R.string.capitulo, if (chapter.number % 1f == 0f) chapter.number.toInt() else chapter.number)
+                        } else chapter.title
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (chapter.isRead) null else FontWeight.Medium,
+                            color = if (isNext) scheme.primary else Color.Unspecified,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    chapterDetail(chapter)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    val pages = chapter.pageCount ?: 0
+                    if (!chapter.isRead && chapter.lastPageRead > 0 && pages > 0) {
+                        LinearProgressIndicator(
+                            progress = { chapter.lastPageRead.toFloat() / pages },
+                            modifier = Modifier.padding(top = 4.dp).fillMaxWidth(0.7f),
+                            drawStopIndicator = { },
+                        )
+                    }
+                }
+                if (chapter.sourceId != LocalLibrary.SOURCE_ID) {
+                    DownloadButton(chapter.downloadedPath != null, download, onDownload, onCancelDownload, onDeleteDownload)
+                }
+                IconButton(onClick = onToggleRead) {
+                    Icon(
+                        if (chapter.isRead) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
+                        if (chapter.isRead) stringResource(R.string.marcar_como_no_leido) else stringResource(R.string.marcar_como_leido),
+                        tint = scheme.onSurfaceVariant,
+                    )
+                }
+            }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.marcar_anteriores_como_leidos)) }, onClick = { menu = false; onMarkPrevious() })
                 DropdownMenuItem(
@@ -208,10 +183,11 @@ internal fun ChapterRow(
     }
 
     if (swipeStart == SwipeAction.OFF && swipeEnd == SwipeAction.OFF) {
-        rowContent()
+        Box(modifier) { rowContent() }
     } else {
         SwipeToDismissBox(
             state = dismissState,
+            modifier = modifier,
             enableDismissFromStartToEnd = swipeStart != SwipeAction.OFF,
             enableDismissFromEndToStart = swipeEnd != SwipeAction.OFF,
             backgroundContent = {
@@ -280,3 +256,28 @@ internal fun PublicationStatus.label() = when (this) {
     PublicationStatus.CANCELLED -> "Cancelada"
     PublicationStatus.UNKNOWN -> ""
 }
+
+/** Debajo del título: el volumen, por dónde se quedó o cuántas páginas tiene, y cuándo salió. Null si no hay nada que contar. */
+@Composable
+private fun chapterDetail(chapter: ChapterEntity): String? {
+    val pages = chapter.pageCount ?: 0
+    return listOfNotNull(
+        when {
+            TrackProgress.isRealVolume(chapter.volume) -> stringResource(R.string.vol, chapter.volume!!.toInt())
+            chapter.volume != null -> stringResource(R.string.extra)
+            else -> null
+        },
+        when {
+            chapter.isRead -> stringResource(R.string.leido)
+            chapter.lastPageRead > 0 -> stringResource(R.string.pagina, chapter.lastPageRead) + if (pages > 0) "/$pages" else ""
+            // En los EPUB el servidor cuenta archivos, no páginas.
+            pages > 0 && chapter.format != ChapterFormat.EPUB -> pluralStringResource(R.plurals.x_paginas, pages, pages)
+            else -> null
+        },
+        // La de los archivos propios es la del día en que se importaron.
+        chapter.uploadedAtEpochMs?.takeIf { it > 0 && chapter.sourceId != LocalLibrary.SOURCE_ID }
+            ?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().format(CHAPTER_DATE) },
+    ).joinToString(" · ").takeIf { it.isNotEmpty() }
+}
+
+private val CHAPTER_DATE = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)

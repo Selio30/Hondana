@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
@@ -20,27 +18,33 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import dev.hondana.app.R
 import dev.hondana.source.api.ServerDownload
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import dev.hondana.app.ui.components.BadgeTone
+import dev.hondana.app.ui.components.Cover
+import dev.hondana.app.ui.components.EmptyState
+import dev.hondana.app.ui.components.SMALL_COVER_SHAPE
+import dev.hondana.app.ui.components.groupedItemColors
+import dev.hondana.app.ui.components.groupedRow
 
 /** Pestaña «Servidor» de Descargas: qué series está bajando, por dónde va cada una y si se ha parado. */
 @Composable
 internal fun ServerQueue(state: ServerDownloadsState, modifier: Modifier = Modifier) {
     val downloads = state.downloads
     if (downloads == null || downloads.series.isEmpty()) {
-        Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            when {
-                state.error != null -> Text(state.error, color = MaterialTheme.colorScheme.error)
-                downloads == null -> CircularProgressIndicator()
-                else -> Text(stringResource(R.string.el_servidor_no_tiene_nada_pendiente), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        when {
+            state.error != null -> EmptyState(Icons.Default.CloudOff, state.error, modifier, BadgeTone.ERROR)
+            downloads == null -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            else -> EmptyState(Icons.Default.CloudDone, stringResource(R.string.el_servidor_no_tiene_nada_pendiente), modifier)
         }
         return
     }
@@ -54,21 +58,16 @@ internal fun ServerQueue(state: ServerDownloadsState, modifier: Modifier = Modif
             }
             Text(text, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = color, style = MaterialTheme.typography.titleSmall)
         }
-        items(downloads.series) { ServerRow(it) }
+        itemsIndexed(downloads.series) { i, series -> ServerRow(series, Modifier.groupedRow(i, downloads.series.size)) }
         item { Spacer(Modifier.height(88.dp)) } // sitio para el botón de reanudar
     }
 }
 
 @Composable
-private fun ServerRow(series: ServerDownload) = ListItem(
-    leadingContent = {
-        AsyncImage(
-            model = series.coverUrl,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.width(42.dp).height(62.dp).clip(RoundedCornerShape(6.dp)),
-        )
-    },
+private fun ServerRow(series: ServerDownload, modifier: Modifier) = ListItem(
+    colors = groupedItemColors(),
+    modifier = modifier,
+    leadingContent = { Cover(series.coverUrl, series.title, Modifier.width(48.dp).aspectRatio(2f / 3f), SMALL_COVER_SHAPE, decorative = true) },
     headlineContent = { Text(series.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     supportingContent = {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
