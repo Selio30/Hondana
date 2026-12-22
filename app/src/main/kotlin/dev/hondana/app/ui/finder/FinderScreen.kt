@@ -1,0 +1,275 @@
+package dev.hondana.app.ui.finder
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import dev.hondana.app.R
+import dev.hondana.app.data.FinderCandidate
+import dev.hondana.app.data.FinderJob
+import dev.hondana.app.data.FinderSearch
+import org.koin.compose.viewmodel.koinViewModel
+
+/** Busca mangas y novelas en las fuentes del servidor y los añade a su biblioteca. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FinderScreen(initialTitle: String, onBack: () -> Unit, onOpenSettings: () -> Unit, vm: FinderViewModel = koinViewModel()) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    var title by rememberSaveable { mutableStateOf(initialTitle) }
+    var novel by rememberSaveable { mutableStateOf(false) }
+    var onlySpain by rememberSaveable { mutableStateOf(false) }
+    var pendingFirstSearch by rememberSaveable { mutableStateOf(initialTitle.isNotBlank()) }
+    var chosen by remember { mutableStateOf<FinderCandidate?>(null) }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    // Al volver a la pantalla se recupera la búsqueda por donde vaya: sigue en el servidor.
+    LifecycleStartEffect(vm) {
+        vm.watch()
+        onStopOrDispose { vm.stopWatching() }
+    }
+    LaunchedEffect(state.configured) {
+        if (state.configured == true && pendingFirstSearch) {
+            pendingFirstSearch = false
+            vm.search(title.trim(), onlySpain)
+        }
+    }
+
+    val ready = title.isNotBlank() && !state.sending && (novel || !state.searching)
+    fun submit() {
+        if (!ready) return
+        keyboard?.hide()
+        if (novel) vm.addNovel(title.trim()) else vm.search(title.trim(), onlySpain)
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.anadir_a_la_biblioteca)) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) } },
+            )
+        },
+    ) { padding ->
+        if (state.configured == false) {
+            Column(
+                Modifier.padding(padding).fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(stringResource(R.string.configura_el_buscador))
+                Button(onClick = onOpenSettings) { Text(stringResource(R.string.ajustes)) }
+            }
+            return@Scaffold
+        }
+        LazyColumn(
+            Modifier.padding(padding).fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf(false to R.string.manga, true to R.string.novela).forEachIndexed { i, (value, label) ->
+                        SegmentedButton(novel == value, { novel = value }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(stringResource(label)) }
+                    }
+                }
+            }
+            item {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(MAX_TITLE) },
+                    label = { Text(stringResource(if (novel) R.string.titulo_de_la_novela_o_enlace else R.string.titulo_en_romaji_ingles_o_espanol)) },
+                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { submit() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (!novel) FilterChip(onlySpain, { onlySpain = !onlySpain }, { Text(stringResource(R.string.solo_espana)) })
+                    Box(Modifier.weight(1f))
+                    Button(onClick = ::submit, enabled = ready) { Text(stringResource(if (novel) R.string.anadir else R.string.buscar)) }
+                }
+            }
+            state.error?.let { error ->
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(error, Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = vm::watch) { Text(stringResource(R.string.reintentar)) }
+                    }
+                }
+            }
+            state.job?.let { job -> item { JobCard(job) } }
+            if (!novel) {
+                when (val search = state.search) {
+                    FinderSearch.None -> if (state.job == null) item { Hint(stringResource(R.string.busca_en_las_fuentes_en_espanol)) }
+                    is FinderSearch.Running -> item { SearchingCard(search) }
+                    is FinderSearch.Found -> results(
+                        search,
+                        onChoose = { chosen = it },
+                        onLetServerChoose = { vm.addBest(search.title, onlySpain) },
+                    )
+                }
+            }
+        }
+    }
+
+    chosen?.let { candidate ->
+        AlertDialog(
+            onDismissRequest = { chosen = null },
+            title = { Text(stringResource(R.string.anadir_x_pregunta, candidate.title)) },
+            text = {
+                Text(
+                    if (candidate.owned) stringResource(R.string.ya_la_tienes_se_anade_como_fuente, candidate.source)
+                    else stringResource(R.string.el_servidor_descargara_sus_capitulos, candidate.source),
+                )
+            },
+            confirmButton = { TextButton(onClick = { chosen = null; vm.add(candidate, onlySpain) }) { Text(stringResource(R.string.anadir)) } },
+            dismissButton = { TextButton(onClick = { chosen = null }) { Text(stringResource(R.string.cancelar)) } },
+        )
+    }
+}
+
+private fun LazyListScope.results(search: FinderSearch.Found, onChoose: (FinderCandidate) -> Unit, onLetServerChoose: () -> Unit) {
+    if (search.candidates.isEmpty()) {
+        item { Hint(stringResource(R.string.no_se_ha_encontrado_nada_con_capitulos)) }
+        return
+    }
+    // El servidor las manda ya agrupadas por obra, la más parecida primero.
+    search.candidates.groupBy { it.title.trim().lowercase() }.values.forEach { work ->
+        item { Text(work.first().title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium) }
+        items(work, key = { it.id }) { CandidateRow(it, onChoose = { onChoose(it) }) }
+    }
+    item {
+        TextButton(onClick = onLetServerChoose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.que_elija_el_servidor)) }
+    }
+}
+
+@Composable
+private fun CandidateRow(candidate: FinderCandidate, onChoose: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val shape = RoundedCornerShape(8.dp)
+        AsyncImage(
+            model = candidate.cover,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.width(56.dp).height(80.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(candidate.source, style = MaterialTheme.typography.bodyLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val colors = MaterialTheme.colorScheme
+                if (candidate.fromSpain) Tag(stringResource(R.string.espana), colors.primaryContainer, colors.onPrimaryContainer)
+                else Tag(stringResource(R.string.latinoamerica), colors.surfaceVariant, colors.onSurfaceVariant)
+                Tag(pluralStringResource(R.plurals.capitulos, candidate.chapters, candidate.chapters), colors.surfaceVariant, colors.onSurfaceVariant)
+                if (candidate.owned) Tag(stringResource(R.string.ya_la_tienes), colors.tertiaryContainer, colors.onTertiaryContainer)
+            }
+        }
+        FilledTonalButton(onClick = onChoose) { Text(stringResource(R.string.anadir)) }
+    }
+}
+
+@Composable
+private fun Tag(text: String, background: Color, content: Color) = Text(
+    text,
+    color = content,
+    style = MaterialTheme.typography.labelSmall,
+    modifier = Modifier.background(background, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+)
+
+@Composable
+private fun SearchingCard(search: FinderSearch.Running) = Card(Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.buscando_x_y_segundos, search.title, search.seconds), style = MaterialTheme.typography.titleSmall)
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Hint(stringResource(R.string.suele_tardar_entre_20_y_70_segundos))
+        if (search.step.isNotBlank()) Hint(search.step)
+    }
+}
+
+/** Cómo va lo que se está añadiendo, con lo último que cuenta el servidor. */
+@Composable
+private fun JobCard(job: FinderJob) {
+    val colors = MaterialTheme.colorScheme
+    val container = when (job.status) {
+        FinderJob.Status.RUNNING -> colors.surfaceVariant
+        FinderJob.Status.DONE -> colors.secondaryContainer
+        FinderJob.Status.FAILED -> colors.errorContainer
+    }
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = container)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val status = when (job.status) {
+                FinderJob.Status.RUNNING -> R.string.en_marcha
+                FinderJob.Status.DONE -> R.string.terminado
+                FinderJob.Status.FAILED -> R.string.terminado_con_error
+            }
+            Text(job.title, style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(status), style = MaterialTheme.typography.labelMedium)
+            if (job.status == FinderJob.Status.RUNNING) LinearProgressIndicator(Modifier.fillMaxWidth())
+            job.log.takeLast(LOG_LINES).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (job.waiting > 0) Text(stringResource(R.string.x_en_cola_detras, job.waiting), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun Hint(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+
+private const val MAX_TITLE = 200
+private const val LOG_LINES = 3

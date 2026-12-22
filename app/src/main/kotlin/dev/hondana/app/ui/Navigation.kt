@@ -59,10 +59,12 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
+import dev.hondana.app.ui.finder.FinderScreen
 
 @Serializable object LibraryRoute
 @Serializable object SettingsRoute
 @Serializable object DownloadsRoute
+@Serializable data class FinderRoute(val title: String = "")
 @Serializable object QuotesRoute
 @Serializable object StatsRoute
 @Serializable data class SeriesRoute(val seriesId: Long)
@@ -76,11 +78,11 @@ object OpenRequests {
     /** Pestaña de inicio pedida desde fuera (la notificación de capítulos nuevos). */
     val tab = MutableStateFlow<HomeTab?>(null)
 
-    /** Género pedido desde la ficha de serie para filtrar la biblioteca. */
-    val genre = MutableStateFlow<String?>(null)
     /** Abrir Descargas (se ha tocado su aviso). */
     val downloads = MutableStateFlow(false)
 
+    /** Género pedido desde la ficha de serie para filtrar la biblioteca. */
+    val genre = MutableStateFlow<String?>(null)
 
     /** Abre la serie por el capítulo que toca leer. */
     suspend fun continueSeries(db: HondanaDatabase, seriesId: Long) {
@@ -100,6 +102,7 @@ private fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenQuotes: () -> Unit,
     onOpenStats: () -> Unit,
+    onFind: (title: String) -> Unit,
     settings: SettingsRepository = koinInject(),
 ) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.LIBRARY) }
@@ -158,7 +161,7 @@ private fun HomeScreen(
                     HomeTab.LIBRARY -> LibraryScreen(
                         onOpenSeries = onOpenSeries,
                         onContinue = onRead,
-                        onOpenSettings = onOpenSettings,
+                        onFind = onFind,
                     )
                     HomeTab.UPDATES -> UpdatesScreen(onOpen = onRead)
                     HomeTab.HISTORY -> HistoryScreen(onOpen = onRead)
@@ -201,6 +204,14 @@ fun HondanaNavHost() {
                 onOpenSettings = { nav.navigate(SettingsRoute) },
                 onOpenQuotes = { nav.navigate(QuotesRoute) },
                 onOpenStats = { nav.navigate(StatsRoute) },
+                onFind = { nav.navigate(FinderRoute(it)) },
+            )
+        }
+        composable<FinderRoute> { entry ->
+            FinderScreen(
+                initialTitle = entry.toRoute<FinderRoute>().title,
+                onBack = nav::popBackStack,
+                onOpenSettings = { nav.navigate(SettingsRoute) },
             )
         }
         composable<DownloadsRoute> { DownloadsScreen(onBack = nav::popBackStack) }
