@@ -28,6 +28,17 @@ class ExploreGroupsTest {
         assertEquals(listOf(1L, 2L), filterByExploreGroup(all, LibraryExplore.AUTHORS, "Eiichirou Oda").map { it.series.id })
     }
 
+    @Test fun `el nombre en japonés entre paréntesis no separa al autor`() {
+        val items = listOf(series(1, "KAMIYA Yuu (榎宮祐)"), series(2, "Yuu Kamiya"), series(3, "Kamiya Yuu（榎宮祐）"))
+        assertEquals(listOf("KAMIYA Yuu (榎宮祐)" to 3), exploreGroups(items, LibraryExplore.AUTHORS))
+        assertEquals(listOf(1L, 2L, 3L), filterByExploreGroup(items, LibraryExplore.AUTHORS, "KAMIYA Yuu (榎宮祐)").map { it.series.id })
+    }
+
+    @Test fun `si todo el nombre va entre paréntesis sí cuenta`() {
+        val items = listOf(series(1, "(Anónimo)"), series(2, "(Varios)"), series(3, "anónimo"))
+        assertEquals(listOf("(Anónimo)" to 2, "(Varios)" to 1), exploreGroups(items, LibraryExplore.AUTHORS))
+    }
+
     @Test fun `los géneros solo ignoran las mayúsculas`() {
         assertEquals(listOf("Acción" to 2, "Aventura" to 1), exploreGroups(all.take(2), LibraryExplore.COLLECTIONS))
     }

@@ -231,16 +231,22 @@ internal fun exploreKeys(item: SeriesWithUnread, mode: LibraryExplore): List<Str
 /**
  * Forma comparable del nombre de un grupo. Los autores llegan escritos de varias maneras según el servidor
  * («Eiichirou Oda», «ODA Eiichiro»): no cuentan el orden, las mayúsculas, los signos ni las vocales largas
- * del japonés.
+ * del japonés. Tampoco lo que va entre paréntesis, que suele ser el mismo nombre en japonés («KAMIYA Yuu (榎宮祐)»).
  */
 internal fun exploreId(mode: LibraryExplore, name: String): String {
     val plain = name.lowercase(Locale.ROOT).trim()
     if (mode != LibraryExplore.AUTHORS) return plain
-    return plain.replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().split(' ')
+    return comparableAuthor(plain.replace(IN_PARENTHESES, " ")).ifEmpty { comparableAuthor(plain) }
+}
+
+private fun comparableAuthor(name: String): String =
+    name.replace(NOT_LETTERS, " ").trim().split(' ')
         .map { it.replace("ou", "o").replace("oo", "o").replace("uu", "u") }
         .sorted()
         .joinToString(" ")
-}
+
+private val NOT_LETTERS = Regex("[^\\p{L}\\p{N}]+")
+private val IN_PARENTHESES = Regex("\\([^)]*\\)|（[^）]*）")
 
 /** Grupos con su número de series, de más a menos. Cada uno lleva el nombre tal como aparece la primera vez. */
 internal fun exploreGroups(items: List<SeriesWithUnread>, mode: LibraryExplore): List<Pair<String, Int>> {
