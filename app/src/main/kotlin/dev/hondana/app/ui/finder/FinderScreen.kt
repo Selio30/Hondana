@@ -90,6 +90,16 @@ fun FinderScreen(initialTitle: String, onBack: () -> Unit, onOpenSettings: () ->
         }
     }
 
+    // Al volver con una búsqueda en marcha, el campo recuerda qué se buscaba.
+    LaunchedEffect(state.search) {
+        val searched = when (val search = state.search) {
+            is FinderSearch.Running -> search.title
+            is FinderSearch.Found -> search.title
+            FinderSearch.None -> return@LaunchedEffect
+        }
+        if (title.isBlank()) title = searched
+    }
+
     val ready = title.isNotBlank() && !state.sending && (novel || !state.searching)
     fun submit() {
         if (!ready) return
