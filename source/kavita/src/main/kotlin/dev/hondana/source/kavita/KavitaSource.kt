@@ -143,7 +143,7 @@ class KavitaSource(
         return dto.toSeries(kind).copy(
             summary = meta.summary,
             authors = meta.writers.map { it.name },
-            genres = meta.genres.map { it.title },
+            genres = meta.genres.map { it.title } + listOfNotNull("+18".takeIf { meta.ageRating >= ADULTS_ONLY }),
             status = when (meta.publicationStatus) {
                 0 -> PublicationStatus.ONGOING
                 1 -> PublicationStatus.HIATUS
@@ -257,6 +257,8 @@ class KavitaSource(
     )
 
     companion object {
+        /** Desde aquí es solo para adultos; «R18+» (12) lo llevan también series violentas. */
+        const val ADULTS_ONLY = 13
         const val PLUGIN_NAME = "Hondana"
         private const val PAGE_SIZE = 50
 

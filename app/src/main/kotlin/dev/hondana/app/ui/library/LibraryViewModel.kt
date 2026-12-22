@@ -58,7 +58,11 @@ data class LibraryUi(
         LibraryFilter.apply(allSeries, prefs, query, catId, genre, randomSeed)
 
     fun countForCategory(catId: Long?): Int =
-        if (catId == null) allSeries.size else allSeries.count { catId in it.categories }
+        allSeries.count { (catId == null || catId in it.categories) && !LibraryFilter.hidden(it, prefs) }
+
+    /** Lo que se busca sí está en la biblioteca, pero algún filtro no deja verlo. */
+    val hiddenByFilters: Boolean
+        get() = query.isNotBlank() && series.isEmpty() && LibraryFilter.apply(allSeries, prefs.withoutFilters(), query, null).isNotEmpty()
 }
 
 class LibraryViewModel(
@@ -110,11 +114,12 @@ class LibraryViewModel(
         val sourceIds = d.all.mapTo(sortedSetOf()) { it.series.sourceId }
         val prefs = d.prefs.forSources(sourceIds)
         val baseList = LibraryFilter.apply(d.all, prefs, f.query, selected, f.genre, f.seed)
+        val hidden = d.all.filter { LibraryFilter.hidden(it, prefs) }.mapTo(HashSet()) { it.series.id }
         val availableSources = sourceIds.map { id -> id to sourceLabel(id) }
         LibraryUi(
             allSeries = d.all,
             series = baseList,
-            continueReading = d.recent,
+            continueReading = d.recent.filterNot { it.id in hidden },
             prefs = prefs,
             categories = d.categories,
             category = selected,
@@ -195,6 +200,10 @@ class LibraryViewModel(
 
     fun batchSetStatus(ids: Collection<Long>, status: ReadingStatus?) = viewModelScope.launch {
         if (ids.isNotEmpty()) db.seriesDao().setReadingStatusAll(ids.toList(), status)
+    }
+
+    fun batchSetAdult(ids: Collection<Long>, adult: Boolean) = viewModelScope.launch {
+        if (ids.isNotEmpty()) db.seriesDao().setAdult(ids.toList(), adult)
     }
 
     fun batchAssignCategory(ids: Collection<Long>, categoryId: Long, add: Boolean) = viewModelScope.launch {

@@ -19,4 +19,9 @@ class GenresTest {
         assertTrue(Genres.same("Action", "Acción"))
         assertFalse(Genres.same("Action", "Adventure"))
     }
+
+    @Test fun `reconoce lo que es solo para adultos sin confundirlo con lo picante o lo violento`() {
+        listOf("Hentai", "Acción, +18", "18+", "Comedy, Adult", "Erótico", "erotica", "Smut", "R-18").forEach { assertTrue(it, Genres.isAdult(it)) }
+        listOf("", "Ecchi", "Mature, Seinen, Gore", "Adult Cast", "Young Adult", "Romance").forEach { assertFalse(it, Genres.isAdult(it)) }
+    }
 }

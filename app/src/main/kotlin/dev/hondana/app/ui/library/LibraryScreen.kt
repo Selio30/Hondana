@@ -94,6 +94,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import dev.hondana.app.ui.components.EmptyState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.FilterAltOff
+import dev.hondana.app.data.isAdult
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -307,6 +309,13 @@ fun LibraryScreen(
                     return@PullToRefreshBox
                 }
 
+                if (state.hiddenByFilters) {
+                    EmptyState(Icons.Default.FilterAltOff, stringResource(R.string.la_ocultan_los_filtros, state.query.trim())) {
+                        Button(onClick = { vm.updatePrefs { it.withoutFilters() } }) { Text(stringResource(R.string.quitar_los_filtros)) }
+                    }
+                    return@PullToRefreshBox
+                }
+
                 if (state.query.isNotBlank() && state.series.isEmpty()) {
                     EmptyState(Icons.Default.Search, stringResource(R.string.no_hay_x_en_tu_biblioteca, state.query.trim())) {
                         Button(onClick = { onFind(state.query.trim()) }) { Text(stringResource(R.string.buscar_para_descargar)) }
@@ -402,6 +411,8 @@ fun LibraryScreen(
             status = single?.series?.readingStatus,
             categories = state.categories,
             selected = single?.categories.orEmpty(),
+            adult = state.allSeries.filter { it.series.id in ids }.let { list -> list.isNotEmpty() && list.all { it.series.isAdult } },
+            onAdult = { vm.batchSetAdult(ids, it) },
             onStatus = { st -> vm.batchSetStatus(ids, st) },
             onToggle = { catId, member -> vm.batchAssignCategory(ids, catId, member) },
             onCreate = { name -> vm.createCategory(name, ids) },

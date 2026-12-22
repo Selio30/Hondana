@@ -77,6 +77,8 @@ internal data class KavitaSeriesMetadataDto(
     val writers: List<KavitaPersonDto> = emptyList(),
     /** 0 Ongoing, 1 Hiatus, 2 Completed, 3 Cancelled, 4 Ended. */
     val publicationStatus: Int = -1,
+    /** De 0 (sin clasificar) a 14; 13 es «Adults Only» y 14, «X18+». */
+    val ageRating: Int = 0,
     /** Enlaces separados por comas. */
     val webLinks: String? = null,
 )

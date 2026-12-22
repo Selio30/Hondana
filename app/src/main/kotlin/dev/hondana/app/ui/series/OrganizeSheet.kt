@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import dev.hondana.app.ui.label
 import dev.hondana.core.database.CategoryEntity
 import dev.hondana.core.model.ReadingStatus
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.layout.size
 
 /** Estado de lectura y categorías de una serie (y alta/baja de categorías). */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -44,6 +46,8 @@ fun OrganizeSheet(
     status: ReadingStatus?,
     categories: List<CategoryEntity>,
     selected: Set<Long>,
+    adult: Boolean,
+    onAdult: (Boolean) -> Unit,
     onStatus: (ReadingStatus?) -> Unit,
     onToggle: (Long, Boolean) -> Unit,
     onCreate: (String) -> Unit,
@@ -60,6 +64,8 @@ fun OrganizeSheet(
                 FilterChip(status == null, { onStatus(null) }, label = { Text(stringResource(R.string.sin_estado)) })
                 ReadingStatus.entries.forEach { st -> FilterChip(status == st, { onStatus(st) }, label = { Text(st.label()) }) }
             }
+            Text(stringResource(R.string.contenido), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+            FilterChip(adult, { onAdult(!adult) }, label = { Text(stringResource(R.string.mas_18)) }, leadingIcon = if (adult) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null)
             Text(stringResource(R.string.categorias), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
             if (categories.isEmpty()) Text(stringResource(R.string.crea_categorias_para_agrupar_la_biblioteca), style = MaterialTheme.typography.bodySmall)
             categories.forEach { c ->

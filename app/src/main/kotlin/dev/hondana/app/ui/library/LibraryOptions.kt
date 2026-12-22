@@ -25,8 +25,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +45,29 @@ import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingStatus
 import java.util.Locale
 import dev.hondana.app.data.Genres
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MarkEmailUnread
+import androidx.compose.material.icons.filled.NoAdultContent
+import androidx.compose.material.icons.filled.Numbers
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.StayCurrentLandscape
+import androidx.compose.material.icons.filled.StayCurrentPortrait
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Tab
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import dev.hondana.app.ui.components.OptionGroup
+import dev.hondana.app.ui.components.SliderRow
+import dev.hondana.app.ui.components.SwitchRow
+import kotlin.math.roundToInt
 
 // Hoja de opciones (filtros, orden, vista) y exploración por autores, formatos y géneros.
 
@@ -61,113 +82,96 @@ internal fun LibraryOptionsSheet(
     onChange: ((LibraryPrefs) -> LibraryPrefs) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
+        PrimaryTabRow(tab, containerColor = Color.Transparent) {
+            listOf(R.string.filtros, R.string.orden, R.string.vista).forEachIndexed { i, label ->
+                Tab(tab == i, { tab = i }, text = { Text(stringResource(label), maxLines = 1) })
+            }
+        }
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            OptionTitle(stringResource(R.string.explorar_por))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LibraryExplore.entries.forEach { m ->
-                    FilterChip(explore == m, { onExplore(m); onDismiss() }, label = { Text(m.label()) })
-                }
+            when (tab) {
+                0 -> FilterOptions(prefs, sources, onChange)
+                1 -> SortOptions(prefs, onChange)
+                else -> ViewOptions(prefs, explore, onExplore = { onExplore(it); onDismiss() }, onChange)
             }
-
-            OptionTitle(stringResource(R.string.ordenar_por))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LibrarySort.entries.forEach { sort ->
-                    FilterChip(prefs.sort == sort, { onChange { it.copy(sort = sort) } }, label = { Text(sort.label()) })
-                }
-            }
-            OptionSwitch(stringResource(R.string.orden_inverso), prefs.descending) { v -> onChange { it.copy(descending = v) } }
-
-            if (sources.size > 1) {
-                OptionTitle(stringResource(R.string.fuente_servidor))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(prefs.sourceId == null, { onChange { it.copy(sourceId = null) } }, label = { Text(stringResource(R.string.todas)) })
-                    sources.forEach { (id, label) ->
-                        FilterChip(prefs.sourceId == id, { onChange { it.copy(sourceId = id) } }, label = { Text(label) })
-                    }
-                }
-            }
-
-            OptionTitle(stringResource(R.string.estado))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(prefs.status == null, { onChange { it.copy(status = null) } }, label = { Text(stringResource(R.string.todos)) })
-                ReadingStatus.entries.forEach { st ->
-                    FilterChip(prefs.status == st, { onChange { it.copy(status = st) } }, label = { Text(st.label()) })
-                }
-            }
-
-            OptionTitle(stringResource(R.string.seguimiento_mal))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TriFilter.entries.forEach { t ->
-                    val label = when (t) {
-                        TriFilter.ALL -> stringResource(R.string.todas)
-                        TriFilter.ONLY -> stringResource(R.string.vinculadas)
-                        TriFilter.EXCLUDE -> stringResource(R.string.sin_vincular)
-                    }
-                    FilterChip(prefs.tracked == t, { onChange { it.copy(tracked = t) } }, label = { Text(label) })
-                }
-            }
-
-            OptionSwitch(stringResource(R.string.solo_con_capitulos_sin_leer), prefs.onlyUnread) { v -> onChange { it.copy(onlyUnread = v) } }
-            OptionSwitch(stringResource(R.string.solo_con_descargas), prefs.onlyDownloaded) { v -> onChange { it.copy(onlyDownloaded = v) } }
-            OptionSwitch(stringResource(R.string.solo_favoritos), prefs.onlyFavorites) { v -> onChange { it.copy(onlyFavorites = v) } }
-
-            OptionTitle(stringResource(R.string.vista))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LibraryDisplay.entries.forEach { d ->
-                    FilterChip(prefs.display == d, { onChange { it.copy(display = d) } }, label = { Text(d.label()) })
-                }
-            }
-            if (prefs.display != LibraryDisplay.LIST) {
-                Text(
-                    "Columnas en vertical: ${if (prefs.columnsPortrait == 0) "Auto" else prefs.columnsPortrait}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Slider(
-                    value = prefs.columnsPortrait.toFloat(),
-                    onValueChange = { v -> onChange { it.copy(columnsPortrait = v.toInt()) } },
-                    valueRange = 0f..6f,
-                    steps = 5,
-                )
-                Text(
-                    "Columnas en horizontal: ${if (prefs.columnsLandscape == 0) "Auto" else prefs.columnsLandscape}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Slider(
-                    value = prefs.columnsLandscape.toFloat(),
-                    onValueChange = { v -> onChange { it.copy(columnsLandscape = v.toInt()) } },
-                    valueRange = 0f..8f,
-                    steps = 7,
-                )
-            }
-            OptionSwitch(stringResource(R.string.mostrar_seguir_leyendo), prefs.showContinue) { v -> onChange { it.copy(showContinue = v) } }
-            OptionSwitch(stringResource(R.string.pestanas_deslizables_de_categorias), prefs.categoryTabs) { v -> onChange { it.copy(categoryTabs = v) } }
-            if (prefs.categoryTabs) {
-                OptionSwitch(stringResource(R.string.mostrar_contador_en_las_pestanas), prefs.showTabCount) { v -> onChange { it.copy(showTabCount = v) } }
-            }
-
-            OptionTitle(stringResource(R.string.distintivos))
-            OptionSwitch(stringResource(R.string.sin_leer), prefs.badgeUnread) { v -> onChange { it.copy(badgeUnread = v) } }
-            OptionSwitch(stringResource(R.string.descargados), prefs.badgeDownloaded) { v -> onChange { it.copy(badgeDownloaded = v) } }
-            OptionSwitch(stringResource(R.string.servidor_k_s_l), prefs.badgeSource) { v -> onChange { it.copy(badgeSource = v) } }
-            OptionSwitch(stringResource(R.string.archivos_del_movil), prefs.badgeLocal) { v -> onChange { it.copy(badgeLocal = v) } }
         }
     }
 }
 
 @Composable
-internal fun OptionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+private fun FilterOptions(prefs: LibraryPrefs, sources: List<Pair<String, String>>, onChange: ((LibraryPrefs) -> LibraryPrefs) -> Unit) {
+    OptionGroup(stringResource(R.string.ocultar)) {
+        row { SwitchRow(stringResource(R.string.completadas), stringResource(R.string.completadas_detalle), Icons.Default.DoneAll, prefs.hideCompleted) { v -> onChange { it.copy(hideCompleted = v) } } }
+        row { SwitchRow(stringResource(R.string.mas_18), stringResource(R.string.mas_18_detalle), Icons.Default.NoAdultContent, prefs.hideAdult) { v -> onChange { it.copy(hideAdult = v) } } }
+    }
+    OptionGroup(stringResource(R.string.ver_solo)) {
+        row { SwitchRow(stringResource(R.string.sin_leer), icon = Icons.Default.MarkEmailUnread, checked = prefs.onlyUnread) { v -> onChange { it.copy(onlyUnread = v) } } }
+        row { SwitchRow(stringResource(R.string.con_descargas), icon = Icons.Default.DownloadDone, checked = prefs.onlyDownloaded) { v -> onChange { it.copy(onlyDownloaded = v) } } }
+        row { SwitchRow(stringResource(R.string.favoritas), icon = Icons.Default.Favorite, checked = prefs.onlyFavorites) { v -> onChange { it.copy(onlyFavorites = v) } } }
+    }
+    Chips(stringResource(R.string.estado), listOf(null to stringResource(R.string.todos)) + ReadingStatus.entries.map { it to it.label() }, prefs.status) { v -> onChange { it.copy(status = v) } }
+    if (sources.size > 1) {
+        Chips(stringResource(R.string.fuente_servidor), listOf(null to stringResource(R.string.todas)) + sources, prefs.sourceId) { v -> onChange { it.copy(sourceId = v) } }
+    }
+    val tracked = listOf(
+        TriFilter.ALL to stringResource(R.string.todas),
+        TriFilter.ONLY to stringResource(R.string.vinculadas),
+        TriFilter.EXCLUDE to stringResource(R.string.sin_vincular),
+    )
+    Chips(stringResource(R.string.seguimiento), tracked, prefs.tracked) { v -> onChange { it.copy(tracked = v) } }
 }
 
 @Composable
-internal fun OptionSwitch(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = checked, onCheckedChange = onChange)
+private fun SortOptions(prefs: LibraryPrefs, onChange: ((LibraryPrefs) -> LibraryPrefs) -> Unit) {
+    Chips(stringResource(R.string.ordenar_por), LibrarySort.entries.map { it to it.label() }, prefs.sort) { v -> onChange { it.copy(sort = v) } }
+    OptionGroup {
+        row { SwitchRow(stringResource(R.string.orden_inverso), icon = Icons.Default.SwapVert, checked = prefs.descending) { v -> onChange { it.copy(descending = v) } } }
+    }
+}
+
+@Composable
+private fun ViewOptions(prefs: LibraryPrefs, explore: LibraryExplore, onExplore: (LibraryExplore) -> Unit, onChange: ((LibraryPrefs) -> LibraryPrefs) -> Unit) {
+    Chips(stringResource(R.string.explorar_por), LibraryExplore.entries.map { it to it.label() }, explore, onExplore)
+    Chips(stringResource(R.string.vista), LibraryDisplay.entries.map { it to it.label() }, prefs.display) { v -> onChange { it.copy(display = v) } }
+    val auto = stringResource(R.string.automatico)
+    OptionGroup {
+        if (prefs.display != LibraryDisplay.LIST) {
+            row {
+                SliderRow(stringResource(R.string.columnas), if (prefs.columnsPortrait == 0) auto else "${prefs.columnsPortrait}", Icons.Default.StayCurrentPortrait, prefs.columnsPortrait.toFloat(), 0f..6f, 5) { v ->
+                    onChange { it.copy(columnsPortrait = v.roundToInt()) }
+                }
+            }
+            row {
+                SliderRow(stringResource(R.string.columnas_apaisado), if (prefs.columnsLandscape == 0) auto else "${prefs.columnsLandscape}", Icons.Default.StayCurrentLandscape, prefs.columnsLandscape.toFloat(), 0f..8f, 7) { v ->
+                    onChange { it.copy(columnsLandscape = v.roundToInt()) }
+                }
+            }
+        }
+        row { SwitchRow(stringResource(R.string.widget_continue_title), icon = Icons.Default.PlayCircle, checked = prefs.showContinue) { v -> onChange { it.copy(showContinue = v) } } }
+        row { SwitchRow(stringResource(R.string.categorias_en_pestanas), icon = Icons.Default.Tab, checked = prefs.categoryTabs) { v -> onChange { it.copy(categoryTabs = v) } } }
+        if (prefs.categoryTabs) {
+            row { SwitchRow(stringResource(R.string.mostrar_contador_en_las_pestanas), icon = Icons.Default.Numbers, checked = prefs.showTabCount) { v -> onChange { it.copy(showTabCount = v) } } }
+        }
+    }
+    OptionGroup(stringResource(R.string.distintivos)) {
+        row { SwitchRow(stringResource(R.string.sin_leer), icon = Icons.Default.MarkEmailUnread, checked = prefs.badgeUnread) { v -> onChange { it.copy(badgeUnread = v) } } }
+        row { SwitchRow(stringResource(R.string.descargados), icon = Icons.Default.DownloadDone, checked = prefs.badgeDownloaded) { v -> onChange { it.copy(badgeDownloaded = v) } } }
+        row { SwitchRow(stringResource(R.string.servidor_k_s_l), icon = Icons.Default.Dns, checked = prefs.badgeSource) { v -> onChange { it.copy(badgeSource = v) } } }
+        row { SwitchRow(stringResource(R.string.archivos_del_movil), icon = Icons.Default.PhoneAndroid, checked = prefs.badgeLocal) { v -> onChange { it.copy(badgeLocal = v) } } }
+    }
+}
+
+/** Elegir uno entre varios, todos a la vista. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> Chips(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) = Column {
+    Text(title, Modifier.padding(start = 16.dp, bottom = 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    FlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { (value, label) -> FilterChip(value == selected, { onSelect(value) }, label = { Text(label) }) }
     }
 }
 

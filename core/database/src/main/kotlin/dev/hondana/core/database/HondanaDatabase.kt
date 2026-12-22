@@ -59,6 +59,8 @@ data class SeriesEntity(
     val chapterPrefs: String? = null,
     /** Portada del volumen que se está leyendo, si la serie son volúmenes enteros; null = la de la serie. */
     val volumeCover: String? = null,
+    /** Si es solo para adultos, dicho por el usuario; null = lo que indiquen sus géneros. */
+    val adult: Boolean? = null,
 )
 
 /** Portada a mostrar: la elegida por el usuario, la del volumen que se está leyendo o la de la serie. */
@@ -184,6 +186,8 @@ data class SeriesWithUnread(
     val trackScore: Int? = null,
     /** Si tiene al menos un tracker vinculado. */
     val tracked: Boolean = false,
+    /** Algún tracker la da por completada. */
+    val trackCompleted: Boolean = false,
 ) {
     val categories: Set<Long> get() = categoryIds?.split(',')?.mapNotNullTo(HashSet()) { it.trim().toLongOrNull() }.orEmpty()
 }
@@ -202,7 +206,8 @@ abstract class SeriesDao {
           (SELECT MAX(c.fetchedAtEpochMs) FROM chapter c WHERE c.seriesId = s.id) AS latestFetchedAtEpochMs,
           (SELECT GROUP_CONCAT(sc.categoryId) FROM series_category sc WHERE sc.seriesId = s.id) AS categoryIds,
           (SELECT MAX(t.score) FROM track_link t WHERE t.seriesId = s.id) AS trackScore,
-          (SELECT COUNT(*) > 0 FROM track_link t WHERE t.seriesId = s.id) AS tracked
+          (SELECT COUNT(*) > 0 FROM track_link t WHERE t.seriesId = s.id) AS tracked,
+          (SELECT COUNT(*) > 0 FROM track_link t WHERE t.seriesId = s.id AND t.status = 'COMPLETED') AS trackCompleted
         FROM series s WHERE s.inLibrary = 1 ORDER BY s.title COLLATE NOCASE
         """,
     )
@@ -262,6 +267,9 @@ abstract class SeriesDao {
     open suspend fun edit(id: Long, change: (SeriesEntity) -> SeriesEntity) {
         get(id)?.let { update(change(it)) }
     }
+
+    @Query("UPDATE series SET adult = :adult WHERE id IN (:ids)")
+    abstract suspend fun setAdult(ids: List<Long>, adult: Boolean?)
 
     @Query("UPDATE series SET readingStatus = :status WHERE id IN (:ids)")
     abstract suspend fun setReadingStatusAll(ids: List<Long>, status: ReadingStatus?)
@@ -670,7 +678,7 @@ abstract class ReadingLogDao {
         CategoryEntity::class, SeriesCategoryEntity::class, AnnotationEntity::class, ReadingLogEntity::class,
         DownloadQueueEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
     autoMigrations = [
         // v2: título y totales de la entrada del tracker, para mostrarlos sin conexión.
@@ -683,6 +691,8 @@ abstract class ReadingLogDao {
         AutoMigration(from = 4, to = 5),
         // v6: cola de descargas.
         AutoMigration(from = 5, to = 6),
+        // v7: marca de solo para adultos.
+        AutoMigration(from = 6, to = 7),
     ],
 )
 abstract class HondanaDatabase : RoomDatabase() {
