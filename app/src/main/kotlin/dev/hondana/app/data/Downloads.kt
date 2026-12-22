@@ -117,16 +117,13 @@ class DownloadRepository(
         items.associate { it.chapterId to stateOf(it.chapterId, it.error, state) }
     }
 
-    /** La cola en el orden en que se baja: primero lo que está en marcha y al final lo que ha fallado. */
+    /**
+     * La cola en el orden en que se baja, con lo fallido al final. Lo que está en marcha no se adelanta: ya va
+     * primero, y si cambiara de sitio al empezar o acabar la lista de la pantalla se desplazaría sola.
+     */
     fun observeQueue(): Flow<List<QueueItem>> = combine(queue.observeWithSeries(), runner.state) { items, state ->
         items.map { QueueItem(it.chapter, it.seriesTitle, it.seriesCover, stateOf(it.chapter.id, it.error, state)) }
-            .sortedBy {
-                when (it.state) {
-                    is DownloadState.Running -> 0
-                    DownloadState.Queued -> 1
-                    is DownloadState.Failed -> 2
-                }
-            }
+            .sortedBy { it.state is DownloadState.Failed }
     }
 
     private fun stateOf(chapterId: Long, error: String?, state: DownloadRunner.State): DownloadState =
