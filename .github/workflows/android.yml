@@ -78,14 +78,14 @@ jobs:
 
       - name: Subir APK
         if: always() && steps.apk.outputs.file != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: hondana-apk
           path: ${{ steps.apk.outputs.file }}
 
       - name: Subir informes de tests
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: informes-tests
           path: |
