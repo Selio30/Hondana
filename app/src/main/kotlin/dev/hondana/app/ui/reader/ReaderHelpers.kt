@@ -7,8 +7,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
-import android.os.Build
-import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Color
@@ -30,29 +28,6 @@ internal fun ReaderOrientationEffect(orientation: ReaderOrientation) {
             ReaderOrientation.REVERSE_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
         }
         onDispose { activity.requestedOrientation = previous }
-    }
-}
-
-/** Configura si el lector aprovecha la zona del notch/cámara (cutout). */
-@Composable
-internal fun ReaderCutoutEffect(cutoutShort: Boolean) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
-    val activity = LocalContext.current.findHostActivity() ?: return
-    DisposableEffect(activity, cutoutShort) {
-        val window = activity.window
-        val attrs = window.attributes
-        val previous = attrs.layoutInDisplayCutoutMode
-        attrs.layoutInDisplayCutoutMode = if (cutoutShort) {
-            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        } else {
-            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
-        }
-        window.attributes = attrs
-        onDispose {
-            val restore = window.attributes
-            restore.layoutInDisplayCutoutMode = previous
-            window.attributes = restore
-        }
     }
 }
 
