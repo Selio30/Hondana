@@ -18,6 +18,7 @@ fun ReaderHost(
     seriesId: Long,
     chapterId: Long,
     autoSpeak: Boolean = false,
+    annotationId: Long = 0,
     onBack: () -> Unit,
     onOpenChapter: (Long) -> Unit,
     onOpenSeries: () -> Unit = onBack,
@@ -28,7 +29,7 @@ fun ReaderHost(
     }
     when (format) {
         null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        ChapterFormat.EPUB -> BookReaderScreen(seriesId, chapterId, onBack, onOpenChapter, autoSpeak = autoSpeak, onOpenSeries = onOpenSeries)
+        ChapterFormat.EPUB -> BookReaderScreen(seriesId, chapterId, onBack, onOpenChapter, autoSpeak = autoSpeak, annotationId = annotationId, onOpenSeries = onOpenSeries)
         else -> ReaderScreen(seriesId = seriesId, chapterId = chapterId, onBack = onBack, onOpenChapter = onOpenChapter)
     }
 }

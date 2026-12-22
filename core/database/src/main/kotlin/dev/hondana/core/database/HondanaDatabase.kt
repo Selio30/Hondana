@@ -508,6 +508,9 @@ interface AnnotationDao {
     @Insert
     suspend fun insert(annotation: AnnotationEntity): Long
 
+    @Query("SELECT * FROM annotation WHERE id = :id")
+    suspend fun get(id: Long): AnnotationEntity?
+
     @Update
     suspend fun update(annotation: AnnotationEntity)
 

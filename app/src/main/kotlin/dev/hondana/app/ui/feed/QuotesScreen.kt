@@ -71,7 +71,7 @@ class QuotesViewModel(private val db: HondanaDatabase) : ViewModel() {
 /** Todas las citas y marcadores de todos los libros, con búsqueda y exportación a Markdown. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QuotesScreen(onBack: () -> Unit, onOpen: (seriesId: Long, chapterId: Long) -> Unit, vm: QuotesViewModel = koinViewModel()) {
+fun QuotesScreen(onBack: () -> Unit, onOpen: (seriesId: Long, chapterId: Long, annotationId: Long) -> Unit, vm: QuotesViewModel = koinViewModel()) {
     val all by vm.all.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -136,7 +136,7 @@ fun QuotesScreen(onBack: () -> Unit, onOpen: (seriesId: Long, chapterId: Long) -
                             else Box(Modifier.size(14.dp).clip(CircleShape).background(Color(a.color ?: 0xFFFFEB3B.toInt())))
                         },
                         trailingContent = { IconButton(onClick = { vm.delete(a.id) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.borrar)) } },
-                        modifier = Modifier.clickable { onOpen(item.seriesId, a.chapterId) },
+                        modifier = Modifier.clickable { onOpen(item.seriesId, a.chapterId, a.id) },
                     )
                 }
             }

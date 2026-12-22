@@ -65,7 +65,7 @@ import org.koin.compose.koinInject
 @Serializable object QuotesRoute
 @Serializable object StatsRoute
 @Serializable data class SeriesRoute(val seriesId: Long)
-@Serializable data class ReaderRoute(val seriesId: Long, val chapterId: Long, val autoSpeak: Boolean = false)
+@Serializable data class ReaderRoute(val seriesId: Long, val chapterId: Long, val autoSpeak: Boolean = false, val annotationId: Long = 0)
 
 /** Aperturas del lector pedidas desde fuera de la navegación (el widget de inicio o chips de género). */
 object OpenRequests {
@@ -195,7 +195,9 @@ fun HondanaNavHost() {
         }
         composable<DownloadsRoute> { DownloadsScreen(onBack = nav::popBackStack) }
         composable<QuotesRoute> {
-            QuotesScreen(onBack = nav::popBackStack, onOpen = { seriesId, chapterId -> nav.navigate(ReaderRoute(seriesId, chapterId)) })
+            QuotesScreen(onBack = nav::popBackStack, onOpen = { seriesId, chapterId, annotationId ->
+                nav.navigate(ReaderRoute(seriesId, chapterId, annotationId = annotationId))
+            })
         }
         composable<StatsRoute> { StatsScreen(onBack = nav::popBackStack) }
         composable<SettingsRoute> { SettingsScreen(onBack = nav::popBackStack) }
@@ -218,6 +220,7 @@ fun HondanaNavHost() {
                 seriesId = route.seriesId,
                 chapterId = route.chapterId,
                 autoSpeak = route.autoSpeak,
+                annotationId = route.annotationId,
                 onBack = nav::popBackStack,
                 onOpenChapter = { chapterId ->
                     nav.navigate(ReaderRoute(route.seriesId, chapterId)) {

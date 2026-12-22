@@ -74,9 +74,11 @@ fun BookReaderScreen(
     onBack: () -> Unit,
     onOpenChapter: (Long) -> Unit,
     autoSpeak: Boolean = false,
+    /** Cita o marcador por el que abrir el libro; 0 = donde se dejó. */
+    annotationId: Long = 0,
     onOpenSeries: () -> Unit = onBack,
 ) {
-    val vm: BookReaderViewModel = koinViewModel(key = "book-$chapterId") { parametersOf(seriesId, chapterId) }
+    val vm: BookReaderViewModel = koinViewModel(key = "book-$chapterId") { parametersOf(seriesId, chapterId, annotationId) }
     val state by vm.state.collectAsStateWithLifecycle()
     var showUi by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<BookSheet?>(null) }
@@ -87,10 +89,10 @@ fun BookReaderScreen(
     val search by vm.search.collectAsStateWithLifecycle()
     val current by vm.currentLocator.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<AnnotationEntity?>(null) }
-    var footnote by remember { mutableStateOf<String?>(null) }
-    var autoSpoken by remember { mutableStateOf(false) }
     // Subrayado recién creado con «Nota»: si se cancela, no se queda guardado.
     var newNoteId by remember { mutableStateOf<Long?>(null) }
+    var footnote by remember { mutableStateOf<String?>(null) }
+    var autoSpoken by remember { mutableStateOf(false) }
     val bookmarked = remember(current, annotations) { vm.bookmarkAt(current, annotations) != null }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -130,9 +132,9 @@ fun BookReaderScreen(
                         onToggleUi = { showUi = !showUi },
                         onFootnote = { footnote = it },
                         onEditAnnotation = { editing = it },
+                        onNewNote = { newNoteId = it.id; editing = it },
                     )
                 }
-                        onNewNote = { newNoteId = it.id; editing = it },
             }
             if (publication != null && state.settings.showFooter && !showUi) {
                 ReadingFooter(
@@ -324,18 +326,18 @@ internal fun BookNavigator(
     onToggleUi: () -> Unit,
     onFootnote: (String) -> Unit,
     onEditAnnotation: (AnnotationEntity) -> Unit,
+    onNewNote: (AnnotationEntity) -> Unit,
 ) {
     val context = LocalContext.current
-    onNewNote: (AnnotationEntity) -> Unit,
     val factory = vm.navigatorFactory ?: return
     val toggleUi by rememberUpdatedState(onToggleUi)
     val scope = rememberCoroutineScope()
     val settings by rememberUpdatedState(state.settings)
     val footnote by rememberUpdatedState(onFootnote)
     val edit by rememberUpdatedState(onEditAnnotation)
+    val newNote by rememberUpdatedState(onNewNote)
     val currentAnnotations by rememberUpdatedState(annotations)
     var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
-    val newNote by rememberUpdatedState(onNewNote)
 
     val configKey = "${state.settings.colorKey()}-${state.settings.customFontPath.orEmpty()}"
     remember(factory, configKey) {

@@ -94,8 +94,8 @@ val appModule = module {
     viewModel { (seriesId: Long, chapterId: Long) ->
         ReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get(), get(), get(), get(), get())
     }
-    viewModel { (seriesId: Long, chapterId: Long) ->
-        BookReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get(), get(), get(), androidApplication())
+    viewModel { (seriesId: Long, chapterId: Long, annotationId: Long) ->
+        BookReaderViewModel(seriesId, chapterId, annotationId, get(), get(), get(), get(), get(), get(), get(), androidApplication())
     }
     viewModelOf(::SettingsViewModel)
 }

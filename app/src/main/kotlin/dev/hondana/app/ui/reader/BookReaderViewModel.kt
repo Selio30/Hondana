@@ -107,6 +107,8 @@ private const val MAX_RESULTS = 300
 class BookReaderViewModel(
     private val seriesId: Long,
     private val chapterId: Long,
+    /** Cita o marcador por el que se abre el libro; 0 = donde se dejó. */
+    private val annotationId: Long,
     private val db: HondanaDatabase,
     private val books: BookRepository,
     private val progress: ProgressRepository,
@@ -125,6 +127,7 @@ class BookReaderViewModel(
 
     private val locator = MutableStateFlow<Locator?>(null)
     private var sent: Pair<Int, Boolean>? = null
+    private val peek = QuotePeek(active = annotationId > 0)
 
     private val speech = BookSpeech(app, viewModelScope)
     val speechUtterance: StateFlow<Locator?> = speech.utterance
@@ -184,7 +187,9 @@ class BookReaderViewModel(
             books.open(file)
         }.onSuccess { publication ->
             navigatorFactory = EpubNavigatorFactory(publication)
-            val initLoc = resumeLocator(publication, chapter)
+            val quote = annotationId.takeIf { it > 0 }?.let { db.annotationDao().get(it) }?.toLocator()
+            if (quote == null) peek.stop()
+            val initLoc = quote ?: resumeLocator(publication, chapter)
             val positions = runCatchingCancellable { publication.positions() }.getOrDefault(emptyList())
             val totalPos = positions.size.takeIf { it > 0 }
             val marks = computeChapterMarks(publication, positions)
@@ -285,10 +290,12 @@ class BookReaderViewModel(
                 finished = it.finished || BookProgress.isCompleted(total),
             )
         }
+        peek.onMove(value.href.toString(), value.locations.progression ?: 0.0)
         locator.value = value
     }
 
     fun onReachedEnd() {
+        if (peek.active) return
         val firstTime = _state.value.volumeEnd == null && !endShown
         _state.update { it.copy(finished = true) }
         viewModelScope.launch { locator.value?.let { save(it, forceCompleted = true) } }
@@ -449,6 +456,7 @@ class BookReaderViewModel(
     fun clearMessage() = _state.update { it.copy(message = null) }
 
     private suspend fun save(value: Locator, forceCompleted: Boolean = false) {
+        if (peek.active) return
         val publication = _state.value.publication ?: return
         val chapter = db.chapterDao().get(chapterId) ?: return
         db.chapterDao().updateLocator(chapter.id, value.toJSON().toString())
