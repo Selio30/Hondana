@@ -58,6 +58,28 @@ class SeriesDaoTest {
         dao.edit(999) { error("no existe, no hay nada que cambiar") }
     }
 
+    @Test fun `la marca de solo para adultos sobrevive a la sincronización y se puede quitar`() = runTest {
+        dao.syncSource("kavita", listOf(series("kavita", "1", "Frieren")))
+        val id = dao.find("kavita", "1")!!.id
+        assertEquals("sin marcar, deciden sus géneros", null, dao.get(id)!!.adult)
+
+        dao.setAdult(listOf(id), true)
+        dao.syncSource("kavita", listOf(series("kavita", "1", "Frieren")))
+        assertEquals(true, dao.get(id)!!.adult)
+
+        dao.setAdult(listOf(id), false)
+        assertEquals(false, dao.get(id)!!.adult)
+    }
+
+    @Test fun `la biblioteca sabe si algún seguimiento da la serie por completada`() = runTest {
+        val ids = listOf("1", "2", "3").map { dao.insert(series("kavita", it, "Serie $it")) }
+        db.trackLinkDao().upsert(TrackLinkEntity(ids[0], "mal", 1, "READING", 3, 0, 0, 0))
+        db.trackLinkDao().upsert(TrackLinkEntity(ids[0], "anilist", 1, "COMPLETED", 3, 0, 0, 0))
+        db.trackLinkDao().upsert(TrackLinkEntity(ids[1], "mal", 2, "READING", 3, 0, 0, 0))
+
+        assertEquals(listOf(true, false, false), dao.observeLibrary().first().map { it.trackCompleted })
+    }
+
     @Test fun `quita la API key de las portadas guardadas por versiones anteriores`() = runTest {
         dao.insert(series("kavita", "1", "Frieren").copy(coverUrl = "https://k/api/Image/series-cover?seriesId=1&apiKey=abc"))
         dao.insert(series("kavita", "2", "Mashle").copy(coverUrl = "https://k/api/Image/series-cover?seriesId=2"))

@@ -76,7 +76,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                     sourceId = s.sourceId, remoteId = s.remoteId, title = s.title, kind = s.kind.name, coverUrl = s.coverUrl?.let(::withoutKey),
                     readingStatus = s.readingStatus?.name, favorite = s.favorite, readingMode = s.readingMode?.name,
                     addedAtEpochMs = s.addedAtEpochMs, lastReadAtEpochMs = s.lastReadAtEpochMs,
-                    notes = s.notes, readerProfile = s.readerProfile, chapterPrefs = s.chapterPrefs,
+                    notes = s.notes, readerProfile = s.readerProfile, chapterPrefs = s.chapterPrefs, adult = s.adult,
                     categories = links[s.id].orEmpty().mapNotNull(categoryName::get),
                     chapters = seriesChapters.map { c ->
                         BChapter(c.remoteId, c.title, c.number, c.volume, c.isRead, c.lastPageRead, c.readAtEpochMs, c.locator, c.format.name, c.pageCount, c.bookmarked)
@@ -133,6 +133,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                             notes = existing.notes ?: b.notes,
                             readerProfile = existing.readerProfile ?: b.readerProfile,
                             chapterPrefs = existing.chapterPrefs ?: b.chapterPrefs,
+                            adult = existing.adult ?: b.adult,
                         ),
                     )
                     existing.id
@@ -143,7 +144,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                             readingStatus = enumOrNull<ReadingStatus>(b.readingStatus), favorite = b.favorite,
                             readingMode = enumOrNull<ReadingMode>(b.readingMode), addedAtEpochMs = b.addedAtEpochMs,
                             lastReadAtEpochMs = b.lastReadAtEpochMs, notes = b.notes,
-                            readerProfile = b.readerProfile, chapterPrefs = b.chapterPrefs,
+                            readerProfile = b.readerProfile, chapterPrefs = b.chapterPrefs, adult = b.adult,
                         ),
                     )
                 }
@@ -259,6 +260,7 @@ data class BSeries(
     val notes: String? = null,
     val readerProfile: String? = null,
     val chapterPrefs: String? = null,
+    val adult: Boolean? = null,
     val categories: List<String> = emptyList(),
     val chapters: List<BChapter> = emptyList(),
     val annotations: List<BAnnotation> = emptyList(),

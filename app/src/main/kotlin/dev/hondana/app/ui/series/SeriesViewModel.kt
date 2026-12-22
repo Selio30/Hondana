@@ -98,6 +98,7 @@ class SeriesViewModel(
         .map { it.toSet() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     fun setFavorite(value: Boolean) = viewModelScope.launch { db.seriesDao().setFavorite(seriesId, value) }
+    fun setAdult(value: Boolean) = viewModelScope.launch { db.seriesDao().setAdult(listOf(seriesId), value) }
     fun setReadingStatus(value: ReadingStatus?) = viewModelScope.launch { db.seriesDao().setReadingStatus(seriesId, value) }
     fun resetCover() = viewModelScope.launch { covers.reset(seriesId) }
     fun setNotes(notes: String) = viewModelScope.launch { db.seriesDao().setNotes(seriesId, notes.trim().ifEmpty { null }) }

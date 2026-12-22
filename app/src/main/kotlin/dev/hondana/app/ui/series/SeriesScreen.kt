@@ -103,6 +103,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.lazy.itemsIndexed
 import dev.hondana.app.ui.components.groupedRow
 import dev.hondana.app.ui.components.TappedCover
+import dev.hondana.app.data.isAdult
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -153,6 +154,8 @@ fun SeriesScreen(
                 status = series.readingStatus,
                 categories = categories,
                 selected = selectedCategories,
+                adult = series.isAdult,
+                onAdult = vm::setAdult,
                 onStatus = vm::setReadingStatus,
                 onToggle = { id, member -> vm.setCategory(id, member) },
                 onCreate = vm::createCategory,
@@ -354,7 +357,7 @@ fun SeriesScreen(
                         SeriesHero(
                             seriesId = seriesId,
                             series = series,
-                            tags = listOfNotNull(series?.status?.label()?.takeIf { it.isNotBlank() }, series?.sourceId?.let(LibraryViewModel::sourceLabel)),
+                            tags = listOfNotNull(series?.status?.label()?.takeIf { it.isNotBlank() }, series?.sourceId?.let(LibraryViewModel::sourceLabel), stringResource(R.string.mas_18).takeIf { series?.isAdult == true }),
                             readCount = state.readCount,
                             total = state.chapters.size,
                             next = state.next.takeUnless { selecting },

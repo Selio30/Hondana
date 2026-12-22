@@ -210,12 +210,7 @@
     <string name="orden_inverso">Orden inverso</string>
     <string name="fuente_servidor">Fuente / Servidor</string>
     <string name="estado">Estado</string>
-    <string name="seguimiento_mal">Seguimiento (MAL)</string>
-    <string name="solo_con_capitulos_sin_leer">Solo con capítulos sin leer</string>
-    <string name="solo_con_descargas">Solo con descargas</string>
-    <string name="solo_favoritos">Solo favoritos</string>
     <string name="vista">Vista</string>
-    <string name="mostrar_seguir_leyendo">Mostrar «Seguir leyendo»</string>
     <string name="pestanas_deslizables_de_categorias">Pestañas deslizables de categorías</string>
     <string name="mostrar_contador_en_las_pestanas">Mostrar contador en las pestañas</string>
     <string name="distintivos">Distintivos</string>
@@ -589,6 +584,21 @@
         <item quantity="many">Ver %d más</item>
         <item quantity="other">Ver %d más</item>
     </plurals>
+    <string name="filtros">Filtros</string>
+    <string name="orden">Orden</string>
+    <string name="completadas">Completadas</string>
+    <string name="completadas_detalle">Las que ya has terminado. Al buscarlas sí salen.</string>
+    <string name="mas_18">+18</string>
+    <string name="mas_18_detalle">Por su género, o si las marcas tú en «Estado».</string>
+    <string name="ver_solo">Ver solo</string>
+    <string name="con_descargas">Con descargas</string>
+    <string name="favoritas">Favoritas</string>
+    <string name="contenido">Contenido</string>
+    <string name="columnas_apaisado">Columnas en apaisado</string>
+    <string name="categorias_en_pestanas">Categorías en pestañas</string>
+    <string name="la_ocultan_los_filtros">«%1$s» está en tu biblioteca, pero la ocultan los filtros.</string>
+    <string name="quitar_los_filtros">Quitar los filtros</string>
+    <string name="automatico">Automático</string>
     <string name="al_dia">Al día</string>
     <plurals name="quedan_x">
         <item quantity="one">Queda %d por leer</item>

@@ -55,7 +55,7 @@ class BackupRestoreTest {
         val id = db.seriesDao().insert(
             SeriesEntity(
                 sourceId = "kavita", remoteId = "1/1", title = "No Game No Life", kind = MediaKind.LIGHT_NOVEL,
-                coverUrl = coverWithKey, favorite = true, notes = "Mi nota",
+                coverUrl = coverWithKey, favorite = true, notes = "Mi nota", adult = false,
             ),
         )
         db.chapterDao().insertAll(
@@ -99,6 +99,7 @@ class BackupRestoreTest {
         val series = new.seriesDao().all().single()
         assertTrue(series.favorite)
         assertEquals("Mi nota", series.notes)
+        assertEquals(false, series.adult)
         val chapter = new.chapterDao().forSeries(series.id).single()
         assertEquals(7, chapter.lastPageRead)
         assertTrue(chapter.bookmarked)

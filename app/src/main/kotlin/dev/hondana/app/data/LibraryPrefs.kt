@@ -4,6 +4,7 @@ import dev.hondana.core.database.SeriesWithUnread
 import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingStatus
 import kotlinx.serialization.Serializable
+import dev.hondana.core.model.PublicationStatus
 
 enum class LibraryDisplay { COMFORTABLE, COMPACT, COVER_ONLY, LIST }
 
@@ -31,6 +32,10 @@ data class LibraryPrefs(
     val onlyUnread: Boolean = false,
     val onlyDownloaded: Boolean = false,
     val onlyFavorites: Boolean = false,
+    /** No enseña las series que ya se han terminado, salvo al buscarlas. */
+    val hideCompleted: Boolean = false,
+    /** No enseña las que son solo para adultos. */
+    val hideAdult: Boolean = false,
     val showContinue: Boolean = true,
     /** Columnas en vertical (0 = automático). */
     val columnsPortrait: Int = 0,
@@ -44,7 +49,12 @@ data class LibraryPrefs(
     val suwayomi: SuwayomiVisibility = SuwayomiVisibility.HIDDEN,
 ) {
     val hasFilters: Boolean
-        get() = status != null || sourceId != null || tracked != TriFilter.ALL || onlyUnread || onlyDownloaded || onlyFavorites
+        get() = status != null || sourceId != null || tracked != TriFilter.ALL || onlyUnread || onlyDownloaded || onlyFavorites || hideCompleted || hideAdult
+
+    fun withoutFilters(): LibraryPrefs = copy(
+        kind = null, status = null, sourceId = null, tracked = TriFilter.ALL, onlyUnread = false, onlyDownloaded = false, onlyFavorites = false,
+        hideCompleted = false, hideAdult = false,
+    )
 
     /**
      * Sin el filtro por fuente si ya no queda ninguna serie de ella (p. ej. al quitar el último archivo
@@ -74,6 +84,21 @@ object LibraryFilter {
     /** No leídos de una serie: los capítulos locales o, si aún no se han pedido, lo que dice el servidor. */
     fun unread(item: SeriesWithUnread): Int = if (item.chapterCount > 0) item.unreadCount else item.series.remoteUnread ?: 0
 
+    /** Terminada: la has marcado tú, lo dice su seguimiento o está leída entera y la obra ya ha acabado. */
+    fun completed(item: SeriesWithUnread): Boolean {
+        val s = item.series
+        val allRead = if (item.chapterCount > 0) item.unreadCount == 0 else s.remoteUnread == 0
+        val ended = s.status == PublicationStatus.COMPLETED || s.status == PublicationStatus.CANCELLED
+        // Un estado puesto a mano («Leyendo» al releerla) manda sobre el del seguimiento.
+        return s.readingStatus == ReadingStatus.COMPLETED || s.readingStatus == null && item.trackCompleted || allRead && ended
+    }
+
+    /** Si la quitan de la vista «Ocultar completadas» u «Ocultar +18». */
+    fun hidden(item: SeriesWithUnread, prefs: LibraryPrefs, searching: Boolean = false): Boolean =
+        prefs.hideAdult && item.series.isAdult ||
+            // Quien busca una serie por su nombre, o pide ver las completadas, quiere encontrarla.
+            prefs.hideCompleted && !searching && prefs.status != ReadingStatus.COMPLETED && completed(item)
+
     /** Filtra y ordena. [category] null = todas. */
     fun apply(
         all: List<SeriesWithUnread>,
@@ -94,6 +119,7 @@ object LibraryFilter {
                 (!prefs.onlyUnread || unread(item) > 0) &&
                 (!prefs.onlyDownloaded || item.downloadedCount > 0) &&
                 (!prefs.onlyFavorites || s.favorite) &&
+                !hidden(item, prefs, searching = q.isNotBlank()) &&
                 (genre.isNullOrBlank() || s.genres.split(',').any { Genres.same(it, genre) }) &&
                 (q.isBlank() || s.title.contains(q, ignoreCase = true) || s.authors.contains(q, ignoreCase = true) || s.genres.contains(q, ignoreCase = true) || Genres.of(s.genres).any { it.contains(q, ignoreCase = true) })
         }

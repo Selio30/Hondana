@@ -70,7 +70,8 @@ class MigrationTest {
             assertEquals("Frieren", series.title)
             assertTrue(series.inLibrary)
             assertEquals(1000L, series.lastReadAtEpochMs)
-            // Columnas añadidas en v3/v4/v5 con sus valores por defecto.
+            // Columnas añadidas en v3/v4/v5/v7 con sus valores por defecto.
+            assertNull(series.adult)
             assertNull(series.volumeCover)
             assertFalse(series.favorite)
             assertNull(series.notes)
@@ -90,7 +91,7 @@ class MigrationTest {
     @Test
     fun `cada esquema exportado valida contra el siguiente`() {
         helper.createDatabase(1).close()
-        listOf(2, 3, 4, 5, 6).forEach { version ->
+        listOf(2, 3, 4, 5, 6, 7).forEach { version ->
             helper.runMigrationsAndValidate(version).close()
         }
     }

@@ -36,6 +36,11 @@ class KavitaSourceTest {
                     path.startsWith("/api/Series/v2") -> MockResponse()
                         .setHeader("Pagination", """{"currentPage":1,"itemsPerPage":50,"totalItems":2,"totalPages":1}""")
                         .setBody("""[{"id":10,"name":"Frieren","libraryId":1},{"id":11,"name":"Mushoku Tensei","libraryId":2,"format":3}]""")
+                    path == "/api/Series/10" || path == "/api/Series/12" -> MockResponse().setBody("""{"id":${path.takeLast(2)},"name":"Serie","libraryId":1}""")
+                    path.startsWith("/api/Series/metadata") -> {
+                        val rating = if (path.endsWith("=12")) 13 else 12
+                        MockResponse().setBody("""{"genres":[{"title":"Drama"}],"ageRating":$rating,"publicationStatus":2}""")
+                    }
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -57,6 +62,12 @@ class KavitaSourceTest {
         assertEquals(MediaKind.LIGHT_NOVEL, page.items[1].kind)
         assertEquals("1/10", page.items[0].key.remoteId)
         assertTrue(page.items[0].coverUrl!!.contains("seriesId=10"))
+    }
+
+    @Test fun `lo clasificado solo para adultos lleva el género +18 y lo violento no`() = runTest {
+        val source = KavitaSource(KavitaConfig("k1", "Kavita", server.url("/").toString(), "key"), OkHttpClient())
+        assertEquals(listOf("Drama"), source.getSeriesDetail(RemoteKey("k1", "1/10")).genres)
+        assertEquals(listOf("Drama", "+18"), source.getSeriesDetail(RemoteKey("k1", "1/12")).genres)
     }
 
     @Test fun `la API key no va en la portada que se guarda y se añade al pedirla`() = runTest {
