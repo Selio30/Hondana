@@ -65,6 +65,8 @@ internal fun FloatingSettingsPanel(
         tonalElevation = 8.dp,
         shadowElevation = 12.dp,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        // Con un color translúcido Material no sabe cuál toca encima y dejaba el título en negro.
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.fillMaxWidth(0.76f).heightIn(max = 520.dp),
     ) {
         Column {
