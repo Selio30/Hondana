@@ -19,6 +19,7 @@ import dev.hondana.app.data.userMessage
 import dev.hondana.core.database.CategoryEntity
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.core.database.ReadingOrder
 import dev.hondana.core.database.SeriesCategoryEntity
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.database.TrackLinkEntity
@@ -301,19 +302,19 @@ class SeriesViewModel(
     companion object {
         fun applyChapterPrefs(chapters: List<ChapterEntity>, prefs: ChapterPrefs, query: String): List<ChapterEntity> {
             val q = query.trim()
-            val filtered = chapters.filter { c ->
+            val filtered = ReadingOrder.sort(chapters).filter { c ->
                 prefs.unread.matches(!c.isRead) &&
                     prefs.downloaded.matches(c.downloadedPath != null) &&
                     prefs.bookmarked.matches(c.bookmarked) &&
                     (q.isBlank() || c.title.contains(q, ignoreCase = true) || c.number.toString().contains(q))
             }
-            val comparator: Comparator<ChapterEntity> = when (prefs.sort) {
-                ChapterSort.NUMBER -> compareBy({ it.volume ?: 0f }, { it.number }, { it.id })
+            val comparator: Comparator<ChapterEntity>? = when (prefs.sort) {
+                ChapterSort.NUMBER -> null // ya están en orden de lectura
                 ChapterSort.UPLOAD_DATE -> compareBy({ it.uploadedAtEpochMs ?: 0L }, { it.number }, { it.id })
                 ChapterSort.SOURCE -> compareBy { it.id }
                 ChapterSort.TITLE -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
             }
-            val sorted = filtered.sortedWith(comparator)
+            val sorted = if (comparator != null) filtered.sortedWith(comparator) else filtered
             return if (prefs.descending) sorted.asReversed() else sorted
         }
     }

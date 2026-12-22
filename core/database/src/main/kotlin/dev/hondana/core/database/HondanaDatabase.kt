@@ -20,6 +20,7 @@ import dev.hondana.core.model.PublicationStatus
 import dev.hondana.core.model.ReadingMode
 import dev.hondana.core.model.ReadingStatus
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /** Serie cacheada localmente. La UI observa esta tabla (offline-first). */
 @Entity(tableName = "series", indices = [Index(value = ["sourceId", "remoteId"], unique = true)])
@@ -305,12 +306,16 @@ abstract class SeriesDao {
 
 @Dao
 abstract class ChapterDao {
-    /** Orden de lectura: volumen y número ascendentes. */
-    @Query("SELECT * FROM chapter WHERE seriesId = :seriesId ORDER BY COALESCE(volume, 0), number, id")
-    abstract fun observeForSeries(seriesId: Long): Flow<List<ChapterEntity>>
+    /** Capítulos de una serie en orden de lectura (ver [ReadingOrder]). */
+    fun observeForSeries(seriesId: Long): Flow<List<ChapterEntity>> = observeUnsorted(seriesId).map(ReadingOrder::sort)
 
-    @Query("SELECT * FROM chapter WHERE seriesId = :seriesId ORDER BY COALESCE(volume, 0), number, id")
-    abstract suspend fun forSeries(seriesId: Long): List<ChapterEntity>
+    suspend fun forSeries(seriesId: Long): List<ChapterEntity> = ReadingOrder.sort(unsorted(seriesId))
+
+    @Query("SELECT * FROM chapter WHERE seriesId = :seriesId")
+    abstract fun observeUnsorted(seriesId: Long): Flow<List<ChapterEntity>>
+
+    @Query("SELECT * FROM chapter WHERE seriesId = :seriesId")
+    abstract suspend fun unsorted(seriesId: Long): List<ChapterEntity>
 
     @Query("SELECT * FROM chapter WHERE id = :id")
     abstract suspend fun get(id: Long): ChapterEntity?
