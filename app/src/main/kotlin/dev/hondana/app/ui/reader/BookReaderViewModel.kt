@@ -489,7 +489,8 @@ class BookReaderViewModel(
 
     fun startSpeech(from: Locator?) = viewModelScope.launch {
         val publication = _state.value.publication ?: return@launch
-        speech.start(publication, from ?: locator.value, _state.value.settings.ttsSpeed)?.let { error ->
+        val start = SpeechStart.find(publication, visible = from, current = locator.value)
+        speech.start(publication, start, _state.value.settings.ttsSpeed)?.let { error ->
             _state.update { it.copy(message = error) }
         }
     }
