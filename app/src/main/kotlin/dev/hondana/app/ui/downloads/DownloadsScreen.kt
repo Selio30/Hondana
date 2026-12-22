@@ -46,7 +46,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.DownloadState
-import dev.hondana.core.database.cover
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -82,10 +81,12 @@ fun DownloadsScreen(
         },
         floatingActionButton = {
             if (queue.isNotEmpty() || paused) {
+                val label = stringResource(if (paused) R.string.reanudar else R.string.pausar)
                 ExtendedFloatingActionButton(
                     onClick = { scope.launch { downloads.setPaused(!paused) } },
-                    icon = { Icon(if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, null) },
-                    text = { Text(if (paused) stringResource(R.string.reanudar) else stringResource(R.string.pausar)) },
+                    // Los lectores de pantalla solo leen la descripción del icono, no el texto.
+                    icon = { Icon(if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, label) },
+                    text = { Text(label) },
                 )
             }
         },
