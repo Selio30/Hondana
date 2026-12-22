@@ -506,6 +506,8 @@
         <item quantity="many">%d series vinculadas</item>
         <item quantity="other">%d series vinculadas</item>
     </plurals>
+    <string name="buscar_en_hondana">Buscar en Hondana</string>
+    <string name="el_enlace_no_dice_el_titulo">Ese enlace no dice de qué obra es: escribe el título</string>
     <plurals name="capitulos_nuevos">
         <item quantity="one">%d capítulo nuevo</item>
         <item quantity="many">%d capítulos nuevos</item>

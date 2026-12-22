@@ -63,6 +63,8 @@ import dev.hondana.source.api.ServerDownloadsSource
 import dev.hondana.app.data.LibraryLinker
 import dev.hondana.app.ui.link.LinkLibraryViewModel
 import dev.hondana.tracker.anilist.AniListCatalog
+import dev.hondana.app.data.SharedText
+import dev.hondana.tracker.anilist.Catalog
 
 const val MAL_REDIRECT_URI = "hondana://mal-auth"
 
@@ -115,7 +117,9 @@ val appModule = module {
     single { AniListTracker(get(), get()) }
     single { AniListLoginCoordinator(get()) }
     single { TrackRepository(get(), listOf(get<MalTracker>(), get<AniListTracker>())) }
-    single { LibraryLinker(get(), get(), AniListCatalog(get()), load = get<SeriesRepository>()::refresh) }
+    single<Catalog> { AniListCatalog(get()) }
+    single { LibraryLinker(get(), get(), get(), load = get<SeriesRepository>()::refresh) }
+    single { SharedText(get(), get()) }
 
     viewModelOf(::LibraryViewModel)
     viewModelOf(::FinderViewModel)

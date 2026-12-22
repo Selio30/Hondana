@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.app.data.SourceVisibility.normalize as comparable
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.database.TrackLinkEntity
@@ -11,7 +12,6 @@ import dev.hondana.tracker.mal.malIdFromUrl
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import java.text.Normalizer
 
 /**
  * Propuesta para vincular una serie de la biblioteca. [ids]: tracker → id de la obra en él, solo de los trackers
@@ -144,8 +144,5 @@ class LibraryLinker(
             return if (same != null) same to LinkProposal.Match.SAME_TITLE
             else sameKind.firstOrNull()?.let { it to LinkProposal.Match.SIMILAR }
         }
-
-        private fun comparable(title: String): String =
-            Normalizer.normalize(title, Normalizer.Form.NFKD).lowercase().filter(Char::isLetterOrDigit)
     }
 }
