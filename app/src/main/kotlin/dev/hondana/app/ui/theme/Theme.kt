@@ -17,6 +17,15 @@ import dev.hondana.app.data.AppPalette
 import dev.hondana.app.data.AppPrefs
 import dev.hondana.app.data.ThemeMode
 import kotlin.math.abs
+import android.content.Context
+import android.util.LruCache
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun HondanaTheme(
@@ -140,6 +149,18 @@ private fun paletteScheme(palette: AppPalette, dark: Boolean): ColorScheme = whe
 
 /** Extrae un color de acento vibrante de una portada (puro Kotlin, sin dependencias). */
 object CoverColor {
+    private val known = LruCache<String, Color>(64)
+
+    /** El de una portada que ya se ha mirado antes. */
+    fun known(url: String?): Color? = url?.let(known::get)
+
+    /** Con el cargador de la app, que comparte lo ya descargado y lleva la sesión del servidor. */
+    suspend fun of(context: Context, url: String): Color? = known(url) ?: withContext(Dispatchers.Default) {
+        val request = ImageRequest.Builder(context).data(url).memoryCacheKey("color:$url").size(64).allowHardware(false).build()
+        val image = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image ?: return@withContext null
+        extract(image.toBitmap())?.also { known.put(url, it) }
+    }
+
     fun extract(bitmap: Bitmap): Color? {
         val scaled = Bitmap.createScaledBitmap(bitmap, 24, 24, true)
         val hsv = FloatArray(3)
@@ -179,7 +200,8 @@ object CoverColor {
             hsv[2] = hsv[2].coerceAtMost(0.62f)
             Color(android.graphics.Color.HSVToColor(hsv))
         }
-        val onPrimary = if (primary.luminance() > 0.5f) Color(0xFF101010) else Color.White
+        // Por encima de 0,18 contrasta más el negro que el blanco: un botón dorado con letras blancas no se lee.
+        val onPrimary = if (primary.luminance() > 0.18f) Color(0xFF101010) else Color.White
         val containerHsv = hsv.copyOf().also {
             if (dark) { it[1] = (it[1] * 0.8f).coerceAtLeast(0.25f); it[2] = 0.28f }
             else { it[1] = (it[1] * 0.35f).coerceAtMost(0.32f); it[2] = 0.92f }

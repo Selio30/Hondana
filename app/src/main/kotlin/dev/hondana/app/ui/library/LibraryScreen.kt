@@ -45,7 +45,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -79,6 +78,22 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import dev.hondana.app.ui.components.EmptyState
+import androidx.compose.runtime.saveable.rememberSaveable
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -90,7 +105,7 @@ fun LibraryScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var searching by remember { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
     var showOptions by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var organizeTarget by remember { mutableStateOf<List<Long>?>(null) }
@@ -106,8 +121,13 @@ fun LibraryScreen(
         }
     }
 
-    BackHandler(enabled = selecting || state.exploreGroup != null) {
-        if (selecting) selectedIds = emptySet() else vm.setExploreGroup(null)
+    val search: (Boolean) -> Unit = { searching = it; if (!it) vm.setQuery("") }
+    BackHandler(enabled = selecting || searching || state.exploreGroup != null) {
+        when {
+            selecting -> selectedIds = emptySet()
+            searching -> search(false)
+            else -> vm.setExploreGroup(null)
+        }
     }
 
     // Android 17+: sin ACCESS_LOCAL_NETWORK el sistema descarta las conexiones a servidores de la red local.
@@ -173,23 +193,14 @@ fun LibraryScreen(
             } else {
                 TopAppBar(
                     title = {
-                        if (searching) {
-                            OutlinedTextField(
-                                value = state.query,
-                                onValueChange = vm::setQuery,
-                                placeholder = { Text(stringResource(R.string.buscar_titulo_autor_o_genero)) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        } else {
-                            Text(stringResource(R.string.biblioteca))
-                        }
+                        SearchPill(
+                            active = searching,
+                            query = state.query,
+                            onQuery = vm::setQuery,
+                            onActive = search,
+                        )
                     },
                     actions = {
-                        IconButton(onClick = {
-                            searching = !searching
-                            if (!searching) vm.setQuery("")
-                        }) { Icon(Icons.Default.Search, stringResource(R.string.buscar)) }
                         if (prefs.sort == LibrarySort.RANDOM) {
                             IconButton(onClick = vm::reshuffle) { Icon(Icons.Default.Shuffle, stringResource(R.string.mezclar)) }
                         }
@@ -292,19 +303,12 @@ fun LibraryScreen(
                 modifier = Modifier.weight(1f).fillMaxSize(),
             ) {
                 if (state.noSources) {
-                    Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
-                        Text(stringResource(R.string.configura_kavita_o_suwayomi_en_mas))
-                    }
+                    EmptyState(Icons.Default.CollectionsBookmark, stringResource(R.string.configura_kavita_o_suwayomi_en_mas))
                     return@PullToRefreshBox
                 }
 
                 if (state.query.isNotBlank() && state.series.isEmpty()) {
-                    Column(
-                        Modifier.fillMaxSize().padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(stringResource(R.string.no_hay_x_en_tu_biblioteca, state.query.trim()))
+                    EmptyState(Icons.Default.Search, stringResource(R.string.no_hay_x_en_tu_biblioteca, state.query.trim())) {
                         Button(onClick = { onFind(state.query.trim()) }) { Text(stringResource(R.string.buscar_para_descargar)) }
                     }
                     return@PullToRefreshBox
@@ -335,6 +339,7 @@ fun LibraryScreen(
                             selectedIds = selectedIds,
                             selecting = selecting,
                             showCategoryChips = false,
+                            visible = page == pagerState.settledPage,
                             onOpenSeries = { id -> if (selecting) toggleSelect(id) else onOpenSeries(id) },
                             onLongClickSeries = toggleSelect,
                             onContinue = { sId ->
@@ -417,3 +422,38 @@ internal val LOCAL_FILE_TYPES = arrayOf(
 )
 
 private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
+
+/** Buscar en la biblioteca, siempre a mano. Al tocarla se escribe en ella misma. */
+@Composable
+private fun SearchPill(active: Boolean, query: String, onQuery: (String) -> Unit, onActive: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val focus = remember { FocusRequester() }
+    var tapped by remember { mutableStateOf(false) } // al volver de una ficha se sigue buscando, pero sin abrir el teclado
+    LaunchedEffect(active) {
+        if (active && tapped) focus.requestFocus()
+        tapped = false
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(end = 4.dp).height(48.dp).clip(CircleShape).background(colors.surfaceContainerHigh)
+            .then(if (active) Modifier else Modifier.clickable(role = Role.Button) { tapped = true; onActive(true) }).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Icons.Default.Search, null, tint = colors.onSurfaceVariant)
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text(stringResource(R.string.buscar_series), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (active) {
+                BasicTextField(
+                    query, onQuery, Modifier.fillMaxWidth().focusRequester(focus),
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                    cursorBrush = SolidColor(colors.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                )
+            }
+        }
+        if (active) Icon(Icons.Default.Close, stringResource(R.string.cerrar), Modifier.clip(CircleShape).clickable { onActive(false) }, tint = colors.onSurfaceVariant)
+    }
+}

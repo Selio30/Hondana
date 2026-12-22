@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -61,7 +60,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -80,22 +78,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.ImageLoader
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.allowHardware
-import coil3.toBitmap
 import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.SwipeAction
 import dev.hondana.app.ui.library.LibraryViewModel
@@ -103,12 +91,18 @@ import dev.hondana.app.ui.theme.CoverColor
 import dev.hondana.core.database.cover
 import dev.hondana.core.model.ChapterFormat
 import dev.hondana.core.model.MediaKind
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 import dev.hondana.app.ui.FastScroller
 import dev.hondana.app.ui.position
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.lazy.itemsIndexed
+import dev.hondana.app.ui.components.groupedRow
+import dev.hondana.app.ui.components.TappedCover
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -146,23 +140,11 @@ fun SeriesScreen(
     // Color dinámico extraído de la portada (estilo Material You / Mihon)
     val baseScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
-    var coverAccent by remember(series?.cover) { mutableStateOf<Color?>(null) }
-    LaunchedEffect(series?.cover, state.appPrefs.dynamicCoverColor) {
-        val url = series?.cover
-        if (!state.appPrefs.dynamicCoverColor || url.isNullOrBlank()) {
-            coverAccent = null
-            return@LaunchedEffect
-        }
-        coverAccent = withContext(Dispatchers.IO) {
-            runCatchingCancellable {
-                val req = ImageRequest.Builder(context).data(url).size(64).allowHardware(false).build()
-                val img = ImageLoader(context).execute(req).image ?: return@runCatchingCancellable null
-                CoverColor.extract(img.toBitmap())
-            }.getOrNull()
-        }
-    }
-    val screenScheme = remember(baseScheme, coverAccent) {
-        coverAccent?.let { CoverColor.accentScheme(baseScheme, it) } ?: baseScheme
+    val cover = series?.cover ?: TappedCover.of(seriesId)
+    var coverAccent by remember(cover) { mutableStateOf(CoverColor.known(cover)) }
+    LaunchedEffect(cover) { if (cover != null) coverAccent = runCatchingCancellable { CoverColor.of(context, cover) }.getOrNull() }
+    val screenScheme = remember(baseScheme, coverAccent, state.appPrefs.dynamicCoverColor) {
+        coverAccent?.takeIf { state.appPrefs.dynamicCoverColor }?.let { CoverColor.accentScheme(baseScheme, it) } ?: baseScheme
     }
 
     MaterialTheme(colorScheme = screenScheme) {
@@ -214,6 +196,8 @@ fun SeriesScreen(
         }
 
         val listState = rememberLazyListState()
+        val started = state.chapters.any { it.isRead || it.lastPageRead > 0 }
+        val pastHeader by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
         val headerScrolled by remember {
             derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 200 }
         }
@@ -260,7 +244,10 @@ fun SeriesScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             } else {
-                                Text(series?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                // Arriba del todo ya está en grande en la cabecera.
+                                AnimatedVisibility(headerScrolled, enter = fadeIn(), exit = fadeOut()) {
+                                    Text(series?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         },
                         navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) } },
@@ -344,150 +331,104 @@ fun SeriesScreen(
                 }
             },
             floatingActionButton = {
-                if (!selecting) {
-                    state.next?.let { next ->
-                        val started = state.chapters.any { it.isRead || it.lastPageRead > 0 }
-                        ExtendedFloatingActionButton(
-                            onClick = { onRead(next.id, false) },
-                            icon = { Icon(Icons.Default.PlayArrow, null) },
-                            text = { Text(if (started) stringResource(R.string.continuar) else stringResource(R.string.empezar), maxLines = 1) },
-                        )
-                    }
+                AnimatedVisibility(!selecting && pastHeader && state.next != null, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                    ExtendedFloatingActionButton(
+                        onClick = { state.next?.let { onRead(it.id, false) } },
+                        icon = { Icon(Icons.Default.PlayArrow, null) },
+                        text = { Text(if (started) stringResource(R.string.continuar) else stringResource(R.string.empezar), maxLines = 1) },
+                    )
                 }
             },
         ) { padding ->
+            // Al abrirla se actualiza sola; la ruedecita sale solo si se ha pedido o si aún no hay capítulos.
+            var pulled by remember { mutableStateOf(false) }
+            LaunchedEffect(state.refreshing) { if (!state.refreshing) pulled = false }
             PullToRefreshBox(
-                isRefreshing = state.refreshing,
-                onRefresh = { vm.refresh() },
+                isRefreshing = state.refreshing && (pulled || series != null && state.chapters.isEmpty()),
+                onRefresh = { pulled = true; vm.refresh() },
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LazyColumn(Modifier.fillMaxSize(), state = listState) {
                     // Cabecera estilo Mihon con fondo difuminado de portada
                     item {
-                        Box(Modifier.fillMaxWidth()) {
-                            series?.cover?.let { cover ->
-                                AsyncImage(
-                                    model = cover,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .blur(16.dp)
-                                        .alpha(0.28f),
-                                )
-                            }
-                            Box(
-                                Modifier
-                                    .matchParentSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                MaterialTheme.colorScheme.surface.copy(alpha = 0.2f),
-                                                MaterialTheme.colorScheme.surface,
-                                            ),
-                                        ),
-                                    ),
-                            )
-                            Column(Modifier.padding(top = padding.calculateTopPadding())) {
-                                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    AsyncImage(
-                                        series?.cover,
-                                        null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.width(108.dp).height(162.dp).clip(RoundedCornerShape(10.dp)),
+                        SeriesHero(
+                            seriesId = seriesId,
+                            series = series,
+                            tags = listOfNotNull(series?.status?.label()?.takeIf { it.isNotBlank() }, series?.sourceId?.let(LibraryViewModel::sourceLabel)),
+                            readCount = state.readCount,
+                            total = state.chapters.size,
+                            next = state.next.takeUnless { selecting },
+                            started = started,
+                            topPadding = padding.calculateTopPadding(),
+                            onRead = { onRead(it.id, false) },
+                        ) {
+                            // Fila de 4 acciones rápidas (estilo Mihon + TTS directo para EPUB)
+                            if (series != null) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                ) {
+                                    ActionButton(
+                                        icon = if (series.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                        label = if (series.favorite) stringResource(R.string.favorito) else stringResource(R.string.anadir),
+                                        active = series.favorite,
+                                        onClick = { vm.setFavorite(!series.favorite) },
                                     )
-                                    Column(Modifier.padding(start = 16.dp).weight(1f)) {
-                                        Text(
-                                            series?.title.orEmpty(),
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 3,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (!series?.authors.isNullOrBlank()) {
-                                            Spacer(Modifier.height(4.dp))
-                                            Text(series?.authors.orEmpty(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        Spacer(Modifier.height(4.dp))
-                                        val meta = listOfNotNull(
-                                            series?.status?.label()?.takeIf { it.isNotBlank() },
-                                            series?.sourceId?.let(LibraryViewModel::sourceLabel),
-                                        ).joinToString(" · ")
-                                        Text(meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            stringResource(R.string.leidos, state.readCount, state.chapters.size),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                }
-
-                                // Fila de 4 acciones rápidas (estilo Mihon + TTS directo para EPUB)
-                                if (series != null) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.SpaceEvenly,
-                                    ) {
+                                    ActionButton(
+                                        icon = Icons.Outlined.Category,
+                                        label = if (selectedCategories.isNotEmpty()) stringResource(R.string.categ_2, selectedCategories.size) else stringResource(R.string.estado),
+                                        active = selectedCategories.isNotEmpty() || series.readingStatus != null,
+                                        onClick = { organizing = true },
+                                    )
+                                    if (series.kind == MediaKind.LIGHT_NOVEL && state.next?.format == ChapterFormat.EPUB) {
                                         ActionButton(
-                                            icon = if (series.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                            label = if (series.favorite) stringResource(R.string.favorito) else stringResource(R.string.anadir),
-                                            active = series.favorite,
-                                            onClick = { vm.setFavorite(!series.favorite) },
+                                            icon = Icons.Default.Headphones,
+                                            label = stringResource(R.string.escuchar),
+                                            active = false,
+                                            onClick = { state.next?.let { onRead(it.id, true) } },
                                         )
+                                    } else {
                                         ActionButton(
-                                            icon = Icons.Outlined.Category,
-                                            label = if (selectedCategories.isNotEmpty()) stringResource(R.string.categ_2, selectedCategories.size) else stringResource(R.string.estado),
-                                            active = selectedCategories.isNotEmpty() || series.readingStatus != null,
-                                            onClick = { organizing = true },
-                                        )
-                                        if (series.kind == MediaKind.LIGHT_NOVEL && state.next?.format == ChapterFormat.EPUB) {
-                                            ActionButton(
-                                                icon = Icons.Default.Headphones,
-                                                label = stringResource(R.string.escuchar),
-                                                active = false,
-                                                onClick = { state.next?.let { onRead(it.id, true) } },
-                                            )
-                                        } else {
-                                            ActionButton(
-                                                icon = Icons.Outlined.Sync,
-                                                label = links.values.maxOfOrNull { it.score }?.takeIf { it > 0 }?.let { "★ $it" } ?: stringResource(R.string.seguir),
-                                                active = links.isNotEmpty(),
-                                                onClick = {
-                                                    val linked = links.keys.firstOrNull()
-                                                    if (linked != null) {
-                                                        vm.selectTracker(linked)
-                                                        openTracker = linked
-                                                    } else if (track.loggedIn) {
-                                                        vm.openTrackSearch()
-                                                        searchingTrack = true
-                                                    }
-                                                },
-                                            )
-                                        }
-                                        ActionButton(
-                                            icon = if (series.sourceId == LocalLibrary.SOURCE_ID) Icons.Default.Edit else Icons.Outlined.EditNote,
-                                            label = if (series.sourceId == LocalLibrary.SOURCE_ID) stringResource(R.string.editar) else stringResource(R.string.notas),
-                                            active = !series.notes.isNullOrBlank(),
+                                            icon = Icons.Outlined.Sync,
+                                            label = links.values.maxOfOrNull { it.score }?.takeIf { it > 0 }?.let { "★ $it" } ?: stringResource(R.string.seguir),
+                                            active = links.isNotEmpty(),
                                             onClick = {
-                                                if (series.sourceId == LocalLibrary.SOURCE_ID) editingMeta = true
-                                                else editingNotes = true
+                                                val linked = links.keys.firstOrNull()
+                                                if (linked != null) {
+                                                    vm.selectTracker(linked)
+                                                    openTracker = linked
+                                                } else if (track.loggedIn) {
+                                                    vm.openTrackSearch()
+                                                    searchingTrack = true
+                                                }
                                             },
                                         )
                                     }
+                                    ActionButton(
+                                        icon = if (series.sourceId == LocalLibrary.SOURCE_ID) Icons.Default.Edit else Icons.Outlined.EditNote,
+                                        label = if (series.sourceId == LocalLibrary.SOURCE_ID) stringResource(R.string.editar) else stringResource(R.string.notas),
+                                        active = !series.notes.isNullOrBlank(),
+                                        onClick = {
+                                            if (series.sourceId == LocalLibrary.SOURCE_ID) editingMeta = true
+                                            else editingNotes = true
+                                        },
+                                    )
                                 }
                             }
                         }
+                    }
 
+                    item {
                         // Sinopsis con degradado y botón expandir/contraer
                         series?.summary?.takeIf { it.isNotBlank() }?.let { summary ->
                             var expanded by remember { mutableStateOf(false) }
+                            var cut by remember(summary) { mutableStateOf(false) }
                             Column(
                                 Modifier
                                     .fillMaxWidth()
+                                    .clickable(enabled = cut) { expanded = !expanded }
                                     .padding(horizontal = 16.dp, vertical = 6.dp)
-                                    .animateContentSize()
-                                    .clickable { expanded = !expanded },
+                                    .animateContentSize(),
                             ) {
                                 Box {
                                     Text(
@@ -495,8 +436,9 @@ fun SeriesScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                         maxLines = if (expanded) Int.MAX_VALUE else 3,
                                         overflow = TextOverflow.Ellipsis,
+                                        onTextLayout = { if (!expanded) cut = it.hasVisualOverflow },
                                     )
-                                    if (!expanded) {
+                                    if (cut && !expanded) {
                                         Box(
                                             Modifier
                                                 .align(Alignment.BottomCenter)
@@ -510,12 +452,14 @@ fun SeriesScreen(
                                         )
                                     }
                                 }
-                                Icon(
-                                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                    contentDescription = if (expanded) stringResource(R.string.contraer) else stringResource(R.string.expandir),
-                                    modifier = Modifier.align(Alignment.CenterHorizontally).size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                if (cut) {
+                                    Icon(
+                                        if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                        contentDescription = if (expanded) stringResource(R.string.contraer) else stringResource(R.string.expandir),
+                                        modifier = Modifier.align(Alignment.CenterHorizontally).size(20.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
 
@@ -535,8 +479,8 @@ fun SeriesScreen(
                         // Vista previa de notas si existen
                         series?.notes?.takeIf { it.isNotBlank() }?.let { note ->
                             Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = RoundedCornerShape(20.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -547,7 +491,7 @@ fun SeriesScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier.padding(16.dp),
                                 )
                             }
                         }
@@ -562,30 +506,34 @@ fun SeriesScreen(
                             vm = vm,
                         )
 
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                pluralStringResource(R.plurals.capitulos, state.shown.size, state.shown.size),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                            )
-                            IconButton(onClick = vm::toggleOrder, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.SwapVert, stringResource(R.string.invertir_orden), modifier = Modifier.size(20.dp))
+                        // Hasta que llegan los datos no hay nada que contar.
+                        if (series != null) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 32.dp, end = 24.dp, top = 12.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    pluralStringResource(R.plurals.capitulos, state.shown.size, state.shown.size),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(onClick = vm::toggleOrder, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Default.SwapVert, stringResource(R.string.invertir_orden), modifier = Modifier.size(20.dp))
+                                }
                             }
                         }
-                        HorizontalDivider()
                     }
 
-                    items(state.shown, key = { it.id }) { ch ->
+                    itemsIndexed(state.shown, key = { _, ch -> ch.id }) { i, ch ->
                         val isSelected = ch.id in selectedChapterIds
                         val toggleSelect = {
                             selectedChapterIds = if (isSelected) selectedChapterIds - ch.id else selectedChapterIds + ch.id
                         }
                         ChapterRow(
+                            modifier = Modifier.groupedRow(i, state.shown.size),
                             chapter = ch,
+                            isNext = started && ch.id == state.next?.id,
                             display = state.chapterPrefs.display,
                             download = state.downloads[ch.id],
                             selected = isSelected,
@@ -609,6 +557,8 @@ fun SeriesScreen(
                     label = { i -> state.shown.getOrNull(i - (listState.layoutInfo.totalItemsCount - state.shown.size - 1))?.title ?: state.shown.firstOrNull()?.title },
                     modifier = Modifier.padding(top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 96.dp),
                 )
+                // La lista pasa por debajo de los botones de navegación: que no se pisen.
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(padding.calculateBottomPadding()).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)))
             }
         }
     }

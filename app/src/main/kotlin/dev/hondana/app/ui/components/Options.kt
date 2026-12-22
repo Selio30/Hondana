@@ -41,6 +41,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.hondana.app.R
+import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.ListItemDefaults
 
 /** Color de la ficha que rodea al icono de una fila. */
 internal enum class BadgeTone { PRIMARY, SECONDARY, TERTIARY, ERROR, NEUTRAL }
@@ -87,7 +89,17 @@ internal fun OptionGroup(title: String? = null, modifier: Modifier = Modifier, c
     }
 }
 
-private fun groupShape(index: Int, count: Int): Shape {
+/** Aspecto de grupo para la fila [index] de una lista de [count], como en Ajustes, donde la lista es larga y no cabe en un [OptionGroup]. */
+@Composable
+internal fun Modifier.groupedRow(index: Int, count: Int): Modifier =
+    padding(horizontal = 16.dp, vertical = 1.dp).fillMaxWidth().clip(groupShape(index, count)).background(MaterialTheme.colorScheme.surfaceContainer)
+
+/** Para poner un `ListItem` sobre el fondo de [groupedRow]. */
+@Composable
+internal fun groupedItemColors(): ListItemColors = ListItemDefaults.colors(containerColor = Color.Transparent)
+
+/** Esquinas de la fila [index] de un grupo de [count]: redondas por fuera y casi rectas entre filas. */
+internal fun groupShape(index: Int, count: Int): Shape {
     val top = if (index == 0) OUTER else INNER
     val bottom = if (index == count - 1) OUTER else INNER
     return RoundedCornerShape(top, top, bottom, bottom)

@@ -3,7 +3,6 @@ package dev.hondana.app.ui.stats
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,9 +24,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,8 +41,31 @@ import kotlinx.coroutines.flow.stateIn
 import org.koin.compose.viewmodel.koinViewModel
 import java.time.LocalDate
 import java.time.format.TextStyle
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import dev.hondana.app.ui.components.Cover
+import dev.hondana.app.ui.components.OptionGroup
+import dev.hondana.app.ui.components.SMALL_COVER_SHAPE
+import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.database.cover
 
-data class StatsUi(val summary: StatsSummary, val titles: Map<Long, String>, val chaptersRead: Int, val librarySize: Int)
+data class StatsUi(val summary: StatsSummary, val series: Map<Long, SeriesEntity>, val chaptersRead: Int, val librarySize: Int)
 
 class StatsViewModel(db: HondanaDatabase) : ViewModel() {
     val state: StateFlow<StatsUi?> = combine(
@@ -55,7 +73,7 @@ class StatsViewModel(db: HondanaDatabase) : ViewModel() {
         db.seriesDao().observeLibrary(),
         db.chapterDao().observeReadCount(),
     ) { logs, library, read ->
-        StatsUi(ReadingStats.summarize(logs, LocalDate.now()), library.associate { it.series.id to it.series.title }, read, library.size)
+        StatsUi(ReadingStats.summarize(logs, LocalDate.now()), library.associate { it.series.id to it.series }, read, library.size)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
@@ -77,33 +95,22 @@ fun StatsScreen(onBack: () -> Unit, vm: StatsViewModel = koinViewModel()) {
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Total(s)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile(stringResource(R.string.tiempo_leyendo), ReadingStats.duration(s.totalMs), Modifier.weight(1f))
-                Tile(stringResource(R.string.racha_actual), days(s.currentStreak), Modifier.weight(1f))
+                Tile(Icons.Default.EmojiEvents, stringResource(R.string.mejor_racha), days(s.longestStreak), Modifier.weight(1f))
+                Tile(Icons.Default.Schedule, stringResource(R.string.media_por_dia_leido), ReadingStats.duration(s.averagePerDayMs), Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile(stringResource(R.string.mejor_racha), days(s.longestStreak), Modifier.weight(1f))
-                Tile(stringResource(R.string.media_por_dia_leido), ReadingStats.duration(s.averagePerDayMs), Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile(stringResource(R.string.capitulos_leidos), state.chaptersRead.toString(), Modifier.weight(1f))
-                Tile(stringResource(R.string.paginas_pasadas), s.totalPages.toString(), Modifier.weight(1f))
+                Tile(Icons.Default.DoneAll, stringResource(R.string.capitulos_leidos), state.chaptersRead.toString(), Modifier.weight(1f))
+                Tile(Icons.AutoMirrored.Filled.MenuBook, stringResource(R.string.paginas_pasadas), s.totalPages.toString(), Modifier.weight(1f))
             }
 
-            Text(stringResource(R.string.ultimos_14_dias), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-            DaysChart(s.recent)
+            OptionGroup(stringResource(R.string.ultimos_14_dias), Modifier.padding(top = 8.dp)) { row { DaysChart(s.recent) } }
 
             if (s.topSeries.isNotEmpty()) {
-                Text(stringResource(R.string.lo_que_mas_has_leido), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                 val max = s.topSeries.first().second.coerceAtLeast(1)
-                s.topSeries.forEach { (id, ms) ->
-                    Column {
-                        Row {
-                            Text(state.titles[id] ?: stringResource(R.string.serie_quitada), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(ReadingStats.duration(ms), style = MaterialTheme.typography.bodySmall)
-                        }
-                        LinearProgressIndicator(progress = { ms.toFloat() / max }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-                    }
+                OptionGroup(stringResource(R.string.lo_que_mas_has_leido), Modifier.padding(top = 8.dp)) {
+                    s.topSeries.forEach { (id, ms) -> row { TopSeries(state.series[id], ms, ms.toFloat() / max) } }
                 }
             } else {
                 Text(
@@ -116,45 +123,74 @@ fun StatsScreen(onBack: () -> Unit, vm: StatsViewModel = koinViewModel()) {
     }
 }
 
+/** El tiempo total y la racha, lo primero que se mira. */
 @Composable
-private fun Tile(label: String, value: String, modifier: Modifier) {
-    Card(modifier) {
-        Column(Modifier.padding(14.dp)) {
-            Text(value, style = MaterialTheme.typography.titleLarge)
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Total(s: StatsSummary) = Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+    Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.tiempo_leyendo), style = MaterialTheme.typography.labelLarge)
+            Text(ReadingStats.duration(s.totalMs), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Default.LocalFireDepartment, null, Modifier.size(32.dp))
+            Text(days(s.currentStreak), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.racha_actual), style = MaterialTheme.typography.labelSmall)
         }
     }
 }
 
 @Composable
-private fun DaysChart(days: List<Pair<LocalDate, Long>>) {
-    val max = (days.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(60_000L)
-    val bar = MaterialTheme.colorScheme.primary
-    val empty = MaterialTheme.colorScheme.surfaceVariant
-    val description = days.joinToString { (d, ms) -> "${d.dayOfMonth}: ${ReadingStats.duration(ms)}" }
-    Column {
-        Canvas(Modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = description }) {
-            val slot = size.width / days.size
-            val w = slot * 0.6f
-            days.forEachIndexed { i, (_, ms) ->
-                val h = if (ms == 0L) 3f else (size.height * ms / max).coerceAtLeast(6f)
-                drawRoundRect(
-                    color = if (ms == 0L) empty else bar,
-                    topLeft = Offset(i * slot + (slot - w) / 2, size.height - h),
-                    size = Size(w, h),
-                    cornerRadius = CornerRadius(4f, 4f),
-                )
-            }
+private fun Tile(icon: ImageVector, label: String, value: String, modifier: Modifier) = Surface(modifier, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        Text(value, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun TopSeries(series: SeriesEntity?, ms: Long, fraction: Float) = Row(
+    Modifier.padding(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
+) {
+    val title = series?.title ?: stringResource(R.string.serie_quitada)
+    Cover(series?.cover, title, Modifier.width(40.dp).aspectRatio(2f / 3f), SMALL_COVER_SHAPE, decorative = true)
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(ReadingStats.duration(ms), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        val locale = LocalConfiguration.current.locales[0]
-        Row(Modifier.fillMaxWidth()) {
-            days.forEach { (d, _) ->
-                Text(
-                    d.dayOfWeek.getDisplayName(TextStyle.NARROW, locale),
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelSmall,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
+        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), drawStopIndicator = { })
+    }
+}
+
+/** Minutos de cada día. Hoy destaca, y el día que más se leyó dice cuánto. */
+@Composable
+private fun DaysChart(days: List<Pair<LocalDate, Long>>) {
+    val best = days.maxByOrNull { it.second }?.takeIf { it.second > 0 }
+    val max = (best?.second ?: 0L).coerceAtLeast(60_000L)
+    val scheme = MaterialTheme.colorScheme
+    val locale = LocalConfiguration.current.locales[0]
+    val description = days.joinToString { (d, ms) -> "${d.dayOfMonth}: ${ReadingStats.duration(ms)}" }
+    Column(Modifier.padding(16.dp).semantics(mergeDescendants = true) { contentDescription = description }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (best != null) {
+            Text(
+                stringResource(R.string.el_dia_que_mas, "${best.first.dayOfWeek.getDisplayName(TextStyle.FULL, locale)} ${best.first.dayOfMonth}", ReadingStats.duration(best.second)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+        Row(Modifier.fillMaxWidth().height(132.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+            days.forEachIndexed { i, (day, ms) ->
+                val today = i == days.lastIndex
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        Modifier.fillMaxWidth().height((104 * ms / max).toInt().coerceAtLeast(6).dp).clip(CircleShape)
+                            .background(if (ms == 0L) scheme.surfaceContainerHighest else if (today) scheme.primary else scheme.primary.copy(alpha = 0.45f)),
+                    )
+                    Text(day.dayOfWeek.getDisplayName(TextStyle.NARROW, locale), style = MaterialTheme.typography.labelSmall, color = if (today) scheme.primary else scheme.onSurfaceVariant)
+                }
             }
         }
     }

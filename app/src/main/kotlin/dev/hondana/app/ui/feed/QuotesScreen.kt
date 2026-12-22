@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -40,7 +39,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -60,6 +58,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.viewmodel.koinViewModel
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.filled.FormatQuote
+import dev.hondana.app.ui.components.EmptyState
+import dev.hondana.app.ui.components.groupedItemColors
+import dev.hondana.app.ui.components.groupedRow
+import androidx.compose.material.icons.filled.Search
 
 class QuotesViewModel(private val db: HondanaDatabase) : ViewModel() {
     val all: StateFlow<List<AnnotationWithContext>?> =
@@ -112,22 +116,19 @@ fun QuotesScreen(onBack: () -> Unit, onOpen: (seriesId: Long, chapterId: Long, a
         Column(Modifier.padding(padding).fillMaxSize()) {
             val list = all ?: return@Column
             if (list.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
-                    Text(
-                        stringResource(R.string.aun_no_hay_citas_en_el),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                EmptyState(Icons.Default.FormatQuote, stringResource(R.string.aun_no_hay_citas_en_el))
                 return@Column
             }
             OutlinedTextField(
                 query, { query = it }, placeholder = { Text(stringResource(R.string.buscar_en_las_citas)) }, singleLine = true,
+                leadingIcon = { Icon(Icons.Default.Search, null) }, shape = CircleShape,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
             )
             LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                items(shown, key = { it.annotation.id }) { item ->
+                itemsIndexed(shown, key = { _, item -> item.annotation.id }) { i, item ->
                     val a = item.annotation
                     ListItem(
+                        colors = groupedItemColors(),
                         overlineContent = { Text("${item.seriesTitle} · ${item.chapterTitle}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         headlineContent = { Text(if (a.kind == Quotes.BOOKMARK) "Marcador${a.text.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}" else "«${a.text}»", maxLines = 6, overflow = TextOverflow.Ellipsis) },
                         supportingContent = a.note?.takeIf { it.isNotBlank() }?.let { { Text(it, color = MaterialTheme.colorScheme.primary) } },
@@ -136,7 +137,7 @@ fun QuotesScreen(onBack: () -> Unit, onOpen: (seriesId: Long, chapterId: Long, a
                             else Box(Modifier.size(14.dp).clip(CircleShape).background(Color(a.color ?: 0xFFFFEB3B.toInt())))
                         },
                         trailingContent = { IconButton(onClick = { vm.delete(a.id) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.borrar)) } },
-                        modifier = Modifier.clickable { onOpen(item.seriesId, a.chapterId, a.id) },
+                        modifier = Modifier.animateItem().groupedRow(i, shown.size).clickable { onOpen(item.seriesId, a.chapterId, a.id) },
                     )
                 }
             }

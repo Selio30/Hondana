@@ -8,18 +8,15 @@ import android.content.res.Configuration
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,12 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import dev.hondana.app.data.LibraryDisplay
 import dev.hondana.app.data.LibraryFilter
 import dev.hondana.app.data.LibraryPrefs
@@ -67,6 +62,16 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import dev.hondana.app.ui.FastScroller
 import dev.hondana.app.ui.position
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.DownloadDone
+import dev.hondana.app.ui.components.COVER_SHAPE
+import dev.hondana.app.ui.components.Cover
+import dev.hondana.app.ui.components.SMALL_COVER_SHAPE
+import dev.hondana.app.ui.components.TappedCover
+import dev.hondana.app.ui.components.sharedCover
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import dev.hondana.app.ui.components.rememberSharedCover
 
 // Rejilla y lista de la biblioteca, portadas y distintivos.
 
@@ -78,6 +83,8 @@ internal fun LibraryGrid(
     selectedIds: Set<Long>,
     selecting: Boolean,
     showCategoryChips: Boolean,
+    /** Es la página de categoría que se está viendo, no la de al lado. */
+    visible: Boolean = true,
     onOpenSeries: (Long) -> Unit,
     onLongClickSeries: (Long) -> Unit,
     onContinue: (Long) -> Unit,
@@ -98,12 +105,13 @@ internal fun LibraryGrid(
     }
 
     val grid = rememberLazyGridState()
+    val progress = remember(state.allSeries) { state.allSeries.associateBy { it.series.id } }
     LazyVerticalGrid(
         columns = columns,
         state = grid,
-        contentPadding = PaddingValues(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (prefs.display == LibraryDisplay.COMFORTABLE) 16.dp else 12.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         state.errors.forEach { error ->
@@ -123,19 +131,7 @@ internal fun LibraryGrid(
         }
         if (prefs.showContinue && state.continueReading.isNotEmpty() && state.query.isBlank() && catId == null && state.genre == null) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Column {
-                    Text(stringResource(R.string.widget_continue_title), style = MaterialTheme.typography.titleMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-                        items(state.continueReading, key = { it.id }) { series ->
-                            ContinueCover(
-                                title = series.title,
-                                coverUrl = series.cover,
-                                sourceId = if (prefs.badgeSource && state.sources.size > 1) series.sourceId else null,
-                                modifier = Modifier.width(96.dp),
-                            ) { onContinue(series.id) }
-                        }
-                    }
-                }
+                ContinueReading(state.continueReading, progress, onContinue)
             }
         }
         // Chips rápidos de tipo y servidor (resuelve duplicados Kavita vs Suwayomi)
@@ -170,7 +166,8 @@ internal fun LibraryGrid(
                 selected = item.series.id in selectedIds,
                 selecting = selecting,
                 showSource = prefs.badgeSource && (state.sources.size > 1 || item.series.sourceId == LocalLibrary.SOURCE_ID),
-                onClick = { onOpenSeries(item.series.id) },
+                travels = visible,
+                onClick = { TappedCover.remember(item.series.id, item.series.cover); onOpenSeries(item.series.id) },
                 onLongClick = { onLongClickSeries(item.series.id) },
                 onToggleFav = { onToggleFav(item) },
                 onOrganize = { onOrganize(item) },
@@ -194,6 +191,8 @@ internal fun SeriesTile(
     selected: Boolean,
     selecting: Boolean,
     showSource: Boolean,
+    /** Su portada va hasta la ficha al abrirla. */
+    travels: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onToggleFav: () -> Unit,
@@ -201,205 +200,127 @@ internal fun SeriesTile(
 ) {
     val s = item.series
     val unread = LibraryFilter.unread(item)
-    val selectedBorder = if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)) else Modifier
-    val cornerBadges: @Composable () -> Unit = {
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.clip(RoundedCornerShape(6.dp))) {
-            if (prefs.badgeDownloaded && item.downloadedCount > 0 && s.sourceId != LocalLibrary.SOURCE_ID) {
-                Box(Modifier.background(MaterialTheme.colorScheme.tertiary).padding(horizontal = 5.dp, vertical = 2.dp)) {
-                    Text(
-                        item.downloadedCount.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onTertiary,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-            if (prefs.badgeUnread && unread > 0) {
-                Box(Modifier.background(MaterialTheme.colorScheme.primary).padding(horizontal = 5.dp, vertical = 2.dp)) {
-                    Text(
-                        unread.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
-    }
-    val sourceBadge: @Composable () -> Unit = {
-        if (showSource || (prefs.badgeLocal && s.sourceId == LocalLibrary.SOURCE_ID)) {
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(sourceColor(s.sourceId))
-                    .padding(horizontal = 5.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    LibraryViewModel.sourceShort(s.sourceId),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-    }
-
+    val shared = if (travels) rememberSharedCover(s.id) else null
+    val cover = Modifier.sharedCover(shared)
+    val labels by animateFloatAsState(if (shared?.traveling == true) 0f else 1f, label = "etiquetas") // no se quedan flotando sin su portada
     when (prefs.display) {
-        LibraryDisplay.LIST -> {
-            val readCount = (item.chapterCount - item.unreadCount).coerceAtLeast(0)
-            val progress = if (item.chapterCount > 0) readCount.toFloat() / item.chapterCount else 0f
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerLow)
-                    .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.seleccionar)).semantics { this.selected = selected }
-                    .padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box {
-                    AsyncImage(
-                        model = s.cover, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.width(62.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)),
-                    )
-                    if (selected) {
-                        Icon(
-                            Icons.Default.CheckCircle, stringResource(R.string.seleccionada), tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).background(Color.White, RoundedCornerShape(50)),
-                        )
-                    }
-                }
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (s.authors.isNotBlank()) {
-                        Text(s.authors, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    val detail = listOfNotNull(
-                        LibraryViewModel.sourceLabel(s.sourceId),
-                        if (s.kind == MediaKind.MANGA) stringResource(R.string.manga) else stringResource(R.string.novela),
-                        s.readingStatus?.label(),
-                        if (item.chapterCount > 0) "$readCount/${item.chapterCount}" else null,
-                    ).joinToString(" · ")
-                    Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (item.chapterCount > 0) {
-                        Spacer(Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
-                        )
-                    }
-                    if (!selecting) {
-                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = onToggleFav, modifier = Modifier.size(32.dp)) {
-                                Icon(
-                                    if (s.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    stringResource(R.string.favorito),
-                                    tint = if (s.favorite) Color(0xFFE91E63) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            IconButton(onClick = onOrganize, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Outlined.Category, stringResource(R.string.estado_y_categorias), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                            }
-                            Spacer(Modifier.weight(1f))
-                            cornerBadges()
+        LibraryDisplay.LIST -> Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.seleccionar))
+                .semantics { this.selected = selected }
+                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = if (selecting) 12.dp else 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Cover(s.cover, s.title, cover.width(64.dp).aspectRatio(2f / 3f), SMALL_COVER_SHAPE, decorative = true)
+                if (selected) Icon(Icons.Default.CheckCircle, stringResource(R.string.seleccionada), Modifier.clip(CircleShape).background(Color.White), tint = MaterialTheme.colorScheme.primary)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(s.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val detail = listOfNotNull(
+                    s.authors.takeIf { it.isNotBlank() },
+                    if (s.kind == MediaKind.MANGA) stringResource(R.string.manga) else stringResource(R.string.novela),
+                    LibraryViewModel.sourceLabel(s.sourceId),
+                    s.readingStatus?.label(),
+                ).joinToString(" · ")
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (item.chapterCount > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LinearProgressIndicator(progress = { item.readFraction ?: 0f }, modifier = Modifier.weight(1f), drawStopIndicator = { })
+                        Text("${item.chapterCount - item.unreadCount}/${item.chapterCount}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (prefs.badgeDownloaded && item.downloadedCount > 0 && s.sourceId != LocalLibrary.SOURCE_ID) {
+                            Icon(Icons.Default.DownloadDone, stringResource(R.string.descargado), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        if (prefs.badgeUnread && unread > 0) UnreadPill(unread)
+                    }
+                }
+            }
+            if (!selecting) {
+                Column {
+                    IconButton(onClick = onToggleFav, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            if (s.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            stringResource(R.string.favorito),
+                            Modifier.size(20.dp),
+                            tint = if (s.favorite) FAVORITE else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = onOrganize, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.Category, stringResource(R.string.estado_y_categorias), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
-        LibraryDisplay.COVER_ONLY -> Box(
-            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.seleccionar)).semantics { this.selected = selected },
+        LibraryDisplay.COVER_ONLY, LibraryDisplay.COMPACT, LibraryDisplay.COMFORTABLE -> Column(
+            Modifier.clip(TILE_SHAPE)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.seleccionar))
+                .semantics { this.selected = selected },
         ) {
-            AsyncImage(
-                model = s.cover, contentDescription = s.title, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)),
-            )
-            Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { cornerBadges() }
-            Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) { sourceBadge() }
-            if (selected) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))
-        }
-        LibraryDisplay.COMPACT -> Box(
-            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.seleccionar)).semantics { this.selected = selected },
-        ) {
-            AsyncImage(
-                model = s.cover, contentDescription = s.title, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)),
-            )
-            Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { cornerBadges() }
-            Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (s.favorite) Icon(Icons.Default.Favorite, stringResource(R.string.favorito), tint = Color(0xFFE91E63), modifier = Modifier.size(14.dp))
-                sourceBadge()
-            }
-            Text(
-                s.title,
-                color = Color.White,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                    .clip(RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp))
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000))))
-                    .padding(start = 6.dp, end = 6.dp, top = 18.dp, bottom = 6.dp),
-            )
-            if (selected) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))
-        }
-        LibraryDisplay.COMFORTABLE -> Column(
-            Modifier.clip(RoundedCornerShape(8.dp)).then(selectedBorder).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.seleccionar)).semantics { this.selected = selected },
-        ) {
-            Box {
-                AsyncImage(
-                    model = s.cover, contentDescription = s.title, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)),
-                )
-                Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { cornerBadges() }
-                Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (s.favorite) Icon(Icons.Default.Favorite, stringResource(R.string.favorito), tint = Color(0xFFE91E63), modifier = Modifier.size(14.dp))
-                    sourceBadge()
+            Box(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, COVER_SHAPE) else Modifier) {
+                Cover(s.cover, s.title, cover.fillMaxWidth().aspectRatio(2f / 3f), decorative = prefs.display != LibraryDisplay.COVER_ONLY) // en las otras ya se lee el título
+                if (prefs.display == LibraryDisplay.COMPACT) {
+                    Text(
+                        s.title,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().clip(COVER_SHAPE)
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
+                            .padding(start = 10.dp, end = 10.dp, top = 28.dp, bottom = if (item.readFraction != null) 18.dp else 10.dp),
+                    )
                 }
-                if (selected) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))
+                Box(Modifier.matchParentSize().graphicsLayer { alpha = labels }) {
+                    CoverProgress(item.readFraction, Modifier.align(Alignment.BottomCenter))
+                    if (prefs.badgeUnread && unread > 0) UnreadPill(unread, Modifier.align(Alignment.TopStart).padding(6.dp))
+                    CornerIcons(
+                        favorite = s.favorite,
+                        downloaded = prefs.badgeDownloaded && item.downloadedCount > 0 && s.sourceId != LocalLibrary.SOURCE_ID,
+                        source = if (showSource || prefs.badgeLocal && s.sourceId == LocalLibrary.SOURCE_ID) LibraryViewModel.sourceShort(s.sourceId) else null,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                    )
+                }
+                if (selected) {
+                    Box(Modifier.matchParentSize().clip(COVER_SHAPE).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.CheckCircle, stringResource(R.string.seleccionada), Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                    }
+                }
             }
-            Text(s.title, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            if (prefs.display == LibraryDisplay.COMFORTABLE) {
+                Text(s.title, Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
 
-internal fun sourceColor(sourceId: String): Color = when (sourceId) {
-    "kavita" -> Color(0xFF2E7D32)
-    "suwayomi" -> Color(0xFF1565C0)
-    LocalLibrary.SOURCE_ID -> Color(0xFF6A1B9A)
-    else -> Color(0xFF455A64)
-}
-
+/** Capítulos sin leer. */
 @Composable
-internal fun ContinueCover(title: String, coverUrl: String?, sourceId: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(modifier.clickable(onClick = onClick)) {
-        Box {
-            AsyncImage(
-                model = coverUrl,
-                contentDescription = title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)),
-            )
-            if (sourceId != null) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(sourceColor(sourceId))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                ) {
-                    Text(LibraryViewModel.sourceShort(sourceId), style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        Text(
-            title,
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp),
-        )
+private fun UnreadPill(count: Int, modifier: Modifier = Modifier) = Text(
+    "$count",
+    modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary).padding(horizontal = 8.dp, vertical = 2.dp),
+    style = MaterialTheme.typography.labelMedium,
+    fontWeight = FontWeight.Bold,
+    color = MaterialTheme.colorScheme.onPrimary,
+)
+
+/** Las esquinas de arriba, como la portada; las de abajo, casi rectas para no comerse el título. */
+internal val TILE_SHAPE = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+private val FAVORITE = Color(0xFFFF6B8B)
+
+/** Favorita, descargada y servidor, juntos en una sola ficha para no llenar la portada de etiquetas. */
+@Composable
+private fun CornerIcons(favorite: Boolean, downloaded: Boolean, source: String?, modifier: Modifier) {
+    if (!favorite && !downloaded && source == null) return
+    Row(
+        modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (favorite) Icon(Icons.Default.Favorite, stringResource(R.string.favorito), Modifier.size(14.dp), tint = FAVORITE)
+        if (downloaded) Icon(Icons.Default.DownloadDone, stringResource(R.string.descargado), Modifier.size(14.dp), tint = Color.White)
+        if (source != null) Text(source, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White)
     }
 }
+

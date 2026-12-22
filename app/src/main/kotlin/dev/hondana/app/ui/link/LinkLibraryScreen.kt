@@ -6,16 +6,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -36,20 +33,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import dev.hondana.app.R
 import dev.hondana.app.data.LinkProposal
 import dev.hondana.app.data.LinkProposal.Match
 import dev.hondana.core.database.cover
 import org.koin.compose.viewmodel.koinViewModel
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.filled.DoneAll
+import dev.hondana.app.ui.components.Cover
+import dev.hondana.app.ui.components.EmptyState
+import dev.hondana.app.ui.components.SMALL_COVER_SHAPE
+import dev.hondana.app.ui.components.groupedItemColors
+import dev.hondana.app.ui.components.groupedRow
 
 /** Vincula la biblioteca entera con MyAnimeList y AniList: busca, enseña lo encontrado y vincula lo que se marque. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -118,7 +120,7 @@ private fun Review(
     padding: PaddingValues,
 ) {
     if (review.proposals.isEmpty()) {
-        Message(padding) { Text(stringResource(R.string.ya_esta_todo_vinculado)) }
+        EmptyState(Icons.Default.DoneAll, stringResource(R.string.ya_esta_todo_vinculado), Modifier.padding(padding))
         return
     }
     val byMatch = review.proposals.groupBy { it.match }
@@ -154,22 +156,23 @@ private fun LazyListScope.section(
             }
         }
     }
-    items(proposals, key = { it.series.id }) { ProposalRow(it, it.series.id in selected) { onToggle(it.series.id) } }
+    itemsIndexed(proposals, key = { _, it -> it.series.id }) { i, it -> ProposalRow(it, it.series.id in selected, Modifier.groupedRow(i, proposals.size)) { onToggle(it.series.id) } }
 }
 
 /** La serie de la biblioteca junto a la obra encontrada, para comparar título y portada de un vistazo. */
 @Composable
-private fun ProposalRow(proposal: LinkProposal, checked: Boolean, onToggle: () -> Unit) {
+private fun ProposalRow(proposal: LinkProposal, checked: Boolean, modifier: Modifier, onToggle: () -> Unit) {
     val series = proposal.series
     if (proposal.ids.isEmpty()) {
-        ListItem(leadingContent = { Cover(series.cover) }, headlineContent = { Text(series.title) })
+        ListItem(colors = groupedItemColors(), modifier = modifier, leadingContent = { SmallCover(series.cover) }, headlineContent = { Text(series.title) })
         return
     }
     ListItem(
+        colors = groupedItemColors(),
         leadingContent = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Cover(series.cover)
-                proposal.found?.let { Cover(it.coverUrl) }
+                SmallCover(series.cover)
+                proposal.found?.let { SmallCover(it.coverUrl) }
             }
         },
         headlineContent = { Text(series.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -180,14 +183,9 @@ private fun ProposalRow(proposal: LinkProposal, checked: Boolean, onToggle: () -
             }
         },
         trailingContent = { Checkbox(checked = checked, onCheckedChange = null) },
-        modifier = Modifier.toggleable(value = checked, role = Role.Checkbox) { onToggle() },
+        modifier = modifier.toggleable(value = checked, role = Role.Checkbox) { onToggle() },
     )
 }
 
 @Composable
-private fun Cover(url: String?) = AsyncImage(
-    model = url,
-    contentDescription = null,
-    contentScale = ContentScale.Crop,
-    modifier = Modifier.width(42.dp).height(62.dp).clip(RoundedCornerShape(6.dp)),
-)
+private fun SmallCover(url: String?) = Cover(url, "", Modifier.width(44.dp).aspectRatio(2f / 3f), SMALL_COVER_SHAPE, decorative = true)
