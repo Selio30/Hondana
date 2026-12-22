@@ -90,7 +90,7 @@ class MigrationTest {
     @Test
     fun `cada esquema exportado valida contra el siguiente`() {
         helper.createDatabase(1).close()
-        listOf(2, 3, 4, 5).forEach { version ->
+        listOf(2, 3, 4, 5, 6).forEach { version ->
             helper.runMigrationsAndValidate(version).close()
         }
     }

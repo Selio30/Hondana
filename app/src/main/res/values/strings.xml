@@ -20,7 +20,7 @@
     <string name="atras">Atrás</string>
     <string name="cancelar_toda_la_cola">Cancelar toda la cola</string>
     <string name="no_hay_descargas_en_curso_ni">No hay descargas en curso ni en cola.</string>
-    <string name="error_al_descargar">Error al descargar</string>
+    <string name="error_al_descargar_motivo">Error al descargar: %1$s</string>
     <string name="reintentar">Reintentar</string>
     <string name="cancelar">Cancelar</string>
     <string name="novedades">Novedades</string>
@@ -433,5 +433,20 @@
     <plurals name="capitulos">
         <item quantity="one">%1$d capítulo</item>
         <item quantity="other">%1$d capítulos</item>
+    </plurals>
+    <string name="preparando_las_descargas">Preparando las descargas</string>
+    <string name="descargando_x_de_y">Descargando %1$d de %2$d</string>
+    <string name="cancelar_todo">Cancelar todo</string>
+    <string name="descargas_en_pausa">Descargas en pausa</string>
+    <string name="reintentar_las_que_fallaron">Reintentar las que fallaron</string>
+    <plurals name="quedan_capitulos_toca_para_seguir">
+        <item quantity="one">Queda %d capítulo. Toca para seguir.</item>
+        <item quantity="many">Quedan %d capítulos. Toca para seguir.</item>
+        <item quantity="other">Quedan %d capítulos. Toca para seguir.</item>
+    </plurals>
+    <plurals name="no_se_pudieron_descargar">
+        <item quantity="one">No se pudo descargar %d capítulo</item>
+        <item quantity="many">No se pudieron descargar %d capítulos</item>
+        <item quantity="other">No se pudieron descargar %d capítulos</item>
     </plurals>
 </resources>

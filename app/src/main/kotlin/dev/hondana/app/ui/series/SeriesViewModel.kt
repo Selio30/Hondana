@@ -211,7 +211,7 @@ class SeriesViewModel(
 
     fun downloadAll() = viewModelScope.launch { downloads.enqueue(state.value.chapters) }
 
-    fun cancelDownload(chapter: ChapterEntity) = downloads.cancel(chapter)
+    fun cancelDownload(chapter: ChapterEntity) = viewModelScope.launch { downloads.cancel(chapter) }
 
     fun deleteDownload(chapter: ChapterEntity) = viewModelScope.launch { downloads.delete(listOf(chapter)) }
 
