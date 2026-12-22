@@ -141,7 +141,7 @@ class BookReaderViewModel(
     private var sent: Pair<Int, Boolean>? = null
     private val jumps = JumpHistory<Locator>()
 
-    private val speech = BookSpeech(app, viewModelScope)
+    private val speech = BookSpeech(app, viewModelScope) { notice -> _state.update { it.copy(message = notice) } }
     val speechUtterance: StateFlow<Locator?> = speech.utterance
 
     init {
@@ -490,7 +490,8 @@ class BookReaderViewModel(
     fun startSpeech(from: Locator?) = viewModelScope.launch {
         val publication = _state.value.publication ?: return@launch
         val start = SpeechStart.find(publication, visible = from, current = locator.value)
-        speech.start(publication, start, _state.value.settings.ttsSpeed)?.let { error ->
+        val prefs = _state.value.settings
+        speech.start(publication, start, prefs.ttsSpeed, prefs.ttsVoices[speechLanguage(publication)])?.let { error ->
             _state.update { it.copy(message = error) }
         }
     }
@@ -505,6 +506,13 @@ class BookReaderViewModel(
         val speed = BookSpeech.nextSpeed(_state.value.speech?.speed ?: _state.value.settings.ttsSpeed)
         speech.setSpeed(speed)
         updateSettings { it.copy(ttsSpeed = speed) }
+    }
+
+    /** Voz para leer en voz alta los libros en este idioma. null = la predeterminada del móvil. */
+    fun setSpeechVoice(id: String?) {
+        val language = speechLanguage(_state.value.publication ?: return)
+        speech.setVoice(id)
+        updateSettings { it.copy(ttsVoices = if (id == null) it.ttsVoices - language else it.ttsVoices + (language to id)) }
     }
 
     fun clearMessage() = _state.update { it.copy(message = null) }

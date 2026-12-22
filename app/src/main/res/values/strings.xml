@@ -84,6 +84,13 @@
     <string name="frase_anterior">Frase anterior</string>
     <string name="frase_siguiente">Frase siguiente</string>
     <string name="temporizador">Temporizador</string>
+    <string name="voz">Voz</string>
+    <string name="toca_una_voz_para_oirla">Toca una voz para oírla con la frase actual. Se recuerda para los libros en este idioma.</string>
+    <string name="voz_predeterminada_del_movil">Predeterminada del móvil</string>
+    <string name="voz_n_region">Voz %1$d · %2$s</string>
+    <string name="voz_con_internet">Más calidad · necesita internet</string>
+    <string name="voz_sin_conexion">Sin conexión</string>
+    <string name="mas_voces">Más voces en los ajustes del móvil</string>
     <string name="d_02d">%d:%02d</string>
     <string name="parar">Parar</string>
     <string name="orientacion">Orientación</string>

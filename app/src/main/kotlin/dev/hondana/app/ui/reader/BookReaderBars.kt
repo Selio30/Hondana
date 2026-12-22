@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.ButtonDefaults
@@ -133,19 +134,21 @@ internal fun SpeechBar(
     onNext: () -> Unit,
     onSpeed: () -> Unit,
     onSleepTimer: (SleepTimer) -> Unit,
+    onVoice: () -> Unit,
     onStop: () -> Unit,
 ) {
     var timerMenu by remember { mutableStateOf(false) }
+    val button = Modifier.size(44.dp) // con el temporizador en marcha caben justos
     Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp, shadowElevation = 6.dp, modifier = modifier) {
         Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPrevious) { Icon(Icons.Filled.FastRewind, stringResource(R.string.frase_anterior)) }
-            IconButton(onClick = onToggle) {
+            IconButton(onClick = onPrevious, modifier = button) { Icon(Icons.Filled.FastRewind, stringResource(R.string.frase_anterior)) }
+            IconButton(onClick = onToggle, modifier = button) {
                 Icon(if (speech.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (speech.playing) stringResource(R.string.pausar) else stringResource(R.string.seguir))
             }
-            IconButton(onClick = onNext) { Icon(Icons.Filled.FastForward, stringResource(R.string.frase_siguiente)) }
+            IconButton(onClick = onNext, modifier = button) { Icon(Icons.Filled.FastForward, stringResource(R.string.frase_siguiente)) }
             TextButton(onClick = onSpeed) { Text("${speedLabel(speech.speed)}×") }
             Box {
-                IconButton(onClick = { timerMenu = true }) {
+                IconButton(onClick = { timerMenu = true }, modifier = button) {
                     Icon(
                         Icons.Default.Timer,
                         stringResource(R.string.temporizador),
@@ -169,7 +172,8 @@ internal fun SpeechBar(
                     modifier = Modifier.padding(end = 4.dp),
                 )
             }
-            IconButton(onClick = onStop) { Icon(Icons.Filled.Close, stringResource(R.string.parar)) }
+            IconButton(onClick = onVoice, modifier = button) { Icon(Icons.Default.RecordVoiceOver, stringResource(R.string.voz)) }
+            IconButton(onClick = onStop, modifier = button) { Icon(Icons.Filled.Close, stringResource(R.string.parar)) }
         }
     }
 }

@@ -2,6 +2,7 @@
 
 package dev.hondana.app.ui.reader
 
+import android.content.Intent
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import android.content.res.Configuration
@@ -236,6 +237,7 @@ fun BookReaderScreen(
                 onNext = vm::nextSentence,
                 onSpeed = vm::cycleSpeechSpeed,
                 onSleepTimer = vm::setSleepTimer,
+                onVoice = { sheet = BookSheet.Voice },
                 onStop = vm::stopSpeech,
             )
         }
@@ -292,6 +294,14 @@ fun BookReaderScreen(
                     modifier = Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
+        }
+        BookSheet.Voice -> state.speech?.let { speech ->
+            VoiceSheet(
+                speech = speech,
+                onSelect = vm::setSpeechVoice,
+                onMore = { runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) } },
+                onDismiss = { sheet = null },
+            )
         }
         BookSheet.Notes -> NotesSheet(
             annotations = annotations,
@@ -354,7 +364,7 @@ private suspend fun EpubNavigatorFragment.visibleLocator(scope: CoroutineScope):
 private const val VISIBLE_ATTEMPTS = 4
 private const val VISIBLE_WAIT_MS = 400L
 
-internal enum class BookSheet { Toc, Settings, Notes, Search, Illustrations }
+internal enum class BookSheet { Toc, Settings, Notes, Search, Illustrations, Voice }
 
 internal const val SEARCH_GROUP = "search"
 internal const val KEYBOARD_SETTLE_MS = 400L
