@@ -80,6 +80,7 @@
 - Cinco fuentes incluidas (Merriweather, Noto Serif, Alice, Comfortaa y Roboto) y las que importes en `.ttf` u `.otf`.
 - Grosor, alineación, guionado, sangría, espaciado y dos columnas en horizontal, con vista previa en vivo.
 - **Ocho temas**, con un par rápido de día y noche.
+- Menú con el título completo, el avance por capítulos y cada herramienta con su nombre: índice, búsqueda, citas, brillo y texto.
 - **Pie de página** con el progreso, el tiempo que queda, el reloj y la batería.
 - **Lectura en voz alta** desde lo que se ve en pantalla, con voz a elegir y temporizador de apagado.
 - Citas con notas, marcadores, búsqueda, notas al pie, diccionario, traducción y visor de ilustraciones.
