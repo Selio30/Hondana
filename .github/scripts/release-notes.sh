@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Genera las notas de una Release a partir de los commits desde la versión anterior.
 # Agrupa por tipo de Conventional Commit (feat, fix, ...) y quita el prefijo del mensaje.
+# Si existe .github/release-notes/<tag>.md, su texto va delante de la lista de cambios.
 #
 # Uso: release-notes.sh <tag> [repo owner/name]
 set -euo pipefail
@@ -45,6 +46,12 @@ else
   echo "Primera versión publicada."
 fi
 echo
+
+EXTRA="$(dirname "$0")/../release-notes/$TAG.md"
+if [ -f "$EXTRA" ]; then
+  cat "$EXTRA"
+  echo
+fi
 
 for title in "${ORDER[@]}"; do
   if [ -n "${SECTIONS[$title]:-}" ]; then
