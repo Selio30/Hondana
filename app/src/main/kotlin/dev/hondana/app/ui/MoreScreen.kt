@@ -28,6 +28,8 @@ import dev.hondana.app.data.AppPrefs
 import dev.hondana.app.data.SettingsRepository
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.MaterialTheme
 
 /** Pestaña "Más": incógnito, cola de descargas, citas, estadísticas y ajustes. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,6 +39,9 @@ fun MoreScreen(
     onQuotes: () -> Unit,
     onStats: () -> Unit,
     onSettings: () -> Unit,
+    /** Versión nueva que se puede instalar; null = ninguna. */
+    update: String?,
+    onUpdate: () -> Unit,
     settings: SettingsRepository = koinInject(),
 ) {
     val appPrefs by settings.app.collectAsStateWithLifecycle(initialValue = AppPrefs())
@@ -45,6 +50,15 @@ fun MoreScreen(
 
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.mas)) }) }) { padding ->
         Column(Modifier.padding(padding)) {
+            if (update != null) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.hondana_x_disponible, update)) },
+                    supportingContent = { Text(stringResource(R.string.toca_para_ver_que_trae)) },
+                    leadingContent = { Icon(Icons.Default.SystemUpdate, null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable(onClick = onUpdate),
+                )
+                HorizontalDivider()
+            }
             ListItem(
                 headlineContent = { Text(stringResource(R.string.modo_incognito)) },
                 supportingContent = { Text(stringResource(R.string.pausa_el_historial_las_estadisticas_y)) },

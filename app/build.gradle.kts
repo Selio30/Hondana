@@ -30,6 +30,8 @@ android {
         versionCode = (System.getenv("HONDANA_VERSION_CODE") ?: "1").toInt()
         versionName = "0.8.0"
         buildConfigField("String", "MAL_CLIENT_ID", "\"${localProps.getProperty("mal.clientId", "")}\"")
+        // De dónde se descargan las versiones nuevas.
+        buildConfigField("String", "GITHUB_REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: "Selio30/Hondana"}\"")
         buildConfigField("String", "ANILIST_CLIENT_ID", "\"${localProps.getProperty("anilist.clientId", "")}\"")
         manifestPlaceholders["malRedirectScheme"] = "hondana"
     }

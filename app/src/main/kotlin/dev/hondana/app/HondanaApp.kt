@@ -27,12 +27,16 @@ import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import dev.hondana.app.data.MangaFinder
+import dev.hondana.app.data.AppUpdater
+import dev.hondana.app.data.CrashReports
 import kotlinx.coroutines.flow.combine
 
 class HondanaApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        if (getProcessName().endsWith(CrashActivity.PROCESS)) return // solo enseña el informe de un fallo
+        CrashReports(this).install()
         startKoin {
             androidContext(this@HondanaApp)
             modules(appModule)
@@ -46,6 +50,8 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
         get<CoroutineScope>().launch {
             get<SettingsRepository>().updates.distinctUntilChanged().collect { get<LibraryUpdates>().schedule(it) }
         }
+        // Versión nueva de la app, como mucho una vez al día.
+        get<AppUpdater>().checkDaily()
         // Copias de seguridad automáticas programadas.
         get<CoroutineScope>().launch {
             get<SettingsRepository>().autoBackup.distinctUntilChanged().collect { get<AutoBackup>().schedule(it) }
