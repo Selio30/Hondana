@@ -58,6 +58,8 @@ import dev.hondana.app.data.isServerDown
 import kotlinx.coroutines.flow.first
 import dev.hondana.app.data.MangaFinder
 import dev.hondana.app.ui.finder.FinderViewModel
+import dev.hondana.app.ui.downloads.ServerDownloadsViewModel
+import dev.hondana.source.api.ServerDownloadsSource
 
 const val MAL_REDIRECT_URI = "hondana://mal-auth"
 
@@ -113,6 +115,7 @@ val appModule = module {
 
     viewModelOf(::LibraryViewModel)
     viewModelOf(::FinderViewModel)
+    viewModel { ServerDownloadsViewModel { get<SourceManager>().awaitSources().filterIsInstance<ServerDownloadsSource>().firstOrNull() } }
     viewModelOf(::UpdatesViewModel)
     viewModelOf(::HistoryViewModel)
     viewModelOf(::QuotesViewModel)

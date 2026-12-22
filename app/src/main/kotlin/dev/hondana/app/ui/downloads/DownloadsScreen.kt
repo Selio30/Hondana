@@ -48,106 +48,162 @@ import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.DownloadState
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.LifecycleStartEffect
+import dev.hondana.app.data.QueueItem
+import dev.hondana.core.database.ChapterEntity
+import org.koin.compose.viewmodel.koinViewModel
 
-/** Pantalla de cola de descargas activas (estilo Mihon). */
+/** Descargas en curso: las de este móvil y, si hay un servidor que descarga por su cuenta, las suyas. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadsScreen(
     onBack: () -> Unit,
     downloads: DownloadRepository = koinInject(),
+    server: ServerDownloadsViewModel = koinViewModel(),
 ) {
     val scope = rememberCoroutineScope()
     val paused by remember { downloads.paused }.collectAsStateWithLifecycle(initialValue = false)
     val queue by remember { downloads.observeQueue() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val serverState by server.state.collectAsStateWithLifecycle()
+    var onServer by rememberSaveable { mutableStateOf(false) }
+
+    if (onServer) {
+        LifecycleStartEffect(server) {
+            server.watch()
+            onStopOrDispose { server.stopWatching() }
+        }
+    }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(if (queue.isEmpty()) stringResource(R.string.descargas) else stringResource(R.string.descargas_2, queue.size)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) } },
-                actions = {
-                    if (queue.count { it.state is DownloadState.Failed } > 1) {
-                        IconButton(onClick = { scope.launch { downloads.retryFailed() } }) {
-                            Icon(Icons.Default.Refresh, stringResource(R.string.reintentar_las_que_fallaron))
+            Column {
+                TopAppBar(
+                    title = { Text(if (queue.isEmpty() || onServer) stringResource(R.string.descargas) else stringResource(R.string.descargas_2, queue.size)) },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) } },
+                    actions = {
+                        if (onServer) return@TopAppBar
+                        if (queue.count { it.state is DownloadState.Failed } > 1) {
+                            IconButton(onClick = { scope.launch { downloads.retryFailed() } }) {
+                                Icon(Icons.Default.Refresh, stringResource(R.string.reintentar_las_que_fallaron))
+                            }
                         }
-                    }
-                    if (queue.isNotEmpty()) {
-                        IconButton(onClick = { scope.launch { downloads.cancelAll() } }) {
-                            Icon(Icons.Default.DeleteSweep, stringResource(R.string.cancelar_toda_la_cola))
+                        if (queue.isNotEmpty()) {
+                            IconButton(onClick = { scope.launch { downloads.cancelAll() } }) {
+                                Icon(Icons.Default.DeleteSweep, stringResource(R.string.cancelar_toda_la_cola))
+                            }
                         }
+                    },
+                )
+                if (serverState.available) {
+                    PrimaryTabRow(selectedTabIndex = if (onServer) 1 else 0) {
+                        Tab(!onServer, { onServer = false }, text = { Text(stringResource(R.string.este_movil)) })
+                        Tab(onServer, { onServer = true }, text = { Text(stringResource(R.string.servidor)) })
                     }
-                },
-            )
+                }
+            }
         },
         floatingActionButton = {
-            if (queue.isNotEmpty() || paused) {
-                val label = stringResource(if (paused) R.string.reanudar else R.string.pausar)
-                ExtendedFloatingActionButton(
+            when {
+                onServer -> if (serverState.stopped) {
+                    val label = stringResource(if (serverState.resuming) R.string.reanudando else R.string.reanudar)
+                    ActionButton(label, Icons.Default.PlayArrow, onClick = server::resume)
+                }
+                queue.isNotEmpty() || paused -> ActionButton(
+                    label = stringResource(if (paused) R.string.reanudar else R.string.pausar),
+                    icon = if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
                     onClick = { scope.launch { downloads.setPaused(!paused) } },
-                    // Los lectores de pantalla solo leen la descripción del icono, no el texto.
-                    icon = { Icon(if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, label) },
-                    text = { Text(label) },
                 )
             }
         },
     ) { padding ->
-        if (queue.isEmpty()) {
-            Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
+        when {
+            onServer -> ServerQueue(serverState, Modifier.padding(padding))
+            queue.isEmpty() -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.no_hay_descargas_en_curso_ni), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        } else {
-            LazyColumn(Modifier.padding(padding).fillMaxSize()) {
-                items(queue, key = { it.chapter.id }) { entry ->
-                    ListItem(
-                        leadingContent = {
-                            AsyncImage(
-                                model = entry.cover,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.width(42.dp).height(62.dp).clip(RoundedCornerShape(6.dp)),
-                            )
-                        },
-                        headlineContent = { Text(entry.seriesTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = {
-                            Column {
-                                Text(entry.chapter.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Spacer(Modifier.height(4.dp))
-                                when (val st = entry.state) {
-                                    is DownloadState.Running -> {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            LinearProgressIndicator(progress = { st.progress }, modifier = Modifier.weight(1f))
-                                            Text("${(st.progress * 100).toInt()} %", style = MaterialTheme.typography.labelSmall)
-                                        }
-                                    }
-                                    DownloadState.Queued -> Text(
-                                        if (paused) stringResource(R.string.en_pausa) else stringResource(R.string.en_cola),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    is DownloadState.Failed -> Text(
-                                        stringResource(R.string.error_al_descargar_motivo, st.reason),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            }
-                        },
-                        trailingContent = {
-                            Row {
-                                if (entry.state is DownloadState.Failed) {
-                                    IconButton(onClick = { scope.launch { downloads.enqueue(listOf(entry.chapter)) } }) {
-                                        Icon(Icons.Default.Refresh, stringResource(R.string.reintentar))
-                                    }
-                                }
-                                IconButton(onClick = { scope.launch { downloads.cancel(entry.chapter) } }) {
-                                    Icon(Icons.Default.Close, stringResource(R.string.cancelar))
-                                }
-                            }
-                        },
-                    )
-                }
-                item { Spacer(Modifier.height(88.dp)) }
-            }
+            else -> PhoneQueue(
+                queue = queue,
+                paused = paused,
+                onRetry = { scope.launch { downloads.enqueue(listOf(it)) } },
+                onCancel = { scope.launch { downloads.cancel(it) } },
+                modifier = Modifier.padding(padding),
+            )
         }
+    }
+}
+
+@Composable
+private fun ActionButton(label: String, icon: ImageVector, onClick: () -> Unit) = ExtendedFloatingActionButton(
+    onClick = onClick,
+    // Los lectores de pantalla solo leen la descripción del icono, no el texto.
+    icon = { Icon(icon, label) },
+    text = { Text(label) },
+)
+
+@Composable
+private fun PhoneQueue(
+    queue: List<QueueItem>,
+    paused: Boolean,
+    onRetry: (ChapterEntity) -> Unit,
+    onCancel: (ChapterEntity) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(modifier.fillMaxSize()) {
+        items(queue, key = { it.chapter.id }) { entry ->
+            ListItem(
+                leadingContent = {
+                    AsyncImage(
+                        model = entry.cover,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.width(42.dp).height(62.dp).clip(RoundedCornerShape(6.dp)),
+                    )
+                },
+                headlineContent = { Text(entry.seriesTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = {
+                    Column {
+                        Text(entry.chapter.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(4.dp))
+                        when (val st = entry.state) {
+                            is DownloadState.Running -> {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    LinearProgressIndicator(progress = { st.progress }, modifier = Modifier.weight(1f))
+                                    Text("${(st.progress * 100).toInt()} %", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            DownloadState.Queued -> Text(
+                                if (paused) stringResource(R.string.en_pausa) else stringResource(R.string.en_cola),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            is DownloadState.Failed -> Text(
+                                stringResource(R.string.error_al_descargar_motivo, st.reason),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                },
+                trailingContent = {
+                    Row {
+                        if (entry.state is DownloadState.Failed) {
+                            IconButton(onClick = { onRetry(entry.chapter) }) {
+                                Icon(Icons.Default.Refresh, stringResource(R.string.reintentar))
+                            }
+                        }
+                        IconButton(onClick = { onCancel(entry.chapter) }) {
+                            Icon(Icons.Default.Close, stringResource(R.string.cancelar))
+                        }
+                    }
+                },
+            )
+        }
+        item { Spacer(Modifier.height(88.dp)) }
     }
 }

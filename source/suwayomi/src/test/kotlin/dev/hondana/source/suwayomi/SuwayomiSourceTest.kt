@@ -1,5 +1,6 @@
 package dev.hondana.source.suwayomi
 
+import dev.hondana.source.api.ServerDownload
 import dev.hondana.core.model.PublicationStatus
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
@@ -109,5 +110,35 @@ class SuwayomiSourceTest {
         } finally {
             server.shutdown()
         }
+    }
+
+    @Test fun `resume la cola de descargas del servidor por serie`() = runTest {
+        val server = MockWebServer()
+        val frieren = """{"id":16223,"title":"Sousou No Frieren","thumbnailUrl":"/api/v1/manga/16223/thumbnail","downloadCount":43,"chapters":{"totalCount":148}}"""
+        val berserk = """{"id":7,"title":"Berserk","thumbnailUrl":null,"downloadCount":455,"chapters":{"totalCount":456}}"""
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"downloadStatus":{"state":"STARTED","queue":[
+                    {"state":"DOWNLOADING","progress":0.04347826,"chapter":{"name":"Capítulo 44"},"manga":$frieren},
+                    {"state":"QUEUED","progress":0.0,"chapter":{"name":"Capítulo 45"},"manga":$frieren},
+                    {"state":"ERROR","progress":0.0,"chapter":{"name":"Capítulo 46"},"manga":$frieren},
+                    {"state":"QUEUED","progress":0.0,"chapter":{"name":"Capítulo 387"},"manga":$berserk}]}}}""",
+            ),
+        )
+        server.start()
+        val source = SuwayomiSource(SuwayomiConfig("s1", "S", server.url("/").toString(), "u", "p", SuwayomiAuth.BASIC_AUTH), OkHttpClient())
+
+        val downloads = source.serverDownloads()
+
+        assertTrue(downloads.running)
+        assertEquals(3, downloads.pending)
+        assertEquals(
+            listOf(
+                ServerDownload("Sousou No Frieren", server.url("/api/v1/manga/16223/thumbnail").toString(), "Capítulo 44", 0.04347826f, 43, 148, pending = 2, failed = 1),
+                ServerDownload("Berserk", null, null, 0f, 455, 456, pending = 1, failed = 0),
+            ),
+            downloads.series,
+        )
+        server.shutdown()
     }
 }
