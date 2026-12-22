@@ -46,7 +46,7 @@
 - Temas: claro, sepia, oscuro, AMOLED y personalizado; modo paginado o scroll.
 - **Ilustraciones** a pantalla completa con zoom (muy habitual en LN).
 - Selección de texto → **diccionario / traducción**, marcadores, subrayados y notas exportables.
-- **TTS** con el motor del sistema y avance automático.
+- **TTS** con el motor del sistema, la voz que se elija y avance automático.
 - **Volver tras un salto** (`JumpHistory`): al seguir un enlace del libro, abrir un resultado de búsqueda, un marcador o una cita, usar el índice o mover la barra, aparece «Volver a la página N». Se va al usarlo, con la ✕ o al leer más de 5 páginas en el destino; tras un enlace también vale «Atrás». Mientras se mira una nota o una cita no se mueve el punto de lectura ni se envía progreso, y caer en el 99 % por un salto no da el volumen por leído: las notas suelen estar al final y los trackers no retroceden.
 - Barra de progreso por capítulo y por volumen, tiempo estimado de lectura restante.
 
@@ -159,6 +159,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
   - `fetchChapterPages(input: {chapterId})` — lista de URLs de páginas.
   - `updateChapter(input: {id, patch: {isRead, lastPageRead}})` — progreso.
   - `enqueueChapterDownloads` / `fetchChapters` — pedir al servidor que descargue o busque nuevos capítulos.
+  - `downloadStatus` y `startDownloader` — lo que está bajando el servidor y reanudarlo si se ha parado (§5).
 - **MAL**: Suwayomi tiene sus propios trackers; si ya están configurados se reutiliza el `remoteId` de MAL (`manga.trackRecords`); si no, búsqueda manual en la app.
 
 ### 4.3 MyAnimeList
@@ -176,10 +177,12 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 ### 4.3b AniList
 
 - **Registro**: cliente en <https://anilist.co/settings/developer> con *redirect URI* `hondana://anilist-auth`; `anilist.clientId=…` en `local.properties`.
-- **Login con concesión implícita**: Custom Tab → `https://anilist.co/api/v2/oauth/authorize?response_type=token` → `hondana://anilist-auth#access_token=…`. El token dura un año y no se renueva; se guarda cifrado y solo se acepta si el login se inició desde la app. Un 401 cierra la sesión.
+- **Login con concesión implícita**: Custom Tab → `https://anilist.co/api/v2/oauth/authorize?response_type=token` → `hondana://anilist-auth#access_token=…`. El token dura un año y no se renueva; se guarda cifrado y solo se acepta si el login se inició desde la app. Una sesión caducada llega como 400 «Invalid token» (o 401) y se cierra.
 - **API GraphQL** (`https://graphql.anilist.co`): `Page.media(search, type: MANGA)` (búsqueda, sin sesión), `Media.mediaListEntry` y `SaveMediaListEntry`. Las novelas ligeras son `MANGA` con formato `NOVEL`.
 - **Nota**: se lee y escribe en escala 0–100 (`score(format: POINT_100)` y `scoreRaw`) para no depender del formato que el usuario tenga en AniList; en Hondana es 0–10.
 - **Varios trackers**: `TrackRepository` recibe la lista de trackers; `track_link` ya tenía la columna `tracker`, así que no hay migración. La cola envía el progreso a todos los que tengan sesión y la ficha muestra un selector cuando hay más de uno. Kavita puede traer el enlace `anilist.co/manga/{id}` como sugerencia.
+- **Vincular la biblioteca** (Ajustes → Servidores y seguimiento): `LibraryLinker` propone de una vez todas las series sin vincular y solo toca las listas con lo que se marque. AniList hace de catálogo para los dos trackers (`AniListCatalog`, sin sesión), porque cada obra trae también su `idMal`: con un enlace del servidor, o estando ya vinculada en uno, sale el id del otro. Esas van marcadas; las demás se buscan por título (también en otros idiomas y sinónimos, y sin mezclar un manga con su novela) y se confirman a mano, con las dos portadas a la vista. Las series que nunca se han abierto se cargan antes, para enviar también lo que ya se había leído.
+- **Límite de peticiones**: AniList admite unas decenas por minuto. Los títulos se buscan de diez en diez en una sola petición y, si contesta 429, se espera lo que pida (`Retry-After`) y se sigue.
 
 ### 4.4 Conectividad con el homelab
 
@@ -208,6 +211,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - **`DownloadRunner`** vacía la cola, de 1 a 4 capítulos a la vez según Ajustes, y recoge lo que se añada mientras tanto. Tres intentos por capítulo; si no hay manera, pregunta al servidor (`ping`): si está caído, sus capítulos se quedan pendientes y se reintenta más tarde; si responde, el fallo es de ese capítulo y se sigue con los demás.
 - **`DownloadJobs`** decide con qué se ejecuta. Con la app a la vista, una *transferencia iniciada por el usuario* (`DownloadJobService`, JobScheduler): sigue con la app cerrada, lleva su propio aviso y no tiene las cuotas de los trabajos normales, que desde Android 16 cortan también a WorkManager con servicio en primer plano. Android no deja empezarla en segundo plano, así que para los capítulos nuevos que se encuentran solos queda un trabajo de WorkManager (`DownloadWorker`), que la transferencia releva al abrir la app.
 - **`DownloadNotices`**: progreso con «Pausar» y «Cancelar todo», pausa y fallos. El permiso se pide con la primera descarga.
+- **Descargas del servidor**: si hay un Suwayomi configurado, la pantalla tiene otra pestaña con lo que él está bajando a su biblioteca (`ServerDownloadsSource`): por dónde va cada serie, cuánto falta, lo que ha fallado y un botón para reanudar si se ha parado. Se pregunta cada 4 s y solo mientras se mira. `startDownloader` puede tardar medio minuto en contestar aunque ya haya arrancado, así que no se espera su respuesta: lo confirma la siguiente consulta.
 - Red: solo Wi-Fi (por defecto) o cualquiera; además exige espacio libre. Cambiarlo se aplica a lo que ya está en cola.
 - Manga: las páginas se guardan como **imágenes sueltas** (`0001.webp`, `0002.jpg`…) en la carpeta del capítulo. Se descargan primero en `{capítulo}.part` y se renombra al terminar, así una descarga interrumpida se reanuda sin repetir páginas (cada una se escribe aparte y se renombra, para no dar por buena una cortada) y nunca queda un capítulo a medias marcado como descargado. Se prefirió a CBZ porque el lector las abre directamente sin descomprimir.
 - LN: el **EPUB** original de Kavita (`book.epub`).
@@ -239,7 +243,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 | **6 · Lo mejor de Mihon y ReadEra** ✅ | Zonas de toque, páginas apaisadas, categorías y estados, novedades, historial, citas, búsqueda, estadísticas, copia, carpeta vigilada, bloqueo | Todo lo que se echaba de menos de ambas |
 | **7 · Paridad completa** ✅ | AMOLED puro, ficha renovada, filtros/marcadores/swipe/lotes, perfiles/orientación/auto-scroll, fuentes y pie EPUB, ilustraciones, PDF nativo, cola de descargas y copias automáticas | Sustituto completo de Mihon + ReadEra |
 | **8 · Calidad y seguimiento** ✅ | AniList, fin de volumen LN, Baseline Profiles, Kavita como fuente principal, `strings.xml`, tests de Room/ViewModels, Lint y Dependabot | Más rápida, mantenible y con dos trackers |
-| **9 · Buscar y descargar** ✅ | Buscador manga-add, cola de descargas persistente y en segundo plano, solo Android 16+ | No hace falta salir de la app para añadir una serie |
+| **9 · Buscar y descargar** ✅ | Buscador manga-add, cola de descargas persistente y en segundo plano, descargas del servidor, vincular toda la biblioteca, solo Android 16+ | No hace falta salir de la app para añadir una serie ni para saber cómo va |
 
 ## 8. Estado de la fase 1
 
@@ -320,6 +324,9 @@ Revisión directa de Mihon y ReadEra en dispositivo físico para completar la pa
 ### Fase 9
 
 - **Buscar y añadir** con manga-add (§4.6) y **descargas** rehechas (§5).
+- **Descargas del servidor** (§5) y **vincular la biblioteca** de una vez con MyAnimeList y AniList (§4.3b).
+- **Elegir la voz** de la lectura en voz alta (`SpeechVoices`): las del motor del móvil en el idioma del libro, primero las de su región. Al tocar una se repite con ella la frase actual y se recuerda por idioma (`BookSettings.ttsVoices`). Las de Google solo tienen un código, así que se numeran; las que se generan en internet suenan mejor. Si la elegida falla (sin conexión o sin descargar) se sigue con la predeterminada.
+- **«Escuchar» desde la ficha** no llegaba a leer: se preguntaba qué se veía en pantalla antes de que la página pudiera contestar, y Readium no deja cancelar esa espera (`suspendCoroutine`). `visibleLocator` pregunta aparte, con un límite de tiempo, y repite.
 - **Android 16 como mínimo** (`minSdk 36`): la app es para un solo móvil con Android 17, así que no hay código para versiones anteriores. Los tests con Robolectric simulan Android 16 y necesitan Java 21.
 - **Zona de la cámara** en el lector de manga: desde Android 15 el sistema ignora `layoutInDisplayCutoutMode`, así que se aparta el contenido con los *insets*.
 - **Explorar por autores**: tampoco cuenta el nombre en japonés entre paréntesis.
