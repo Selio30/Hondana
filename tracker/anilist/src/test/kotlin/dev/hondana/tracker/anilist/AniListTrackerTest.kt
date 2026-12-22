@@ -88,6 +88,15 @@ class AniListTrackerTest {
         assertFalse(tracker.isLoggedIn())
     }
 
+    @Test fun `una sesión caducada llega como 400 y también la cierra`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"data":null,"errors":[{"message":"Invalid token","status":400}]}"""))
+        try {
+            tracker.getEntry(1); fail()
+        } catch (_: AniListNotLoggedInException) {
+        }
+        assertFalse(tracker.isLoggedIn())
+    }
+
     @Test fun `los errores de GraphQL llegan con su mensaje`() = runTest {
         respond("""{"data":null,"errors":[{"message":"Not Found.","status":404}]}""")
         try {
