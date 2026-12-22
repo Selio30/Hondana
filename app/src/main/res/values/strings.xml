@@ -204,7 +204,7 @@
     <string name="ultimos_14_dias">Últimos 14 días</string>
     <string name="lo_que_mas_has_leido">Lo que más has leído</string>
     <string name="las_estadisticas_empiezan_a_contar_desde">Las estadísticas empiezan a contar desde ahora: el tiempo se registra mientras lees (las pausas largas sin pasar página no cuentan).</string>
-    <string name="aun_no_hay_capitulos_nuevos_hondana">Aún no hay capítulos nuevos. Hondana los busca solo cada día (se cambia en Ajustes) o al pulsar el botón de arriba.</string>
+    <string name="aun_no_hay_capitulos_nuevos_hondana">Aún no hay capítulos nuevos. Búscalos con el botón de arriba; en Ajustes → Biblioteca eliges cada cuánto se buscan solos.</string>
     <string name="aqui_aparecera_lo_ultimo_que_hayas">Aquí aparecerá lo último que hayas leído de cada serie.</string>
     <string name="explorar_por">Explorar por</string>
     <string name="orden_inverso">Orden inverso</string>
