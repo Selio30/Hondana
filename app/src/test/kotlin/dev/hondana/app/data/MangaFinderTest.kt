@@ -117,11 +117,11 @@ class MangaFinderTest {
 
         jobPage = JOB_RUNNING
         assertEquals(
-            FinderJob("Añadir (elegido): Frieren & Friends", FinderJob.Status.RUNNING, listOf("Elegido por ti: «Frieren & Friends» [TuManga]", "Probando que las imágenes se descargan de verdad…"), waiting = 1),
+            FinderJob("Añadir (elegido): Frieren & Friends", FinderJob.Status.RUNNING, listOf("Elegido por ti: «Frieren & Friends» [TuManga]", "Probando que las imágenes se descargan de verdad…"), waiting = 1, elapsed = "1 min 5 s"),
             finder.job(),
         )
         jobPage = JOB_DONE
-        assertEquals(FinderJob.Status.DONE, finder.job()?.status)
+        assertEquals(FinderJob("Añadir (elegido): Frieren & Friends", FinderJob.Status.DONE, listOf("En cola: 3 capítulos.")), finder.job())
         jobPage = JOB_FAILED
         assertEquals(FinderJob.Status.FAILED, finder.job()?.status)
     }

@@ -270,7 +270,7 @@ private fun JobCard(job: FinderJob) {
                 FinderJob.Status.FAILED -> R.string.terminado_con_error
             }
             Text(job.title, style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(status), style = MaterialTheme.typography.labelMedium)
+            Text(listOfNotNull(stringResource(status), job.elapsed).joinToString(" · "), style = MaterialTheme.typography.labelMedium)
             if (job.status == FinderJob.Status.RUNNING) LinearProgressIndicator(Modifier.fillMaxWidth())
             job.log.takeLast(LOG_LINES).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
             if (job.waiting > 0) Text(stringResource(R.string.x_en_cola_detras, job.waiting), style = MaterialTheme.typography.labelMedium)
