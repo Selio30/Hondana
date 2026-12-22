@@ -8,7 +8,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -280,7 +279,7 @@ private fun LibrarySection(state: SettingsState, vm: SettingsViewModel) {
         listOf(0 to stringResource(R.string.nunca), 6 to stringResource(R.string.t_6_h), 12 to stringResource(R.string.t_12_h), 24 to stringResource(R.string.diario), 48 to stringResource(R.string.t_48_h), 168 to stringResource(R.string.semanal)).forEach { (hours, label) ->
             FilterChip(state.updates.intervalHours == hours, {
                 vm.setUpdates { it.copy(intervalHours = hours) }
-                if (hours > 0 && Build.VERSION.SDK_INT >= 33 &&
+                if (hours > 0 &&
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 ) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             }, label = { Text(label) })

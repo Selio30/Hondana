@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
  * progreso ni vínculos con MAL, y las columnas nuevas toman sus valores por defecto.
  */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class MigrationTest {
 
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext

@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35], application = android.app.Application::class)
+@Config(sdk = [36], application = android.app.Application::class)
 class HistoryViewModelTest {
 
     private lateinit var db: HondanaDatabase

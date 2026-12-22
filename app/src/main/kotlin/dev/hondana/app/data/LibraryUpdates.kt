@@ -8,7 +8,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -154,9 +153,7 @@ class LibraryUpdates(
     /** Avisa de los capítulos nuevos. Sin permiso de notificaciones no hace nada. */
     fun notify(outcome: Outcome) {
         if (outcome.newChapters.isEmpty()) return
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         ensureChannel(context)
         val total = outcome.newChapters.sumOf { it.second }
         val open = PendingIntent.getActivity(

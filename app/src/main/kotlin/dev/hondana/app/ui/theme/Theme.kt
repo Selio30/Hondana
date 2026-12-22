@@ -1,7 +1,6 @@
 package dev.hondana.app.ui.theme
 
 import android.graphics.Bitmap
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +30,7 @@ fun HondanaTheme(
 ) {
     val context = LocalContext.current
     val base = when {
-        prefs.palette == AppPalette.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+        prefs.palette == AppPalette.DYNAMIC ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         else -> paletteScheme(prefs.palette, dark)
     }

@@ -26,7 +26,7 @@ import java.util.zip.ZipOutputStream
 
 /** [SpeechStart] con un EPUB de verdad: los párrafos son los que entrega Readium al motor de voz. */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35], application = android.app.Application::class)
+@Config(sdk = [36], application = android.app.Application::class)
 class SpeechStartBookTest {
 
     @get:Rule val folder = TemporaryFolder()
