@@ -6,6 +6,7 @@ import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import android.content.res.Configuration
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -64,8 +65,10 @@ import org.readium.r2.navigator.input.InputListener
 import org.readium.r2.navigator.input.TapEvent
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Link
+import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.services.locateProgression
 import org.readium.r2.shared.util.AbsoluteUrl
+import org.readium.r2.shared.util.Url
 
 @Composable
 fun BookReaderScreen(
@@ -91,6 +94,8 @@ fun BookReaderScreen(
     var editing by remember { mutableStateOf<AnnotationEntity?>(null) }
     // Subrayado recién creado con «Nota»: si se cancela, no se queda guardado.
     var newNoteId by remember { mutableStateOf<Long?>(null) }
+    // Página que se leía al abrir el menú: con él a la vista el texto se recoloca y la actual varía.
+    var pageBeforeMenu by remember { mutableStateOf<Locator?>(null) }
     var footnote by remember { mutableStateOf<String?>(null) }
     var autoSpoken by remember { mutableStateOf(false) }
     val bookmarked = remember(current, annotations) { vm.bookmarkAt(current, annotations) != null }
@@ -102,6 +107,22 @@ fun BookReaderScreen(
     val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(vm::importCustomFont)
     }
+
+    LaunchedEffect(showUi) {
+        if (!showUi) return@LaunchedEffect
+        delay(MENU_SETTLE_MS)
+        val settled = vm.currentLocator.value
+        vm.currentLocator.first { it != settled }
+        pageBeforeMenu = null // Ha pasado página con el menú abierto: vale la actual.
+    }
+
+    /** Va a otra parte del libro desde el menú o una hoja, dejando a mano la página de antes. */
+    fun jump(to: Url, go: () -> Unit) {
+        vm.beforeJump(JumpKind.MOVE, to, from = pageBeforeMenu)
+        go()
+    }
+    val goBack = { vm.returnFromJump()?.let { navigator?.go(it) }; Unit }
+    BackHandler(enabled = state.returnTo?.byBackKey == true, onBack = goBack)
 
     ImmersiveMode(hideBars = !showUi)
     ReaderOrientationEffect(state.settings.orientation)
@@ -129,7 +150,10 @@ fun BookReaderScreen(
                         landscape = landscape,
                         annotations = annotations,
                         onNavigator = { navigator = it },
-                        onToggleUi = { showUi = !showUi },
+                        onToggleUi = {
+                            if (!showUi) pageBeforeMenu = vm.currentLocator.value
+                            showUi = !showUi
+                        },
                         onFootnote = { footnote = it },
                         onEditAnnotation = { editing = it },
                         onNewNote = { newNoteId = it.id; editing = it },
@@ -191,10 +215,23 @@ fun BookReaderScreen(
                 onBookmark = { vm.toggleBookmark(navigator?.currentLocator?.value) },
                 onOrientation = { ori -> vm.updateSettings { it.copy(orientation = ori) } },
                 onSeek = { value ->
-                    scope.launch { publication?.locateProgression(value)?.let { navigator?.go(it) } }
+                    scope.launch { publication?.locateProgression(value)?.let { to -> jump(to.href) { navigator?.go(to) } } }
                 },
                 onOpenChapter = onOpenChapter,
             )
+        }
+        // Se queda con el último texto mientras se desvanece.
+        val lastReturn = remember { mutableStateOf<ReturnUi?>(null) }
+        state.returnTo?.let { lastReturn.value = it }
+        AnimatedVisibility(
+            visible = state.returnTo != null && state.volumeEnd == null,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(
+                bottom = (if (showUi) 160.dp else 44.dp) + (if (state.speech != null) 64.dp else 0.dp),
+            ),
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut(),
+        ) {
+            ReturnPill(page = lastReturn.value?.page, onReturn = goBack, onStay = vm::stayHere)
         }
         state.speech?.let { speech ->
             SpeechBar(
@@ -218,7 +255,7 @@ fun BookReaderScreen(
                 onDismiss = vm::dismissVolumeEnd,
             )
         }
-        if (!showUi && state.speech == null && state.volumeEnd == null && state.finished && state.next != null) {
+        if (!showUi && state.speech == null && state.volumeEnd == null && state.returnTo == null && state.finished && state.next != null) {
             NextVolumeCard(
                 next = state.next!!.title,
                 palette = palette,
@@ -249,7 +286,7 @@ fun BookReaderScreen(
             TocSheet(publication, current = state.sectionTitle, onDismiss = { sheet = null }) { link ->
                 sheet = null
                 showUi = false
-                navigator?.go(link)
+                jump(link.url()) { navigator?.go(link) }
             }
         }
         BookSheet.Settings -> if (!state.settings.floatingSettings) {
@@ -268,7 +305,7 @@ fun BookReaderScreen(
             onOpen = { a ->
                 sheet = null
                 showUi = false
-                a.toLocator()?.let { navigator?.go(it) }
+                a.toLocator()?.let { to -> jump(to.href) { navigator?.go(to) } }
             },
             onEdit = { editing = it },
             onDelete = { vm.deleteAnnotation(it.id) },
@@ -282,7 +319,7 @@ fun BookReaderScreen(
                 showUi = false
                 scope.launch {
                     delay(KEYBOARD_SETTLE_MS)
-                    navigator?.go(locator)
+                    jump(locator.href) { navigator?.go(locator) }
                     navigator?.applyDecorations(listOf(Decoration("hit", locator, Decoration.Style.Highlight(tint = SEARCH_TINT))), SEARCH_GROUP)
                 }
             },
@@ -311,6 +348,7 @@ internal enum class BookSheet { Toc, Settings, Notes, Search, Illustrations }
 
 internal const val SEARCH_GROUP = "search"
 internal const val KEYBOARD_SETTLE_MS = 400L
+private const val MENU_SETTLE_MS = 800L
 internal const val ANNOTATION_GROUP = "annotations"
 internal val SEARCH_TINT = 0xFFFF9800.toInt()
 internal const val SPEECH_GROUP = "speech"
@@ -348,7 +386,11 @@ internal fun BookNavigator(
                 override fun onExternalLinkActivated(url: AbsoluteUrl) = openExternal(context, url)
 
                 override fun shouldFollowInternalLink(link: Link, context: HyperlinkNavigator.LinkContext?): Boolean {
-                    val note = (context as? HyperlinkNavigator.FootnoteContext)?.noteContent ?: return true
+                    val note = (context as? HyperlinkNavigator.FootnoteContext)?.noteContent
+                    if (note == null) {
+                        vm.beforeJump(JumpKind.LINK, link.url())
+                        return true
+                    }
                     footnote(note)
                     return false
                 }

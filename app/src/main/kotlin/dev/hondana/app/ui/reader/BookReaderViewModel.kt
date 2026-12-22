@@ -3,6 +3,7 @@ package dev.hondana.app.ui.reader
 import dev.hondana.core.model.runCatchingCancellable
 import android.app.Application
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -38,6 +39,7 @@ import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.positions
 import org.readium.r2.shared.publication.services.search.search
@@ -80,6 +82,8 @@ data class BookUi(
     val finished: Boolean = false,
     /** Resumen de fin de volumen, o null si no se muestra. */
     val volumeEnd: VolumeEndUi? = null,
+    /** Se puede volver a la página desde la que se saltó, o null. */
+    val returnTo: ReturnUi? = null,
     /** Lectura en voz alta en curso, o null. */
     val speech: SpeechUi? = null,
     val message: String? = null,
@@ -90,6 +94,14 @@ data class BookUi(
             ((totalPages - currentPage).coerceAtLeast(0) * 1.1).toInt().coerceAtLeast(1)
         } else null
 }
+
+/** Página a la que se puede volver tras un salto. */
+data class ReturnUi(
+    /** Número de página, si el libro lo da. */
+    val page: Int?,
+    /** El botón «Atrás» del móvil también vuelve (enlace recién seguido). */
+    val byBackKey: Boolean,
+)
 
 @OptIn(FlowPreview::class)
 data class SearchUi(
@@ -127,7 +139,7 @@ class BookReaderViewModel(
 
     private val locator = MutableStateFlow<Locator?>(null)
     private var sent: Pair<Int, Boolean>? = null
-    private val peek = QuotePeek(active = annotationId > 0)
+    private val jumps = JumpHistory<Locator>()
 
     private val speech = BookSpeech(app, viewModelScope)
     val speechUtterance: StateFlow<Locator?> = speech.utterance
@@ -187,9 +199,11 @@ class BookReaderViewModel(
             books.open(file)
         }.onSuccess { publication ->
             navigatorFactory = EpubNavigatorFactory(publication)
+            val saved = resumeLocator(publication, chapter)
             val quote = annotationId.takeIf { it > 0 }?.let { db.annotationDao().get(it) }?.toLocator()
-            if (quote == null) peek.stop()
-            val initLoc = quote ?: resumeLocator(publication, chapter)
+            jumps.clear()
+            if (quote != null) jumps.jump(saved?.let(::place), JumpKind.QUOTE, quote.href.chapter(), now())
+            val initLoc = quote ?: saved
             val positions = runCatchingCancellable { publication.positions() }.getOrDefault(emptyList())
             val totalPos = positions.size.takeIf { it > 0 }
             val marks = computeChapterMarks(publication, positions)
@@ -277,8 +291,47 @@ class BookReaderViewModel(
         }
     }
 
+    // ---- Volver tras un salto ----
+
+    private fun now() = SystemClock.elapsedRealtime()
+
+    private fun place(l: Locator) = Place(
+        chapter = l.href.chapter(),
+        // Con desplazamiento continuo no hay páginas: cuenta la posición (unas 1000 letras).
+        offset = l.locations.position?.toDouble()?.takeIf { _state.value.settings.scroll } ?: l.locations.progression ?: 0.0,
+        value = l,
+    )
+
+    private fun returnUi() = jumps.origin?.let { ReturnUi(it.locations.position, jumps.undoneByBackKey) }
+
+    /** Antes de ir a otra parte del libro ([to]): recuerda la página actual, o [from], para poder volver. */
+    internal fun beforeJump(kind: JumpKind, to: Url, from: Locator? = null) {
+        val here = from ?: locator.value ?: return
+        // A partir de aquí el punto de lectura no se mueve: se guarda ya, sin esperar al retardo normal.
+        if (kind == JumpKind.LINK) viewModelScope.launch { save(here) }
+        jumps.jump(place(here), kind, to.chapter(), now())
+        _state.update { it.copy(returnTo = returnUi()) }
+    }
+
+    /** Deshace el último salto: devuelve la página a la que tiene que ir el lector. */
+    fun returnFromJump(): Locator? {
+        val to = jumps.back(now()) ?: return null
+        // Desde ya, para que no llegue a guardarse la página de la nota mientras carga la otra.
+        locator.value = to
+        _state.update { it.copy(returnTo = returnUi()) }
+        return to
+    }
+
+    /** Se sigue leyendo aquí: se quita el botón y el punto de lectura pasa a ser este. */
+    fun stayHere() {
+        jumps.clear()
+        _state.update { it.copy(returnTo = null) }
+        viewModelScope.launch { locator.value?.let { save(it) } }
+    }
+
     fun onLocator(value: Locator) {
         val publication = _state.value.publication ?: return
+        jumps.onMove(place(value), now())
         val title = value.title ?: publication.tableOfContents.titleFor(value)
         val total = value.locations.totalProgression ?: _state.value.progression
         val page = value.locations.position ?: _state.value.totalPages?.let { (total * it).toInt().coerceIn(1, it) }
@@ -287,15 +340,15 @@ class BookReaderViewModel(
                 progression = total,
                 currentPage = page ?: it.currentPage,
                 sectionTitle = title ?: it.sectionTitle,
-                finished = it.finished || BookProgress.isCompleted(total),
+                finished = it.finished || !jumps.holdsEnd && BookProgress.isCompleted(total),
+                returnTo = returnUi(),
             )
         }
-        peek.onMove(value.href.toString(), value.locations.progression ?: 0.0)
         locator.value = value
     }
 
     fun onReachedEnd() {
-        if (peek.active) return
+        if (jumps.holdsProgress) return
         val firstTime = _state.value.volumeEnd == null && !endShown
         _state.update { it.copy(finished = true) }
         viewModelScope.launch { locator.value?.let { save(it, forceCompleted = true) } }
@@ -456,14 +509,18 @@ class BookReaderViewModel(
     fun clearMessage() = _state.update { it.copy(message = null) }
 
     private suspend fun save(value: Locator, forceCompleted: Boolean = false) {
-        if (peek.active) return
+        // Mirando una nota o una cita, ni se mueve el punto de lectura ni se envía progreso.
+        if (jumps.holdsPlace) return
+        val holdsProgress = jumps.holdsProgress
+        val holdsEnd = jumps.holdsEnd
         val publication = _state.value.publication ?: return
         val chapter = db.chapterDao().get(chapterId) ?: return
         db.chapterDao().updateLocator(chapter.id, value.toJSON().toString())
+        if (holdsProgress) return
 
         val size = publication.readingOrder.size
         val index = publication.readingOrderIndex(value) ?: return
-        val completed = forceCompleted || BookProgress.isCompleted(value.locations.totalProgression)
+        val completed = forceCompleted || !holdsEnd && BookProgress.isCompleted(value.locations.totalProgression)
         val page = if (completed) chapter.pageCount ?: size else BookProgress.toServerPage(index, size, chapter.pageCount)
         if (chapter.isRead && !completed) return
         if (sent == page to completed) return
@@ -481,6 +538,8 @@ class BookReaderViewModel(
         }
     }
 }
+
+private fun Url.chapter(): String = removeFragment().toString()
 
 private fun Publication.readingOrderIndex(locator: Locator): Int? =
     readingOrder.indexOfFirst { it.url().removeFragment() == locator.href.removeFragment() }.takeIf { it >= 0 }

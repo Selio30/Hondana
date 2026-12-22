@@ -95,6 +95,9 @@
     <string name="seguir">Seguir</string>
     <string name="localizar_archivo">Localizar archivo</string>
     <string name="volver_a_descargar">Volver a descargar</string>
+    <string name="volver_a_la_pagina">Volver a la página %1$d</string>
+    <string name="volver_a_donde_estabas">Volver a donde estabas</string>
+    <string name="quedarme_aqui">Quedarme aquí</string>
     <string name="pagina">Página %1$s</string>
     <string name="anterior">Anterior</string>
     <string name="siguiente">Siguiente</string>

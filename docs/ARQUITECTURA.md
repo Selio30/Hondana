@@ -47,6 +47,7 @@
 - **Ilustraciones** a pantalla completa con zoom (muy habitual en LN).
 - Selección de texto → **diccionario / traducción**, marcadores, subrayados y notas exportables.
 - **TTS** con el motor del sistema y avance automático.
+- **Volver tras un salto** (`JumpHistory`): al seguir un enlace del libro, abrir un resultado de búsqueda, un marcador o una cita, usar el índice o mover la barra, aparece «Volver a la página N». Se va al usarlo, con la ✕ o al leer más de 5 páginas en el destino; tras un enlace también vale «Atrás». Mientras se mira una nota o una cita no se mueve el punto de lectura ni se envía progreso, y caer en el 99 % por un salto no da el volumen por leído: las notas suelen estar al final y los trackers no retroceden.
 - Barra de progreso por capítulo y por volumen, tiempo estimado de lectura restante.
 
 ### 2.4 Detalles que marcan diferencia

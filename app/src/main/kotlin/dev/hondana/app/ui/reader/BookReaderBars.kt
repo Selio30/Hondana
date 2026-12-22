@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -167,6 +170,27 @@ internal fun SpeechBar(
                 )
             }
             IconButton(onClick = onStop) { Icon(Icons.Filled.Close, stringResource(R.string.parar)) }
+        }
+    }
+}
+
+/** Vuelve a la página desde la que se saltó (enlace, búsqueda, índice, cita o barra de progreso). */
+@Composable
+internal fun ReturnPill(page: Int?, onReturn: () -> Unit, onStay: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shadowElevation = 6.dp,
+        modifier = modifier,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onReturn, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) {
+                Icon(Icons.AutoMirrored.Filled.Undo, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (page != null) stringResource(R.string.volver_a_la_pagina, page) else stringResource(R.string.volver_a_donde_estabas))
+            }
+            IconButton(onClick = onStay) { Icon(Icons.Default.Close, stringResource(R.string.quedarme_aqui), Modifier.size(20.dp)) }
         }
     }
 }
