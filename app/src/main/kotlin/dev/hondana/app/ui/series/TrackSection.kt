@@ -25,25 +25,19 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,111 +49,241 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.hondana.app.data.trackStatus
 import dev.hondana.app.data.TrackRepository
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import dev.hondana.core.database.TrackLinkEntity
 import dev.hondana.tracker.api.TrackSearchResult
 import dev.hondana.tracker.api.TrackStatus
+import android.text.format.DateUtils
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.vector.ImageVector
+import dev.hondana.app.ui.components.OptionGroup
+import dev.hondana.app.ui.components.OptionRow
+import dev.hondana.app.ui.components.RowIcon
+import dev.hondana.app.ui.components.TrackerBadge
+import kotlin.math.roundToInt
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
-/** Tarjeta del tracker (MyAnimeList o AniList) en la ficha de serie: vincular, ver y cambiar estado, nota y progreso. */
+/** Color y dibujo de cada estado, para reconocerlo de un vistazo. */
+private fun TrackStatus.icon(): ImageVector = when (this) {
+    TrackStatus.READING -> Icons.AutoMirrored.Filled.MenuBook
+    TrackStatus.COMPLETED -> Icons.Default.CheckCircle
+    TrackStatus.ON_HOLD -> Icons.Default.PauseCircle
+    TrackStatus.DROPPED -> Icons.Default.Cancel
+    TrackStatus.PLAN_TO_READ -> Icons.Default.Schedule
+    TrackStatus.NOT_IN_LIST -> Icons.Default.RemoveCircleOutline
+}
+
+/** Lo que significa cada nota, con las palabras de MyAnimeList. */
+private val SCORES = listOf("Sin nota", "Espantosa", "Horrible", "Muy mala", "Mala", "Regular", "Bien", "Buena", "Muy buena", "Excelente", "Obra maestra")
+
+/**
+ * Seguimiento de la serie en MyAnimeList y AniList: por dónde va en cada uno. Al tocar uno vinculado se abre
+ * [TrackSheet]; si no lo está, se busca para vincularlo.
+ */
 @Composable
-fun TrackSection(link: TrackLinkEntity?, ui: TrackUi, onLink: () -> Unit, vm: SeriesViewModel) {
+fun TrackSection(links: Map<String, TrackLinkEntity>, latestChapter: Int?, ui: TrackUi, onOpen: (String) -> Unit, onLink: (String) -> Unit, vm: SeriesViewModel) {
     if (!ui.loggedIn) return
-    val name = ui.available.firstOrNull { it.first == ui.selected }?.second ?: ui.selected
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        if (ui.available.size > 1) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                ui.available.forEachIndexed { i, (id, label) ->
-                    SegmentedButton(
-                        selected = id == ui.selected,
-                        onClick = { vm.selectTracker(id) },
-                        shape = SegmentedButtonDefaults.itemShape(i, ui.available.size),
-                    ) { Text(label) }
-                }
-            }
+    OptionGroup(stringResource(R.string.seguimiento), Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        ui.available.forEach { (id, name) ->
+            val link = links[id]
+            row { if (link != null) LinkedRow(link, name, latestChapter) { onOpen(id) } else UnlinkedRow(id, name, enabled = !ui.busy) { onLink(id) } }
         }
-        if (link == null) {
-            OutlinedButton(onClick = onLink, enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.vincular_con, name))
-            }
-        } else {
-            LinkedCard(link, name, ui, vm)
-        }
-        ui.message?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp).clickable { vm.clearTrackMessage() })
-        }
+        ui.message?.let { row { OptionRow(it, icon = { RowIcon(Icons.Default.Info) }, modifier = Modifier.clickable { vm.clearTrackMessage() }) } }
     }
 }
 
 @Composable
-private fun LinkedCard(link: TrackLinkEntity, name: String, ui: TrackUi, vm: SeriesViewModel) {
-    val context = LocalContext.current
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text(link.title.ifBlank { "#${link.remoteId}" }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun LinkedRow(link: TrackLinkEntity, name: String, latestChapter: Int?, onOpen: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TrackerBadge(link.tracker)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                if (link.score > 0) {
+                    Icon(Icons.Default.Star, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
+                    Text("${link.score}", style = MaterialTheme.typography.titleSmall)
                 }
-                if (ui.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             }
-            Spacer(Modifier.height(4.dp))
-            Text(progressLabel(link), style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusChip(link.trackStatus(), enabled = !ui.busy, onSelect = vm::setTrackStatus)
-                ScoreChip(link.score, enabled = !ui.busy, onSelect = vm::setTrackScore)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(link.trackStatus().icon(), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    listOfNotNull(link.trackStatus().label(), progressLabel(link, latestChapter)).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = vm::syncTrack, enabled = !ui.busy) { Text(stringResource(R.string.sincronizar)) }
-                TextButton(onClick = {
-                    runCatchingCancellable { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(webUrl(link))) }
-                }) { Text(stringResource(R.string.ver_en, name)) }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = vm::unlink, enabled = !ui.busy) { Text(stringResource(R.string.desvincular), maxLines = 1, softWrap = false) }
+            progress(link, latestChapter)?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth(), drawStopIndicator = { }) }
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun UnlinkedRow(id: String, name: String, enabled: Boolean, onLink: () -> Unit) = OptionRow(
+    title = name,
+    subtitle = stringResource(R.string.sin_vincular),
+    icon = { TrackerBadge(id) },
+    trailing = { FilledTonalButton(onClick = onLink, enabled = enabled) { Text(stringResource(R.string.vincular)) } },
+)
+
+/** De cuánto es la obra: lo que diga el servicio o, si aún se publica, lo que hay en la biblioteca. */
+private fun total(link: TrackLinkEntity, latestChapter: Int?): Int? =
+    link.totalChapters?.takeIf { it > 0 } ?: latestChapter?.takeIf { it >= link.chaptersRead && it > 0 }
+
+private fun progress(link: TrackLinkEntity, latestChapter: Int?): Float? = when {
+    link.chaptersRead > 0 -> total(link, latestChapter)?.let { link.chaptersRead / it.toFloat() }
+    link.volumesRead > 0 -> link.totalVolumes?.takeIf { it > 0 }?.let { link.volumesRead / it.toFloat() }
+    else -> null
+}?.coerceIn(0f, 1f)
+
+private fun progressLabel(link: TrackLinkEntity, latestChapter: Int?): String? = when {
+    link.chaptersRead > 0 -> "Cap. ${link.chaptersRead}" + total(link, latestChapter)?.let { " de $it" }.orEmpty()
+    link.volumesRead > 0 -> "Vol. ${link.volumesRead}" + link.totalVolumes?.let { " de $it" }.orEmpty()
+    else -> null
+}
+
+/** Todo lo de una serie en un servicio: progreso, estado, nota y acciones. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TrackSheet(link: TrackLinkEntity, name: String, latestChapter: Int?, ui: TrackUi, vm: SeriesViewModel, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        TrackDetails(link, name, latestChapter, ui, vm, onDismiss)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TrackDetails(link: TrackLinkEntity, name: String, latestChapter: Int?, ui: TrackUi, vm: SeriesViewModel, onUnlinked: () -> Unit) {
+    val context = LocalContext.current
+    var confirmUnlink by remember { mutableStateOf(false) }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            TrackerBadge(link.tracker, 48.dp)
+            Column(Modifier.weight(1f)) {
+                Text(link.title.ifBlank { "#${link.remoteId}" }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    stringResource(R.string.sincronizado_x, name, DateUtils.getRelativeTimeSpanString(link.lastSyncedEpochMs).toString()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (ui.busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            else FilledTonalIconButton(onClick = vm::syncTrack) { Icon(Icons.Default.Sync, stringResource(R.string.sincronizar)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Figure(stringResource(R.string.capitulos_leidos), "${link.chaptersRead}", total(link, latestChapter), Modifier.weight(1f))
+            Figure(stringResource(R.string.volumenes_leidos), "${link.volumesRead}", link.totalVolumes?.takeIf { it > 0 }, Modifier.weight(1f))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.estado), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TrackStatus.entries.filter { it != TrackStatus.NOT_IN_LIST }.forEach { s ->
+                    FilterChip(
+                        selected = s == link.trackStatus(),
+                        onClick = { vm.setTrackStatus(s) },
+                        enabled = !ui.busy,
+                        label = { Text(s.label()) },
+                        leadingIcon = { Icon(s.icon(), null, Modifier.size(FilterChipDefaults.IconSize)) },
+                    )
+                }
             }
         }
+        Score(link.score, enabled = !ui.busy, onSelect = vm::setTrackScore)
+        ui.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { runCatchingCancellable { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(webUrl(link))) } },
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.abrir_web))
+            }
+            OutlinedButton(
+                onClick = { confirmUnlink = true },
+                enabled = !ui.busy,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Default.LinkOff, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.desvincular))
+            }
+        }
+    }
+    if (confirmUnlink) {
+        AlertDialog(
+            onDismissRequest = { confirmUnlink = false },
+            icon = { Icon(Icons.Default.LinkOff, null) },
+            title = { Text(stringResource(R.string.desvincular_de, name)) },
+            text = { Text(stringResource(R.string.desvincular_explicacion, name)) },
+            confirmButton = { TextButton(onClick = { confirmUnlink = false; vm.unlink(); onUnlinked() }) { Text(stringResource(R.string.desvincular), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmUnlink = false }) { Text(stringResource(R.string.cancelar)) } },
+        )
+    }
+}
+
+/** Un número grande con lo que cuenta debajo. */
+@Composable
+private fun Figure(label: String, value: String, total: Int?, modifier: Modifier) = Surface(modifier, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Column(Modifier.padding(16.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, style = MaterialTheme.typography.headlineMedium)
+            if (total != null) Text(" / $total", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** La nota se envía al soltar, no en cada paso. */
+@Composable
+private fun Score(score: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
+    var value by remember(score) { mutableFloatStateOf(score.toFloat()) }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.nota), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Default.Star, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
+            Spacer(Modifier.width(4.dp))
+            val rounded = value.roundToInt()
+            Text(if (rounded > 0) "$rounded · ${SCORES[rounded]}" else SCORES[0], style = MaterialTheme.typography.titleSmall)
+        }
+        Slider(value, { value = it }, valueRange = 0f..10f, steps = 9, enabled = enabled, onValueChangeFinished = { if (value.roundToInt() != score) onSelect(value.roundToInt()) })
     }
 }
 
 private fun webUrl(link: TrackLinkEntity): String = when (link.tracker) {
     TrackRepository.ANILIST -> "https://anilist.co/manga/${link.remoteId}"
     else -> "https://myanimelist.net/manga/${link.remoteId}"
-}
-
-private fun progressLabel(link: TrackLinkEntity): String {
-    val parts = buildList {
-        if (link.volumesRead > 0 || (link.totalVolumes ?: 0) > 0) add("Vol. ${link.volumesRead}/${link.totalVolumes ?: "?"}")
-        if (link.chaptersRead > 0 || (link.totalChapters ?: 0) > 0) add("Cap. ${link.chaptersRead}/${link.totalChapters ?: "?"}")
-    }
-    return parts.joinToString(" · ").ifEmpty { "Sin progreso" }
-}
-
-@Composable
-private fun StatusChip(status: TrackStatus, enabled: Boolean, onSelect: (TrackStatus) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        AssistChip(onClick = { open = true }, enabled = enabled, label = { Text(status.label()) })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            TrackStatus.entries.filter { it != TrackStatus.NOT_IN_LIST }.forEach { s ->
-                DropdownMenuItem(text = { Text(s.label()) }, onClick = { open = false; onSelect(s) })
-            }
-        }
-    }
-}
-
-@Composable
-private fun ScoreChip(score: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        AssistChip(onClick = { open = true }, enabled = enabled, label = { Text(if (score > 0) "★ $score" else stringResource(R.string.sin_nota)) })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            (10 downTo 0).forEach { s ->
-                DropdownMenuItem(text = { Text(if (s > 0) "★ $s" else stringResource(R.string.sin_nota)) }, onClick = { open = false; onSelect(s) })
-            }
-        }
-    }
 }
 
 fun TrackStatus.label() = when (this) {

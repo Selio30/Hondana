@@ -10,6 +10,7 @@ import dev.hondana.tracker.api.Tracker
 import dev.hondana.tracker.api.advancedBy
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
+import kotlinx.coroutines.flow.map
 
 /**
  * Vincula series con su entrada en los trackers (MyAnimeList y AniList) y les envía el progreso.
@@ -34,6 +35,9 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
     suspend fun isLoggedIn(): Boolean = loggedIn().isNotEmpty()
 
     fun observeLink(seriesId: Long, tracker: String): Flow<TrackLinkEntity?> = db.trackLinkDao().observe(seriesId, tracker)
+
+    /** Los vínculos de una serie: tracker → enlace. */
+    fun observeLinks(seriesId: Long): Flow<Map<String, TrackLinkEntity>> = db.trackLinkDao().observe(seriesId).map { links -> links.associateBy { it.tracker } }
 
     suspend fun search(tracker: String, query: String): List<TrackSearchResult> = tracker(tracker).search(query)
 

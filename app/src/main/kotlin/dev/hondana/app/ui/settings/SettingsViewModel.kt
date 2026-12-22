@@ -56,6 +56,8 @@ data class SettingsState(
     /** Carpeta vigilada (nombre para mostrar) o null. */
     val folder: String? = null,
     val busy: Boolean = false,
+    /** Series vinculadas en cada cuenta de seguimiento. */
+    val linked: Map<String, Int> = emptyMap(),
 )
 
 class SettingsViewModel(
@@ -110,7 +112,8 @@ class SettingsViewModel(
 
     /** Las sesiones se pueden cerrar solas (caducadas) mientras se está en otra pantalla. */
     fun refreshSessions() = viewModelScope.launch {
-        _state.update { it.copy(malLoggedIn = mal.isLoggedIn(), aniListLoggedIn = aniList.isLoggedIn()) }
+        val linked = db.trackLinkDao().all().groupingBy { it.tracker }.eachCount()
+        _state.update { it.copy(malLoggedIn = mal.isLoggedIn(), aniListLoggedIn = aniList.isLoggedIn(), linked = linked) }
     }
 
     private fun treeDisplayName(uriStr: String): String =

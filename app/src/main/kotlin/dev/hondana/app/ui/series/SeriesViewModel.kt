@@ -166,6 +166,9 @@ class SeriesViewModel(
     private val _track = MutableStateFlow(TrackUi())
     val track: StateFlow<TrackUi> = _track.asStateFlow()
 
+    /** Cómo va la serie en cada tracker en el que está vinculada. */
+    val links: StateFlow<Map<String, TrackLinkEntity>> = tracks.observeLinks(seriesId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     init { refresh() }
 
     fun setChapterQuery(q: String) { chapterQuery.value = q }

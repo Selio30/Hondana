@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,20 +42,29 @@ import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.UpdateState
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import dev.hondana.app.ui.components.BadgeTone
+import dev.hondana.app.ui.components.IconBadge
+import dev.hondana.app.ui.components.OptionGroup
+import dev.hondana.app.ui.components.OptionRow
 
 private const val NEW_TOKEN_URL = "https://github.com/settings/personal-access-tokens/new"
 
 /** Versión instalada, actualizaciones desde GitHub e informe del último fallo. */
 @Composable
 internal fun AboutSection() {
-    SectionLabel(stringResource(R.string.app_name))
     val revision = remember { CrashReports.revision() }
-    Text(stringResource(R.string.version_x, BuildConfig.VERSION_NAME) + revision?.let { " · $it" }.orEmpty())
-    HorizontalDivider()
-    Updates()
-    HorizontalDivider()
-    LastCrash()
+    OptionGroup {
+        row { OptionRow(stringResource(R.string.app_name), stringResource(R.string.version_x, BuildConfig.VERSION_NAME) + revision?.let { " · $it" }.orEmpty(), icon = { IconBadge(Icons.AutoMirrored.Filled.MenuBook, BadgeTone.PRIMARY) }) }
+    }
+    OptionGroup(stringResource(R.string.actualizaciones)) { row { Block { Updates() } } }
+    OptionGroup(stringResource(R.string.informe_de_fallos)) { row { Block { LastCrash() } } }
 }
+
+@Composable
+private fun Block(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 
 @Composable
 private fun Updates(updater: AppUpdater = koinInject(), settings: SettingsRepository = koinInject()) {
@@ -67,7 +75,6 @@ private fun Updates(updater: AppUpdater = koinInject(), settings: SettingsReposi
     val token by remember { settings.updateToken }.collectAsStateWithLifecycle(initialValue = null)
     var editing by remember { mutableStateOf(false) }
 
-    SectionLabel(stringResource(R.string.actualizaciones))
     if (token?.isBlank() == true || editing) {
         TokenForm(onCancel = if (editing) ({ editing = false }) else null) { value ->
             scope.launch {
@@ -178,7 +185,6 @@ private fun LastCrash() {
     val context = LocalContext.current
     val reports = remember { CrashReports(context.applicationContext) }
     var report by remember { mutableStateOf(reports.last()) }
-    SectionLabel(stringResource(R.string.informe_de_fallos))
     if (report == null) {
         Text(stringResource(R.string.no_ha_habido_fallos), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
