@@ -29,12 +29,15 @@ import dev.hondana.core.model.runCatchingCancellable
 import kotlinx.coroutines.flow.first
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import androidx.annotation.StringRes
+import dev.hondana.core.database.SeriesEntity
 
 /**
- * Widget de la pantalla de inicio con las últimas series leídas. Un toque abre el lector.
+ * Widgets de la pantalla de inicio: las últimas series leídas y ([NewsWidget]) las que tienen capítulos nuevos. Un
+ * toque abre el lector.
  *
- * Se adapta al tamaño que se le dé ([WidgetLayout]). Las subclases solo existen para que el selector de widgets
- * ofrezca varios tamaños de partida; todas pintan lo mismo.
+ * Se adaptan al tamaño que se les dé ([WidgetLayout]). Las subclases solo existen para que el selector de widgets
+ * ofrezca varios tamaños de partida; las de cada grupo pintan lo mismo.
  */
 open class ContinueWidget : AppWidgetProvider() {
 
@@ -55,11 +58,15 @@ open class ContinueWidget : AppWidgetProvider() {
             ContinueWidget::class.java to WidgetLayout.Grid(columns = 3, rows = 1),
             ContinueWidgetLarge::class.java to WidgetLayout.Grid(columns = 3, rows = 2),
         )
+        internal val NEWS_PROVIDERS = mapOf(
+            NewsWidget::class.java to WidgetLayout.Grid(columns = 3, rows = 1),
+            NewsWidgetStrip::class.java to WidgetLayout.Strip,
+        )
 
         /** Vuelve a pintar los widgets puestos y, si aún no la tienen, su vista previa del selector. */
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
-            val placed = PROVIDERS.keys.any { manager.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }
+            val placed = (PROVIDERS.keys + NEWS_PROVIDERS.keys).any { manager.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }
             if (!placed && !manager.lacksPreviews(context)) return
             WorkManager.getInstance(context).enqueueUniqueWork(
                 "continue-widget",
@@ -78,6 +85,8 @@ class ContinueWidgetSmall : ContinueWidget()
 class ContinueWidgetStrip : ContinueWidget()
 class ContinueWidgetBar : ContinueWidget()
 class ContinueWidgetLarge : ContinueWidget()
+class NewsWidget : ContinueWidget()
+class NewsWidgetStrip : ContinueWidget()
 
 /** Qué se enseña según el espacio que tenga el widget. */
 internal sealed interface WidgetLayout {
@@ -120,11 +129,16 @@ internal sealed interface WidgetLayout {
     }
 }
 
-/** Lo que se pinta de una serie. */
-internal class WidgetItem(val seriesId: Long, val title: String, val cover: Bitmap?)
+/** Lo que se pinta de una serie. [news]: capítulos nuevos sin leer; 0 en «Seguir leyendo». */
+internal class WidgetItem(val seriesId: Long, val title: String, val cover: Bitmap?, val news: Int = 0)
 
 /** Monta las vistas del widget. Aparte de quien carga los datos para poder probarlas. */
-internal class WidgetViews(private val context: Context, private val items: List<WidgetItem>) {
+internal class WidgetViews(
+    private val context: Context,
+    private val items: List<WidgetItem>,
+    @param:StringRes private val heading: Int = R.string.widget_continue_title,
+    @param:StringRes private val emptyText: Int = R.string.widget_continue_empty,
+) {
 
     /** Una versión para cada tamaño: Android usa la que toque. */
     fun all() = RemoteViews(WidgetLayout.BY_SIZE.mapValues { (_, layout) -> render(layout) })
@@ -141,6 +155,7 @@ internal class WidgetViews(private val context: Context, private val items: List
     }
 
     private fun empty() = RemoteViews(context.packageName, R.layout.widget_empty).apply {
+        setTextViewText(R.id.widget_root, context.getString(emptyText))
         setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
     }
 
@@ -151,6 +166,7 @@ internal class WidgetViews(private val context: Context, private val items: List
     }
 
     private fun grid(layout: WidgetLayout) = RemoteViews(context.packageName, R.layout.widget_grid).apply {
+        setTextViewText(R.id.heading, context.getString(heading))
         removeAllViews(R.id.rows)
         items.take(layout.columns * layout.rows).chunked(layout.columns).forEach { inRow ->
             val row = RemoteViews(context.packageName, R.layout.widget_row)
@@ -166,7 +182,18 @@ internal class WidgetViews(private val context: Context, private val items: List
 
     private fun item(layout: Int, item: WidgetItem) = RemoteViews(context.packageName, layout).apply {
         setTextViewText(R.id.title, item.title)
-        setContentDescription(R.id.slot, context.getString(R.string.seguir_leyendo_x, item.title))
+        if (item.news > 0) {
+            val news = context.resources.getQuantityString(R.plurals.capitulos_nuevos, item.news, item.news)
+            setContentDescription(R.id.slot, context.getString(R.string.x_capitulos_nuevos_de, item.title, news))
+            if (layout == R.layout.widget_bar) {
+                setTextViewText(R.id.label, news)
+            } else {
+                setTextViewText(R.id.badge, item.news.toString())
+                setViewVisibility(R.id.badge, View.VISIBLE)
+            }
+        } else {
+            setContentDescription(R.id.slot, context.getString(R.string.seguir_leyendo_x, item.title))
+        }
         if (item.cover != null) setImageViewBitmap(R.id.cover, item.cover) else setImageViewResource(R.id.cover, 0)
         val open = Intent(context, MainActivity::class.java)
             .setAction(ContinueWidget.ACTION_CONTINUE)
@@ -185,21 +212,39 @@ class ContinueWidgetWorker(context: Context, params: WorkerParameters) : Corouti
     private val db: HondanaDatabase by inject()
 
     override suspend fun doWork(): Result {
-        val context = applicationContext
+        val dao = db.seriesDao()
+        val reading = items(dao.observeContinueReading(limit = ContinueWidget.MAX_SERIES).first().map { it to 0 })
+        val news = items(dao.observeNews(limit = ContinueWidget.MAX_SERIES).first().map { it.series to it.news })
+        update(ContinueWidget.PROVIDERS, reading, R.string.widget_continue_title, R.string.widget_continue_empty, preview = reading)
+        // Sin novedades, el selector enseña cómo quedaría con lo que se está leyendo.
+        val sample = reading.mapIndexed { i, item -> WidgetItem(item.seriesId, item.title, item.cover, news = i % 3 + 1) }
+        update(ContinueWidget.NEWS_PROVIDERS, news, R.string.widget_news_title, R.string.widget_news_empty, preview = news.ifEmpty { sample })
+        return Result.success()
+    }
+
+    private suspend fun items(series: List<Pair<SeriesEntity, Int>>) = series.mapIndexed { i, (s, news) ->
         // La primera se ve más grande en los tamaños de una sola serie.
-        val items = db.seriesDao().observeContinueReading(limit = ContinueWidget.MAX_SERIES).first().mapIndexed { i, series ->
-            WidgetItem(series.id, series.title, series.cover?.let { loadCover(it, width = if (i == 0) 480 else 320) })
-        }
-        val views = WidgetViews(context, items)
+        WidgetItem(s.id, s.title, s.cover?.let { loadCover(it, width = if (i == 0) 480 else 320) }, news)
+    }
+
+    private fun update(
+        providers: Map<out Class<out ContinueWidget>, WidgetLayout>,
+        items: List<WidgetItem>,
+        heading: Int,
+        emptyText: Int,
+        /** Con qué se enseña en el selector de widgets. */
+        preview: List<WidgetItem>,
+    ) {
+        val context = applicationContext
         val manager = AppWidgetManager.getInstance(context)
-        val all = views.all()
-        ContinueWidget.PROVIDERS.keys.forEach { manager.updateAppWidget(ComponentName(context, it), all) }
-        if (items.isNotEmpty() && manager.lacksPreviews(context)) {
-            ContinueWidget.PROVIDERS.forEach { (provider, layout) ->
+        val all = WidgetViews(context, items, heading, emptyText).all()
+        providers.keys.forEach { manager.updateAppWidget(ComponentName(context, it), all) }
+        if (preview.isNotEmpty() && manager.lacksPreviews(context)) {
+            val views = WidgetViews(context, preview, heading, emptyText)
+            providers.forEach { (provider, layout) ->
                 manager.setWidgetPreview(ComponentName(context, provider), AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, views.render(layout))
             }
         }
-        return Result.success()
     }
 
     /** Portada reducida: los widgets tienen un límite de memoria para imágenes. */
