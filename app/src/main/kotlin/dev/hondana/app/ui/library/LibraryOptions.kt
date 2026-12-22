@@ -45,6 +45,7 @@ import dev.hondana.app.ui.label
 import dev.hondana.core.database.SeriesWithUnread
 import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingStatus
+import java.util.Locale
 
 // Hoja de opciones (filtros, orden, vista) y exploración por autores, formatos y géneros.
 
@@ -201,14 +202,7 @@ internal fun ExploreList(
     onPickGroup: (String) -> Unit,
     onBackToSeries: () -> Unit,
 ) {
-    val groups = remember(all, mode) {
-        val map = linkedMapOf<String, Int>()
-        for (item in all) {
-            val keys = exploreKeys(item, mode)
-            for (k in keys) map[k] = (map[k] ?: 0) + 1
-        }
-        map.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.lowercase() })
-    }
+    val groups = remember(all, mode) { exploreGroups(all, mode) }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -217,7 +211,7 @@ internal fun ExploreList(
             }
             HorizontalDivider()
         }
-        items(groups, key = { it.key }) { (name, count) ->
+        items(groups, key = { it.first }) { (name, count) ->
             ListItem(
                 headlineContent = { Text(name) },
                 trailingContent = { Badge { Text(count.toString()) } },
@@ -234,5 +228,36 @@ internal fun exploreKeys(item: SeriesWithUnread, mode: LibraryExplore): List<Str
     LibraryExplore.COLLECTIONS -> item.series.genres.split(',').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("Sin género") }
 }
 
-internal fun filterByExploreGroup(items: List<SeriesWithUnread>, mode: LibraryExplore, group: String): List<SeriesWithUnread> =
-    items.filter { group in exploreKeys(it, mode) }
+/**
+ * Forma comparable del nombre de un grupo. Los autores llegan escritos de varias maneras según el servidor
+ * («Eiichirou Oda», «ODA Eiichiro»): no cuentan el orden, las mayúsculas, los signos ni las vocales largas
+ * del japonés.
+ */
+internal fun exploreId(mode: LibraryExplore, name: String): String {
+    val plain = name.lowercase(Locale.ROOT).trim()
+    if (mode != LibraryExplore.AUTHORS) return plain
+    return plain.replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().split(' ')
+        .map { it.replace("ou", "o").replace("oo", "o").replace("uu", "u") }
+        .sorted()
+        .joinToString(" ")
+}
+
+/** Grupos con su número de series, de más a menos. Cada uno lleva el nombre tal como aparece la primera vez. */
+internal fun exploreGroups(items: List<SeriesWithUnread>, mode: LibraryExplore): List<Pair<String, Int>> {
+    val names = LinkedHashMap<String, String>()
+    val counts = LinkedHashMap<String, Int>()
+    for (item in items) {
+        for (name in exploreKeys(item, mode).distinctBy { exploreId(mode, it) }) {
+            val id = exploreId(mode, name)
+            names.getOrPut(id) { name }
+            counts[id] = (counts[id] ?: 0) + 1
+        }
+    }
+    return counts.map { (id, count) -> names.getValue(id) to count }
+        .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first.lowercase() })
+}
+
+internal fun filterByExploreGroup(items: List<SeriesWithUnread>, mode: LibraryExplore, group: String): List<SeriesWithUnread> {
+    val id = exploreId(mode, group)
+    return items.filter { item -> exploreKeys(item, mode).any { exploreId(mode, it) == id } }
+}
