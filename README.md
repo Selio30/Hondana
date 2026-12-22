@@ -13,9 +13,9 @@
 
 [Capturas](#capturas) · [Funciones](#funciones) · [Instalación](#instalación) · [Compilar](#compilar) · [Arquitectura](docs/ARQUITECTURA.md)
 
-<img src="docs/imagenes/cabecera.webp" alt="Estadísticas, lector de novelas, biblioteca, ficha de una serie y lector de manga">
-
 </div>
+
+<p align="center"><img src="docs/imagenes/cabecera.webp" alt="Estadísticas, lector de novelas, biblioteca, ficha de una serie y lector de manga"></p>
 
 **Hondana** (本棚, «estantería» en japonés) lee tus series desde **Kavita** y **Suwayomi-server**, funciona sin conexión y mantiene tu progreso al día en **MyAnimeList** y **AniList**. Hace en una sola app lo que antes hacían ReadEra y Mihon.
 
@@ -182,8 +182,7 @@ Van en `local.properties`, que nunca se sube al repositorio. En GitHub Actions s
 | `mal.clientId` | `MAL_CLIENT_ID` | Iniciar sesión en MyAnimeList. El cliente se crea en [su web](https://myanimelist.net/apiconfig) con la redirección `hondana://mal-auth` |
 | `anilist.clientId` | `ANILIST_CLIENT_ID` | Iniciar sesión en AniList. El cliente se crea en [su web](https://anilist.co/settings/developer) con la redirección `hondana://anilist-auth` |
 
-> [!IMPORTANT]
-> Todas las versiones se firman con la misma clave para poder actualizar la app sin desinstalarla. Si se pierde, la que esté instalada no podrá actualizarse.
+> **Importante:** todas las versiones se firman con la misma clave para poder actualizar la app sin desinstalarla. Si se pierde, la que esté instalada no podrá actualizarse.
 
 <details>
 <summary><b>Publicar una versión</b></summary>
