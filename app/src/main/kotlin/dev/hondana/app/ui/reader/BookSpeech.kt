@@ -9,10 +9,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.readium.navigator.media.tts.TtsNavigator
 import org.readium.navigator.media.tts.TtsNavigatorFactory
+import org.readium.navigator.media.tts.android.AndroidTtsEngine
 import org.readium.navigator.media.tts.android.AndroidTtsPreferences
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.util.Language
+import java.util.Locale
 
 /** Opciones del temporizador de apagado automático para lectura en voz alta. */
 enum class SleepTimer(val minutes: Int?, val label: String) {
@@ -30,6 +33,9 @@ data class SpeechUi(
     val speed: Double,
     val sleepTimer: SleepTimer = SleepTimer.OFF,
     val sleepRemainingSec: Int? = null,
+    /** Voces que se pueden elegir para este libro y la elegida (null = la predeterminada del móvil). */
+    val voices: List<SpeechVoice> = emptyList(),
+    val voice: String? = null,
 )
 
 /**
@@ -37,7 +43,12 @@ data class SpeechUi(
  * Incluye temporizador de apagado automático y parada al fin de capítulo.
  */
 @OptIn(ExperimentalReadiumApi::class)
-class BookSpeech(private val app: Application, private val scope: CoroutineScope) {
+class BookSpeech(
+    private val app: Application,
+    private val scope: CoroutineScope,
+    /** Avisos para el usuario mientras lee. */
+    private val onNotice: (String) -> Unit = {},
+) {
 
     private val _ui = MutableStateFlow<SpeechUi?>(null)
     val ui: StateFlow<SpeechUi?> = _ui
@@ -46,13 +57,16 @@ class BookSpeech(private val app: Application, private val scope: CoroutineScope
     /** Frase que se está leyendo, o null si no hay lectura en curso. */
     val utterance: StateFlow<Locator?> = _utterance
 
-    private var navigator: TtsNavigator<*, AndroidTtsPreferences, *, *>? = null
+    private var navigator: TtsNavigator<*, AndroidTtsPreferences, *, AndroidTtsEngine.Voice>? = null
     private var jobs: List<Job> = emptyList()
     private var timerJob: Job? = null
     private var chapterHref: String? = null
 
-    /** Empieza a leer desde [from] (o el principio). Devuelve un mensaje de error si no es posible. */
-    suspend fun start(publication: Publication, from: Locator?, speed: Double): String? {
+    /**
+     * Empieza a leer desde [from] (o el principio), con la voz [voice] si el móvil la tiene.
+     * Devuelve un mensaje de error si no es posible.
+     */
+    suspend fun start(publication: Publication, from: Locator?, speed: Double, voice: String?): String? {
         stop()
         val factory = TtsNavigatorFactory(app, publication) ?: return "Este libro no se puede leer en voz alta"
         val listener = object : TtsNavigator.Listener {
@@ -63,7 +77,10 @@ class BookSpeech(private val app: Application, private val scope: CoroutineScope
         navigator = nav
         chapterHref = from?.href?.removeFragment()?.toString()
         SpeechService.start(app, nav.asMedia3Player())
-        _ui.value = SpeechUi(playing = true, speed = speed)
+        // También las del idioma del móvil, por si el libro dice estar en otro.
+        val voices = speechVoices(nav.voices, setOf(speechLanguage(publication), Locale.getDefault().language))
+        _ui.value = SpeechUi(playing = true, speed = speed, voices = voices, voice = voices.firstOrNull { it.id == voice }?.id)
+        nav.submitPreferences(preferences())
         jobs = listOf(
             scope.launch {
                 nav.location.collect { loc ->
@@ -79,8 +96,11 @@ class BookSpeech(private val app: Application, private val scope: CoroutineScope
             },
             scope.launch {
                 nav.playback.collect { playback ->
-                    if (playback.state is TtsNavigator.State.Ended) stop()
-                    else _ui.value = _ui.value?.copy(playing = playback.playWhenReady)
+                    when (playback.state) {
+                        is TtsNavigator.State.Ended -> stop()
+                        is TtsNavigator.State.Failure -> recover()
+                        else -> _ui.value = _ui.value?.copy(playing = playback.playWhenReady)
+                    }
                 }
             },
         )
@@ -120,9 +140,34 @@ class BookSpeech(private val app: Application, private val scope: CoroutineScope
     fun next() { navigator?.skipToNextUtterance() }
 
     fun setSpeed(speed: Double) {
-        val nav = navigator ?: return
-        nav.submitPreferences(AndroidTtsPreferences(speed = speed))
         _ui.value = _ui.value?.copy(speed = speed)
+        navigator?.submitPreferences(preferences())
+    }
+
+    /** Cambia de voz y repite con ella la frase actual. null = la predeterminada del móvil. */
+    fun setVoice(id: String?) {
+        _ui.value = _ui.value?.copy(voice = id)
+        val nav = navigator ?: return
+        nav.submitPreferences(preferences())
+        nav.play()
+    }
+
+    private fun preferences(): AndroidTtsPreferences {
+        val ui = _ui.value
+        val voice = ui?.voices?.firstOrNull { it.id == ui.voice } ?: return AndroidTtsPreferences(speed = ui?.speed)
+        val language = Language(voice.language)
+        return AndroidTtsPreferences(language = language, speed = ui.speed, voices = mapOf(language to AndroidTtsEngine.Voice.Id(voice.id)))
+    }
+
+    /** Si la voz elegida falla (sin internet, sin descargar), se sigue con la del móvil; si falla esa, se para. */
+    private fun recover() {
+        if (_ui.value?.voice != null) {
+            onNotice("Esa voz no está disponible ahora: sigo con la del móvil")
+            setVoice(null)
+        } else {
+            onNotice("El móvil no ha podido leer en voz alta")
+            stop()
+        }
     }
 
     fun stop() {
