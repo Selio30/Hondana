@@ -94,7 +94,7 @@ Fases posteriores: `:source:local` (EPUB/CBZ/PDF del dispositivo), `:reader:imag
 | Serialización | kotlinx.serialization |
 | Imágenes | Coil 3 con el mismo OkHttp (cabeceras de autenticación por fuente) |
 | Persistencia | Room · DataStore · credenciales cifradas con Android Keystore |
-| Trabajo en segundo plano | WorkManager (descargas, cola de sincronización, comprobación de novedades) |
+| Trabajo en segundo plano | JobScheduler (descargas) · WorkManager (cola de sincronización, comprobación de novedades) |
 | EPUB | Readium Kotlin Toolkit 3.4 (fase 2) |
 
 ### 3.4 Modelo de datos (Room)
@@ -115,6 +115,8 @@ Desde la versión 3 de la base de datos (migración automática 2→3), `series`
 Desde la versión 5 (4→5, también automática), `series.volumeCover` guarda la portada del volumen que se está leyendo. La calcula `VolumeCovers` al refrescar, al guardar progreso y al marcar capítulos; solo si se leen volúmenes enteros (EPUB o tomos sin capítulos sueltos). Orden de prioridad: `customCover`, `volumeCover`, `coverUrl`.
 
 El orden de lectura no lo da el SQL sino `ReadingOrder`: los especiales de Kavita van al final, los capítulos sin tomo detrás de los que lo tienen y, si la numeración es corrida, manda el número.
+
+La versión 6 (5→6, automática) añade `download_queue(position, chapterId, error)`, la cola de descargas (§5).
 
 ### 3.5 Sincronización de progreso
 
@@ -191,10 +193,23 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - Suwayomi con autenticación `SIMPLE_LOGIN`: la app usa la mutación GraphQL `login` (JWT con `accessToken` + `refreshToken`), compatible también con `UI_LOGIN`.
 - Detalles internos (IPs, puertos, usuarios) en `docs/HOMELAB.local.md`, que no se sube al repositorio.
 
+### 4.6 Buscador (manga-add)
+
+`manga-add` es un servicio propio del homelab que busca una obra en las fuentes en español de Suwayomi, comprueba que las imágenes se descargan de verdad, ordena las fuentes (España primero), evita duplicados y encola los capítulos. `MangaFinder` es su cliente: Hondana no repite nada de eso.
+
+- **Sesión**: `POST /login` con usuario y contraseña → cookie de 30 días. Si caduca se entra otra vez; si la contraseña falla no se insiste, porque el servicio bloquea la dirección tras varios intentos.
+- **Buscar**: `POST /anadir` (`modo=elegir`) lanza la búsqueda (20–70 s) y `GET /candidatos` dice cómo va o enseña las fichas. **Añadir**: `POST /elegir` con la ficha, `/anadir` (`modo=auto`) para que elija el servidor o `/novela_anadir`; `GET /trabajo` cuenta el progreso.
+- El servicio contesta con páginas web: `FinderPages` las lee con jsoup. Si se cambia su diseño hay que revisarlo ahí; los tests llevan una copia de cada página.
+- Solo se enseña lo pedido desde la app: el servicio guarda también la última búsqueda hecha desde su web.
+
 ## 5. Descargas offline
 
-- Un trabajo único de WorkManager por capítulo (`download-{id}`), como mucho 2 a la vez, reintentos exponenciales. Red: solo Wi-Fi (por defecto) o cualquiera, según Ajustes; además exige almacenamiento suficiente.
-- Manga: las páginas se guardan como **imágenes sueltas** (`0001.webp`, `0002.jpg`…) en la carpeta del capítulo. Se descargan primero en `{capítulo}.part` y se renombra al terminar, así una descarga interrumpida se reanuda sin repetir páginas y nunca queda un capítulo a medias marcado como descargado. Se prefirió a CBZ porque el lector las abre directamente sin descomprimir.
+- **Cola en la base de datos** (`download_queue`, §3.4): lo pendiente, su orden y por qué falló cada cosa. La pausa se guarda en los ajustes. Nada de esto depende de que la app siga viva.
+- **`DownloadRunner`** vacía la cola, de 1 a 4 capítulos a la vez según Ajustes, y recoge lo que se añada mientras tanto. Tres intentos por capítulo; si no hay manera, pregunta al servidor (`ping`): si está caído, sus capítulos se quedan pendientes y se reintenta más tarde; si responde, el fallo es de ese capítulo y se sigue con los demás.
+- **`DownloadJobs`** decide con qué se ejecuta. Con la app a la vista, una *transferencia iniciada por el usuario* (`DownloadJobService`, JobScheduler): sigue con la app cerrada, lleva su propio aviso y no tiene las cuotas de los trabajos normales, que desde Android 16 cortan también a WorkManager con servicio en primer plano. Android no deja empezarla en segundo plano, así que para los capítulos nuevos que se encuentran solos queda un trabajo de WorkManager (`DownloadWorker`), que la transferencia releva al abrir la app.
+- **`DownloadNotices`**: progreso con «Pausar» y «Cancelar todo», pausa y fallos. El permiso se pide con la primera descarga.
+- Red: solo Wi-Fi (por defecto) o cualquiera; además exige espacio libre. Cambiarlo se aplica a lo que ya está en cola.
+- Manga: las páginas se guardan como **imágenes sueltas** (`0001.webp`, `0002.jpg`…) en la carpeta del capítulo. Se descargan primero en `{capítulo}.part` y se renombra al terminar, así una descarga interrumpida se reanuda sin repetir páginas (cada una se escribe aparte y se renombra, para no dar por buena una cortada) y nunca queda un capítulo a medias marcado como descargado. Se prefirió a CBZ porque el lector las abre directamente sin descomprimir.
 - LN: el **EPUB** original de Kavita (`book.epub`).
 - Ruta: `Android/data/dev.hondana.app/files/downloads/{servidor}/{serie}/{capítulo}`; se borra al desinstalar.
 - El lector usa la copia local si existe (`downloadedPath`), con o sin red; el progreso hecho offline va a `sync_queue` como siempre.
@@ -224,6 +239,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 | **6 · Lo mejor de Mihon y ReadEra** ✅ | Zonas de toque, páginas apaisadas, categorías y estados, novedades, historial, citas, búsqueda, estadísticas, copia, carpeta vigilada, bloqueo | Todo lo que se echaba de menos de ambas |
 | **7 · Paridad completa** ✅ | AMOLED puro, ficha renovada, filtros/marcadores/swipe/lotes, perfiles/orientación/auto-scroll, fuentes y pie EPUB, ilustraciones, PDF nativo, cola de descargas y copias automáticas | Sustituto completo de Mihon + ReadEra |
 | **8 · Calidad y seguimiento** ✅ | AniList, fin de volumen LN, Baseline Profiles, Kavita como fuente principal, `strings.xml`, tests de Room/ViewModels, Lint y Dependabot | Más rápida, mantenible y con dos trackers |
+| **9 · Buscar y descargar** ✅ | Buscador manga-add, cola de descargas persistente y en segundo plano, solo Android 16+ | No hace falta salir de la app para añadir una serie |
 
 ## 8. Estado de la fase 1
 
@@ -300,6 +316,13 @@ Revisión directa de Mihon y ReadEra en dispositivo físico para completar la pa
 - **Volver tras un salto** (§2.3) y portadas sin la API key de Kavita (§6).
 - **Arranque**: `MainActivity` quita el lector de Readium que Android restaura sin libro tras cerrar el proceso.
 - **Explorar por autores** junta las distintas formas de escribir un nombre japonés (`exploreId`).
+
+### Fase 9
+
+- **Buscar y añadir** con manga-add (§4.6) y **descargas** rehechas (§5).
+- **Android 16 como mínimo** (`minSdk 36`): la app es para un solo móvil con Android 17, así que no hay código para versiones anteriores. Los tests con Robolectric simulan Android 16 y necesitan Java 21.
+- **Zona de la cámara** en el lector de manga: desde Android 15 el sistema ignora `layoutInDisplayCutoutMode`, así que se aparta el contenido con los *insets*.
+- **Explorar por autores**: tampoco cuenta el nombre en japonés entre paréntesis.
 
 ## 13. Cómo compilar
 
