@@ -43,6 +43,8 @@ class DownloadRunnerTest {
         override suspend fun retryFailed() = items.update { l -> l.map { it.copy(error = null) } }
         override suspend fun remove(chapterId: Long) = items.update { l -> l.filter { it.chapterId != chapterId } }
         override suspend fun clear() { items.value = emptyList() }
+        override suspend fun all() = error("no se usa")
+        override suspend fun insertAll(items: List<DownloadQueueEntity>) = error("no se usa")
     }
 
     @Test fun `vacía la cola en orden sin pasarse del límite`() = runTest {

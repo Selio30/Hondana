@@ -58,6 +58,12 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.hondana.app.data.QueueItem
 import dev.hondana.core.database.ChapterEntity
 import org.koin.compose.viewmodel.koinViewModel
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.VerticalAlignBottom
+import androidx.compose.material.icons.filled.VerticalAlignTop
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 
 /** Descargas en curso: las de este móvil y, si hay un servidor que descarga por su cuenta, las suyas. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -131,7 +137,8 @@ fun DownloadsScreen(
                 queue = queue,
                 paused = paused,
                 onRetry = { scope.launch { downloads.enqueue(listOf(it)) } },
-                onCancel = { scope.launch { downloads.cancel(it) } },
+                onCancel = { chapters -> scope.launch { chapters.forEach { downloads.cancel(it) } } },
+                onMove = { chapters, first -> scope.launch { downloads.move(chapters.map { it.id }, first) } },
                 modifier = Modifier.padding(padding),
             )
         }
@@ -151,7 +158,8 @@ private fun PhoneQueue(
     queue: List<QueueItem>,
     paused: Boolean,
     onRetry: (ChapterEntity) -> Unit,
-    onCancel: (ChapterEntity) -> Unit,
+    onCancel: (List<ChapterEntity>) -> Unit,
+    onMove: (List<ChapterEntity>, first: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier.fillMaxSize()) {
@@ -193,17 +201,53 @@ private fun PhoneQueue(
                 trailingContent = {
                     Row {
                         if (entry.state is DownloadState.Failed) {
-                            IconButton(onClick = { onRetry(entry.chapter) }) {
+                            IconButton(onClick = { onRetry(entry.chapter) }, modifier = Modifier.size(40.dp)) {
                                 Icon(Icons.Default.Refresh, stringResource(R.string.reintentar))
                             }
                         }
-                        IconButton(onClick = { onCancel(entry.chapter) }) {
+                        IconButton(onClick = { onCancel(listOf(entry.chapter)) }, modifier = Modifier.size(40.dp)) {
                             Icon(Icons.Default.Close, stringResource(R.string.cancelar))
                         }
+                        QueueMenu(
+                            series = { queue.filter { it.chapter.seriesId == entry.chapter.seriesId }.map { it.chapter } },
+                            chapter = entry.chapter,
+                            onMove = onMove,
+                            onCancel = onCancel,
+                        )
                     }
                 },
             )
         }
         item { Spacer(Modifier.height(88.dp)) }
+    }
+}
+
+/** Cambiar el orden: un capítulo suelto o su serie entera. */
+@Composable
+private fun QueueMenu(
+    series: () -> List<ChapterEntity>,
+    chapter: ChapterEntity,
+    onMove: (List<ChapterEntity>, first: Boolean) -> Unit,
+    onCancel: (List<ChapterEntity>) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+
+    @Composable
+    fun Option(text: Int, icon: ImageVector, action: () -> Unit) = DropdownMenuItem(
+        text = { Text(stringResource(text)) },
+        leadingIcon = { Icon(icon, null) },
+        onClick = {
+            open = false
+            action()
+        },
+    )
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.MoreVert, stringResource(R.string.mas_opciones)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Option(R.string.bajar_antes_este_capitulo, Icons.Default.KeyboardArrowUp) { onMove(listOf(chapter), true) }
+            Option(R.string.bajar_antes_esta_serie, Icons.Default.VerticalAlignTop) { onMove(series(), true) }
+            Option(R.string.dejar_esta_serie_para_el_final, Icons.Default.VerticalAlignBottom) { onMove(series(), false) }
+            Option(R.string.cancelar_esta_serie, Icons.Default.DeleteSweep) { onCancel(series()) }
+        }
     }
 }

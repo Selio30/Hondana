@@ -508,6 +508,10 @@
     </plurals>
     <string name="buscar_en_hondana">Buscar en Hondana</string>
     <string name="el_enlace_no_dice_el_titulo">Ese enlace no dice de qué obra es: escribe el título</string>
+    <string name="bajar_antes_este_capitulo">Bajar antes este capítulo</string>
+    <string name="bajar_antes_esta_serie">Bajar antes esta serie</string>
+    <string name="dejar_esta_serie_para_el_final">Dejar esta serie para el final</string>
+    <string name="cancelar_esta_serie">Cancelar esta serie</string>
     <plurals name="capitulos_nuevos">
         <item quantity="one">%d capítulo nuevo</item>
         <item quantity="many">%d capítulos nuevos</item>

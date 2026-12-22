@@ -94,6 +94,15 @@ class DownloadRepository(
         files.deletePartial(chapter)
     }
 
+    /** Baja estos capítulos antes que los demás ([first]) o después de todos, sin cambiar el orden entre ellos. */
+    suspend fun move(chapterIds: Collection<Long>, first: Boolean) {
+        val ids = chapterIds.toHashSet()
+        queue.reorder { items ->
+            val (moved, rest) = items.partition { it.chapterId in ids }
+            if (first) moved + rest else rest + moved
+        }
+    }
+
     suspend fun cancelAll() {
         queue.clear()
         settings.setDownloadsPaused(false)
