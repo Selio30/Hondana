@@ -22,6 +22,7 @@ import dev.hondana.app.ui.LockScreen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.commitNow
 import androidx.lifecycle.lifecycleScope
 import android.widget.Toast
 import dev.hondana.app.data.LocalLibrary
@@ -39,6 +40,7 @@ import dev.hondana.app.ui.reader.VolumeKeys
 import dev.hondana.app.ui.theme.HondanaTheme
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
+import org.readium.r2.navigator.epub.EpubNavigatorFragment
 
 /** FragmentActivity: el lector EPUB (Readium) es un Fragment incrustado en Compose. */
 class MainActivity : FragmentActivity() {
@@ -51,10 +53,20 @@ class MainActivity : FragmentActivity() {
     private val progress: ProgressRepository by inject()
     private var security = SecurityPrefs()
 
+    /**
+     * Si Android cerró la app con un libro abierto, al volver recrea el lector de Readium, pero sin libro:
+     * no puede funcionar y acababa cerrando la app. La pantalla crea el suyo en cuanto abre el libro.
+     */
+    private fun removeRestoredReaders() {
+        val readers = supportFragmentManager.fragments.filterIsInstance<EpubNavigatorFragment>()
+        if (readers.isNotEmpty()) supportFragmentManager.commitNow { readers.forEach(::remove) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Antes de super.onCreate: Android recrea aquí los fragmentos guardados.
         supportFragmentManager.fragmentFactory = BookFragmentFactory
         super.onCreate(savedInstanceState)
+        removeRestoredReaders()
         enableEdgeToEdge()
         val hasDeepLink = intent?.action == LibraryUpdates.ACTION_OPEN_UPDATES ||
             intent?.action == ContinueWidget.ACTION_CONTINUE ||
