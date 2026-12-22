@@ -68,11 +68,34 @@ class ContinueWidgetTest {
         assertEquals(12, ContinueWidget.MAX_SERIES)
     }
 
+    @Test fun `el diseño es el mismo con cuatro o cinco columnas y filas altas o bajas`() {
+        val many = items(12)
+        for (row in listOf(85, 98, 112)) {
+            for (two in listOf(145, 172, 200)) assertEquals("2×1 en $two×$row", 3, show(many, two, row).covers().size)
+            for (wide in listOf(225, 290, 376)) assertEquals("barra en $wide×$row", 1, show(many, wide, row).covers().size)
+        }
+    }
+
     @Test fun `con pocas series las portadas no se ensanchan`() {
         val full = show(items(3), 370, 200).covers()
         val one = show(items(1), 370, 200).covers()
         assertEquals(1, one.size)
         assertEquals(full.first().width, one.first().width)
+    }
+
+    @Test fun `la barra pequeña enseña dos o tres portadas a partes iguales`() {
+        val three = show(items(5), 176, 88).covers()
+        assertEquals(3, three.size)
+        assertTrue("más altas que anchas", three.all { it.height > it.width })
+        val two = show(items(2), 176, 88).covers()
+        assertEquals(2, two.size)
+        assertEquals("los huecos no quedan vacíos", two[0].width, two[1].width)
+        assertTrue(two[0].width > three[0].width)
+    }
+
+    @Test fun `la barra pequeña con una sola serie dice cuál es`() {
+        val one = show(items(1), 176, 88)
+        assertEquals("Serie número 1 con título largo", one.all().filterIsInstance<TextView>().single { it.id == R.id.title }.text.toString())
     }
 
     @Test fun `la barra lleva la portada al lado del título`() {

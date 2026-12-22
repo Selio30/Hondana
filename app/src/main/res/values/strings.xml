@@ -4,6 +4,7 @@
     <string name="widget_continue_empty">Lo que empieces a leer aparecerá aquí</string>
     <string name="widget_continue_description">Las últimas series que has leído, para continuar con un toque. Se adapta al estirarlo.</string>
     <string name="widget_small_title">Seguir leyendo (pequeño)</string>
+    <string name="widget_strip_title">Seguir leyendo (barra pequeña)</string>
     <string name="widget_bar_title">Seguir leyendo (barra)</string>
     <string name="widget_large_title">Seguir leyendo (grande)</string>
     <string name="seguir_leyendo_x">Seguir leyendo %1$s</string>
