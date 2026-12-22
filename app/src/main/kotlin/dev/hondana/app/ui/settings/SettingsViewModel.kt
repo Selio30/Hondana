@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import dev.hondana.app.data.MangaFinder
 
 data class SettingsState(
     val form: ServerSettings = ServerSettings(),
@@ -65,6 +66,7 @@ class SettingsViewModel(
     private val aniList: AniListTracker,
     private val aniListLogin: AniListLoginCoordinator,
     private val downloads: DownloadRepository,
+    private val finder: MangaFinder,
     private val backup: Backup,
     private val localFolder: LocalFolder,
     private val db: HondanaDatabase,
@@ -149,9 +151,11 @@ class SettingsViewModel(
         settings.save(_state.value.form)
         _state.update { it.copy(status = "Probando conexión…") }
         val active = sources.sources.first { list -> list.size == expectedSources() }
-        val report = active.map { source ->
-            source.ping().fold({ "✓ ${source.name}: conectado" }, { "✗ ${source.name}: ${it.userMessage()}" })
-        }.joinToString("\n")
+        val checks = active.map { it.name to it.ping() } +
+            if (finder.configured.first()) listOf("Buscador" to finder.check()) else emptyList()
+        val report = checks.joinToString("\n") { (name, result) ->
+            result.fold({ "✓ $name: conectado" }, { "✗ $name: ${it.userMessage()}" })
+        }
         _state.update { it.copy(status = report.ifEmpty { "No hay servidores configurados" }) }
     }
 

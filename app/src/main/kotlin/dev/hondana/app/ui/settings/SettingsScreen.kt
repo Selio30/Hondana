@@ -353,6 +353,11 @@ private fun ServersSection(state: SettingsState, vm: SettingsViewModel) {
     Field(stringResource(R.string.usuario_vacio_si_no_hay_autenticacion), f.suwayomiUser, autofill = ContentType.Username) { v -> vm.edit { it.copy(suwayomiUser = v) } }
     Field(stringResource(R.string.contrasena), f.suwayomiPassword, secret = true, autofill = ContentType.Password) { v -> vm.edit { it.copy(suwayomiPassword = v) } }
 
+    SectionLabel(stringResource(R.string.buscador_manga_add))
+    Field(stringResource(R.string.url), f.finderUrl) { v -> vm.edit { it.copy(finderUrl = v) } }
+    Field(stringResource(R.string.usuario), f.finderUser, autofill = ContentType.Username) { v -> vm.edit { it.copy(finderUser = v) } }
+    Field(stringResource(R.string.contrasena), f.finderPassword, secret = true, autofill = ContentType.Password) { v -> vm.edit { it.copy(finderPassword = v) } }
+
     val autofill = LocalAutofillManager.current
     Button(
         onClick = { autofill?.commit(); vm.saveAndTest() },

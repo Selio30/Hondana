@@ -26,6 +26,7 @@ import okhttp3.OkHttpClient
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
+import dev.hondana.app.data.MangaFinder
 
 class HondanaApp : Application(), SingletonImageLoader.Factory {
 
@@ -48,13 +49,13 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
         get<CoroutineScope>().launch {
             get<SettingsRepository>().autoBackup.distinctUntilChanged().collect { get<AutoBackup>().schedule(it) }
         }
-        // Series de Suwayomi en la biblioteca: al arrancar se aplica el ajuste; al cambiarlo se refresca
         // «Solo wifi» se aplica también a lo que ya está en la cola.
         get<CoroutineScope>().launch {
             get<SettingsRepository>().downloads.map { it.onlyWifi }.distinctUntilChanged().drop(1).collect {
                 runCatchingCancellable { get<DownloadRepository>().restart() }
             }
         }
+        // Series de Suwayomi en la biblioteca: al arrancar se aplica el ajuste; al cambiarlo se refresca
         // (volver a mostrarlas necesita saber cuáles siguen en Suwayomi).
         get<CoroutineScope>().launch {
             var first = true
@@ -78,8 +79,9 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
     /** Coil usa el mismo OkHttp y añade la autenticación de la fuente a la que pertenece cada imagen. */
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         val sources: SourceManager = get()
+        val finder: MangaFinder = get()
         val client = get<OkHttpClient>().newBuilder()
-            .addInterceptor { chain -> chain.proceed(sources.authorizeImage(chain.request())) }
+            .addInterceptor { chain -> chain.proceed(finder.authorizeImage(sources.authorizeImage(chain.request()))) }
             .build()
         return ImageLoader.Builder(context)
             .components {

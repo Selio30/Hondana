@@ -75,13 +75,17 @@ import dev.hondana.app.ui.series.OrganizeSheet
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun LibraryScreen(
     onOpenSeries: (Long) -> Unit,
     onContinue: (seriesId: Long, chapterId: Long) -> Unit,
-    @Suppress("UNUSED_PARAMETER") onOpenSettings: () -> Unit,
+    onFind: (title: String) -> Unit,
     vm: LibraryViewModel = koinViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -194,8 +198,21 @@ fun LibraryScreen(
                                 Icon(Icons.AutoMirrored.Filled.Sort, stringResource(R.string.ordenar_filtrar_y_vista))
                             }
                         }
-                        IconButton(onClick = { openFiles.launch(LOCAL_FILE_TYPES) }) {
-                            Icon(Icons.Outlined.FileOpen, stringResource(R.string.abrir_archivo_del_movil_epub_cbz))
+                        Box {
+                            var adding by remember { mutableStateOf(false) }
+                            IconButton(onClick = { adding = true }) { Icon(Icons.Default.Add, stringResource(R.string.anadir)) }
+                            DropdownMenu(adding, { adding = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.buscar_manga_o_novela)) },
+                                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                                    onClick = { adding = false; onFind("") },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.abrir_archivo_del_movil_epub_cbz)) },
+                                    leadingIcon = { Icon(Icons.Outlined.FileOpen, null) },
+                                    onClick = { adding = false; openFiles.launch(LOCAL_FILE_TYPES) },
+                                )
+                            }
                         }
                     },
                 )
@@ -277,6 +294,18 @@ fun LibraryScreen(
                 if (state.noSources) {
                     Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
                         Text(stringResource(R.string.configura_kavita_o_suwayomi_en_mas))
+                    }
+                    return@PullToRefreshBox
+                }
+
+                if (state.query.isNotBlank() && state.series.isEmpty()) {
+                    Column(
+                        Modifier.fillMaxSize().padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(stringResource(R.string.no_hay_x_en_tu_biblioteca, state.query.trim()))
+                        Button(onClick = { onFind(state.query.trim()) }) { Text(stringResource(R.string.buscar_para_descargar)) }
                     }
                     return@PullToRefreshBox
                 }

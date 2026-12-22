@@ -56,6 +56,8 @@ import dev.hondana.app.data.DownloadRunner
 import dev.hondana.app.data.DownloadStarter
 import dev.hondana.app.data.isServerDown
 import kotlinx.coroutines.flow.first
+import dev.hondana.app.data.MangaFinder
+import dev.hondana.app.ui.finder.FinderViewModel
 
 const val MAL_REDIRECT_URI = "hondana://mal-auth"
 
@@ -82,6 +84,7 @@ val appModule = module {
     single { ReadingTracker(get<HondanaDatabase>().readingLogDao(), get()) }
     single { Backup(androidContext(), get(), get()) }
     single { AutoBackup(androidContext(), get(), get()) }
+    single { MangaFinder(get(), get()) }
     single { ChapterDownloader(androidContext(), get(), get(), get(), get()) }
     single {
         val settings = get<SettingsRepository>()
@@ -109,6 +112,7 @@ val appModule = module {
     single { TrackRepository(get(), listOf(get<MalTracker>(), get<AniListTracker>())) }
 
     viewModelOf(::LibraryViewModel)
+    viewModelOf(::FinderViewModel)
     viewModelOf(::UpdatesViewModel)
     viewModelOf(::HistoryViewModel)
     viewModelOf(::QuotesViewModel)

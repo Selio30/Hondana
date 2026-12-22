@@ -22,11 +22,15 @@ data class ServerSettings(
     val suwayomiPassword: String = "",
     /** NONE, BASIC_AUTH o LOGIN (SIMPLE_LOGIN/UI_LOGIN del servidor). */
     val suwayomiAuth: String = "LOGIN",
+    /** Buscador de mangas del homelab (manga-add). */
+    val finderUrl: String = "",
+    val finderUser: String = "",
+    val finderPassword: String = "",
 )
 
 /**
- * Configuración de servidores y preferencias. La API key de Kavita y la contraseña de Suwayomi se
- * guardan cifradas con [SecretCipher] (Android Keystore); el resto va en claro.
+ * Configuración de servidores y preferencias. La API key de Kavita y las contraseñas se guardan cifradas con
+ * [SecretCipher] (Android Keystore); el resto va en claro.
  */
 class SettingsRepository(private val context: Context, private val cipher: SecretCipher) {
 
@@ -37,6 +41,9 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
             suwayomiUrl = p[SUWA_URL].orEmpty(),
             suwayomiUser = p[SUWA_USER].orEmpty(),
             suwayomiPassword = p[SUWA_PASS]?.let(cipher::decrypt).orEmpty(),
+            finderUrl = p[FINDER_URL].orEmpty(),
+            finderUser = p[FINDER_USER].orEmpty(),
+            finderPassword = p[FINDER_PASS]?.let(cipher::decrypt).orEmpty(),
             suwayomiAuth = p[SUWA_AUTH] ?: "LOGIN",
         )
     }
@@ -113,13 +120,6 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         }
     }
 
-    /** Copias de seguridad automáticas programadas. */
-    val autoBackup: Flow<AutoBackupPrefs> = context.settingsStore.data.map { p ->
-        p[AUTO_BACKUP]?.let { runCatchingCancellable { json.decodeFromString(AutoBackupPrefs.serializer(), it) }.getOrNull() } ?: AutoBackupPrefs()
-    }
-
-    suspend fun saveAutoBackup(prefs: AutoBackupPrefs) {
-        context.settingsStore.edit { it[AUTO_BACKUP] = json.encodeToString(AutoBackupPrefs.serializer(), prefs) }
     /** Cola de descargas en pausa. Aparte de [DownloadPrefs] para que no viaje en las copias de seguridad. */
     val downloadsPaused: Flow<Boolean> = context.settingsStore.data.map { it[DOWNLOADS_PAUSED] ?: false }
 
@@ -134,6 +134,13 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         return first
     }
 
+    /** Copias de seguridad automáticas programadas. */
+    val autoBackup: Flow<AutoBackupPrefs> = context.settingsStore.data.map { p ->
+        p[AUTO_BACKUP]?.let { runCatchingCancellable { json.decodeFromString(AutoBackupPrefs.serializer(), it) }.getOrNull() } ?: AutoBackupPrefs()
+    }
+
+    suspend fun saveAutoBackup(prefs: AutoBackupPrefs) {
+        context.settingsStore.edit { it[AUTO_BACKUP] = json.encodeToString(AutoBackupPrefs.serializer(), prefs) }
     }
 
     suspend fun save(s: ServerSettings) {
@@ -144,6 +151,9 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
             p.putOrRemove(SUWA_USER, s.suwayomiUser)
             p.putSecretOrRemove(SUWA_PASS, s.suwayomiPassword)
             p.putOrRemove(SUWA_AUTH, s.suwayomiAuth)
+            p.putOrRemove(FINDER_URL, s.finderUrl)
+            p.putOrRemove(FINDER_USER, s.finderUser)
+            p.putSecretOrRemove(FINDER_PASS, s.finderPassword)
         }
     }
 
@@ -191,6 +201,9 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         val SUWA_URL = stringPreferencesKey("suwayomi_url")
         val SUWA_USER = stringPreferencesKey("suwayomi_user")
         val SUWA_PASS = stringPreferencesKey("suwayomi_password")
+        val FINDER_URL = stringPreferencesKey("finder_url")
+        val FINDER_USER = stringPreferencesKey("finder_user")
+        val FINDER_PASS = stringPreferencesKey("finder_password")
         val SUWA_AUTH = stringPreferencesKey("suwayomi_auth")
         val BOOK = stringPreferencesKey("book_reader")
         val DOWNLOAD_WIFI = booleanPreferencesKey("download_only_wifi")
@@ -201,9 +214,9 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         val SECURITY = stringPreferencesKey("security_prefs")
         val APP = stringPreferencesKey("app_prefs")
         val DOWNLOADS = stringPreferencesKey("download_prefs")
+        val DOWNLOADS_PAUSED = booleanPreferencesKey("downloads_paused")
+        val NOTIFICATIONS_ASKED = booleanPreferencesKey("notifications_asked")
         val AUTO_BACKUP = stringPreferencesKey("auto_backup_prefs")
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }
 }
-        val DOWNLOADS_PAUSED = booleanPreferencesKey("downloads_paused")
-        val NOTIFICATIONS_ASKED = booleanPreferencesKey("notifications_asked")
