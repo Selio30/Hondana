@@ -11,11 +11,12 @@ fun Throwable.isOffline(): Boolean = generateSequence(this) { it.cause }.any {
     it is UnknownHostException || it is ConnectException || it is NoRouteToHostException || it is SocketTimeoutException
 }
 
-/** ¿El servidor está caído o reiniciándose? También si contesta por él el proxy («HTTP 502 Bad Gateway»). */
+/** ¿El servidor está caído o reiniciándose? También si contesta por él el proxy («HTTP 502 Bad Gateway») o si corta la conexión sin contestar. */
 fun Throwable.isServerDown(): Boolean =
-    isOffline() || generateSequence(this) { it.cause }.any { GATEWAY_ERROR.containsMatchIn(it.message.orEmpty()) }
+    isOffline() || generateSequence(this) { it.cause }.any { NO_ANSWER.containsMatchIn(it.message.orEmpty()) }
 
-private val GATEWAY_ERROR = Regex("\\bHTTP 50[234]\\b")
+/** Lo segundo es de OkHttp. Un EOFException a secas no vale: también lo da un archivo a medias. */
+private val NO_ANSWER = Regex("\\bHTTP 50[234]\\b|unexpected end of stream on ")
 
 /** Mensaje legible para mostrar al usuario en lugar del texto técnico de la excepción. */
 fun Throwable.userMessage(fallback: String = "Ha ocurrido un error"): String = when {
