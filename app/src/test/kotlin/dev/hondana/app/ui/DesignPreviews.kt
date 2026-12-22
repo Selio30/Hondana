@@ -6,40 +6,71 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.os.Looper
-import android.view.View.MeasureSpec
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.Configuration
+import androidx.work.WorkManager
+import coil3.EventListener
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.imageDecoderEnabled
+import coil3.map.Mapper
+import coil3.request.ErrorResult
+import coil3.request.ImageRequest
+import coil3.request.NullRequestDataException
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
 import dev.hondana.app.data.AppPrefs
+import dev.hondana.app.data.LibraryDisplay
+import dev.hondana.app.data.LibraryPrefs
 import dev.hondana.app.data.PlainCipher
 import dev.hondana.app.data.SecretCipher
 import dev.hondana.app.data.ServerSettings
 import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.ThemeMode
 import dev.hondana.app.di.appModule
+import dev.hondana.app.ui.downloads.DownloadsScreen
+import dev.hondana.app.ui.feed.QuotesScreen
 import dev.hondana.app.ui.series.SeriesScreen
 import dev.hondana.app.ui.series.SeriesViewModel
 import dev.hondana.app.ui.series.TrackDetails
 import dev.hondana.app.ui.settings.SettingsScreen
+import dev.hondana.app.ui.stats.StatsScreen
 import dev.hondana.app.ui.theme.HondanaTheme
+import dev.hondana.core.database.AnnotationEntity
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.core.database.ReadingLogEntity
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.database.TrackLinkEntity
 import dev.hondana.core.model.MediaKind
 import dev.hondana.tracker.anilist.AniListTokenStore
 import dev.hondana.tracker.mal.MalTokenStore
 import dev.hondana.tracker.mal.MalTokens
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okio.Path.Companion.toOkioPath
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -58,12 +89,15 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.IOException
+import java.net.URI
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import okio.Path as OkioPath
+import dev.hondana.core.model.PublicationStatus
 
 /**
  * Dibuja las pantallas con datos inventados en `app/build/previews`, para ver cómo quedan sin el móvil. No comprueba
- * nada, así que solo se ejecuta con la variable de entorno `HONDANA_PREVIEWS=1`. Las que cargan
- * datos después de abrirse (la ficha) hay que lanzarlas de una en una: tras la primera, Compose deja de recomponer.
+ * nada, así que solo se ejecuta con la variable de entorno `HONDANA_PREVIEWS=1`.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -73,8 +107,12 @@ class DesignPreviews {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val series = 1L
 
+    /** Portadas que aún se están cargando. */
+    private val images = AtomicInteger()
+
     @Before fun setUp() {
         assumeTrue("solo con HONDANA_PREVIEWS=1", System.getenv("HONDANA_PREVIEWS") == "1")
+        runCatching { WorkManager.initialize(context, Configuration.Builder().build()) } // en la app lo hace HondanaApp; aquí vale el de la primera prueba
         startKoin {
             allowOverride(true)
             androidContext(context)
@@ -100,64 +138,178 @@ class DesignPreviews {
             )
         }
         runBlocking {
-            get().get<SettingsRepository>().save(
-                ServerSettings(kavitaUrl = "https://kavita.ejemplo.com", kavitaApiKey = "clave", suwayomiUrl = "https://suwayomi.ejemplo.com", suwayomiUser = "yo", suwayomiPassword = "x", finderUrl = "https://buscador.ejemplo.com", finderUser = "yo", finderPassword = "x"),
+            SingletonImageLoader.setUnsafe(
+                ImageLoader.Builder(context).allowHardware(false).imageDecoderEnabled(false) // en el PC no hay imágenes de hardware ni ImageDecoder
+                    .components { add(Mapper<String, OkioPath> { data, _ -> if (data.startsWith("file:")) File(URI(data)).toOkioPath() else null }) }
+                    .eventListener(object : EventListener() {
+                        override fun onStart(request: ImageRequest) { images.incrementAndGet() }
+                        override fun onCancel(request: ImageRequest) { images.decrementAndGet() }
+                        override fun onSuccess(request: ImageRequest, result: SuccessResult) { images.decrementAndGet() }
+                        override fun onError(request: ImageRequest, result: ErrorResult) { if (result.throwable !is NullRequestDataException) images.decrementAndGet() }
+                    }).build(),
             )
-            val db = get().get<HondanaDatabase>()
-            db.seriesDao().insert(
-                SeriesEntity(
-                    id = series, sourceId = "local", remoteId = "1", title = "Berserk", kind = MediaKind.MANGA, coverUrl = cover(), authors = "Kentaro Miura",
-                    genres = "Acción, Fantasía, Drama", summary = "Guts, un guerrero marcado, busca venganza en un mundo de demonios.",
-                ),
-            )
-            db.chapterDao().insertAll(
-                (1..380).map {
-                    ChapterEntity(seriesId = series, sourceId = "local", remoteId = "$it", title = "Capítulo $it", number = it.toFloat(), volume = null, pageCount = 20, isRead = it <= 364, lastPageRead = 0)
-                },
-            )
-            val synced = System.currentTimeMillis() - 5 * 60_000
-            db.trackLinkDao().upsert(TrackLinkEntity(series, "mal", 2, "READING", 364, 41, 9, synced, "Berserk", null, null))
-            db.trackLinkDao().upsert(TrackLinkEntity(series, "anilist", 30002, "READING", 364, 41, 0, synced, "Berserk", null, null))
+            get().get<SettingsRepository>().run { save(ServerSettings()); saveLibrary(LibraryPrefs()) } // los ajustes sobreviven de una prueba a otra
+            seed(get().get<HondanaDatabase>())
         }
     }
 
+    private fun configureServers() = runBlocking {
+        get().get<SettingsRepository>().save(
+            ServerSettings(kavitaUrl = "https://kavita.ejemplo.com", kavitaApiKey = "clave", suwayomiUrl = "https://suwayomi.ejemplo.com", suwayomiUser = "yo", suwayomiPassword = "x", finderUrl = "https://buscador.ejemplo.com", finderUser = "yo", finderPassword = "x"),
+        )
+    }
+
+    private suspend fun seed(db: HondanaDatabase) {
+        val now = System.currentTimeMillis()
+        val hour = 3_600_000L
+        SAMPLES.forEachIndexed { i, sample ->
+            val id = i + 1L
+            db.seriesDao().insert(
+                SeriesEntity(
+                    id = id, sourceId = if (i == 0) "local" else "kavita", remoteId = "$id", title = sample.title, authors = sample.author, coverUrl = cover(i, sample.title),
+                    kind = if (sample.novel) MediaKind.LIGHT_NOVEL else MediaKind.MANGA, genres = "Aventura, Fantasía, Drama, Misterio", favorite = i == 1, adult = i == 0, status = if (i == 0) PublicationStatus.ONGOING else PublicationStatus.UNKNOWN,
+                    summary = "Tras años de guerra, un viajero sin nombre recorre un mundo en ruinas en busca de la ciudad que nadie recuerda.",
+                    lastReadAtEpochMs = if (sample.read > 0) now - (i * 7 + 1) * hour else null, detailsSyncedAtEpochMs = now, addedAtEpochMs = now - i * hour,
+                ),
+            )
+            db.chapterDao().insertAll(
+                (1..sample.total).map { n ->
+                    ChapterEntity(
+                        seriesId = id, sourceId = "kavita", remoteId = "$id-$n", title = if (sample.novel) "Volumen $n" else "Capítulo $n", number = n.toFloat(),
+                        volume = if (sample.novel) n.toFloat() else null, pageCount = 20, isRead = n <= sample.read, lastPageRead = if (n == sample.read + 1) 8 else 0,
+                        readAtEpochMs = if (n == sample.read) now - (i * 7 + 1) * hour else null, uploadedAtEpochMs = now - (sample.total - n) * 7 * 24 * hour,
+                        fetchedAtEpochMs = if (n > sample.total - sample.new) now - (i * 9 + 2) * hour else null, downloadedPath = if (n in sample.read + 1..sample.read + 3) "/x" else null,
+                    )
+                },
+            )
+            val today = java.time.LocalDate.now().toEpochDay()
+            repeat(14) { d -> if ((d * 7 + i * 5) % 4 != 0 && i < 6) db.readingLogDao().upsert(ReadingLogEntity(today - d, id, (300_000L + (d * 31 + i * 17) % 40 * 45_000L), 40 + d * 3)) }
+        }
+        val read = db.chapterDao().forSeries(2).first { it.isRead }
+        listOf(
+            Triple("highlight", "Nadie recuerda el nombre de la ciudad porque nadie volvió para contarlo.", 0xFFFFEB3B.toInt()),
+            Triple("highlight", "La ceniza no pesa: lo que pesa es saber de qué era.", 0xFF80CBC4.toInt()),
+            Triple("bookmark", "El puente roto", null),
+        ).forEachIndexed { i, (kind, text, color) ->
+            db.annotationDao().insert(AnnotationEntity(chapterId = read.id, kind = kind, locator = "{}", text = text, color = color, note = if (i == 0) "Comparar con el final" else null, createdAtEpochMs = now - i * hour))
+        }
+        val synced = now - 5 * 60_000
+        db.trackLinkDao().upsert(TrackLinkEntity(series, "mal", 2, "READING", SAMPLES[0].read, 0, 9, synced, SAMPLES[0].title, null, null))
+        db.trackLinkDao().upsert(TrackLinkEntity(series, "anilist", 30002, "READING", SAMPLES[0].read, 0, 0, synced, SAMPLES[0].title, null, null))
+    }
+
+    private class Sample(val title: String, val author: String, val read: Int, val total: Int, val new: Int = 0, val novel: Boolean = false)
+
     @After fun tearDown() = stopKoin()
 
-    private fun cover(): String {
-        val file = File(context.cacheDir, "portada.png")
-        Bitmap.createBitmap(300, 450, Bitmap.Config.ARGB_8888).also { b ->
-            Canvas(b).drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 300f, 450f, Color.rgb(120, 25, 35), Color.rgb(25, 20, 45), Shader.TileMode.CLAMP) })
+    /** Portada inventada: un paisaje de colores con el título. */
+    private fun cover(index: Int, title: String): String {
+        val file = File(context.cacheDir, "portada$index.png")
+        val (w, h) = 400f to 600f
+        Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888).also { b ->
+            val canvas = Canvas(b)
+            val hue = index * 47f % 360
+            fun color(s: Float, v: Float, shift: Float = 0f) = Color.HSVToColor(floatArrayOf((hue + shift) % 360, s, v))
+            canvas.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, h, color(0.75f, 0.28f), color(0.55f, 0.85f, 30f), Shader.TileMode.CLAMP) })
+            canvas.drawCircle(w * (0.3f + index % 3 * 0.2f), h * 0.52f, 80f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color(0.18f, 0.98f, 40f) })
+            for (layer in 0..2) {
+                val path = Path().apply {
+                    moveTo(0f, h)
+                    for (x in 0..8) lineTo(w * x / 8, h * (0.62f + layer * 0.11f) + (if ((x + layer + index) % 2 == 0) -38f else 26f))
+                    lineTo(w, h); close()
+                }
+                canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color(0.8f, 0.34f - layer * 0.1f) })
+            }
+            val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = Color.WHITE; textSize = 46f; typeface = Typeface.DEFAULT_BOLD }
+            title.split(' ').chunked(2).take(3).forEachIndexed { i, words -> canvas.drawText(words.joinToString(" "), 24f, 146f + i * 50f, text) }
             file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         return file.toURI().toString()
     }
 
-    /** [ready]: ya han llegado los datos que se quieren ver. */
-    private fun shoot(name: String, height: Int = 869, ready: () -> Boolean = { true }, content: @Composable () -> Unit) {
+    /**
+     * Los fotogramas se dan aquí a mano: con el reloj de la pantalla, Compose solo recompone en la primera prueba.
+     * [ready]: ya han llegado los datos que se quieren ver.
+     */
+    private fun shoot(name: String, height: Int = PhoneScreen.HEIGHT, dark: Boolean = true, ready: () -> Boolean = { true }, before: () -> Unit = {}, content: @Composable () -> Unit) {
+        before()
         RuntimeEnvironment.setQualifiers("+h${height}dp")
-        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        val activity = controller.get()
-        activity.setContent { HondanaTheme(AppPrefs(themeMode = ThemeMode.DARK)) { Surface { content() } } }
-        fun frames(count: Int) = repeat(count) {
-            shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS)
-            Thread.sleep(25)
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val clock = BroadcastFrameClock()
+        val scope = CoroutineScope(Dispatchers.Main + clock + SupervisorJob())
+        val recomposer = Recomposer(scope.coroutineContext)
+        scope.launch { recomposer.runRecomposeAndApplyChanges() }
+        val view = ComposeView(activity).apply {
+            setParentCompositionContext(recomposer)
+            setContent { HondanaTheme(AppPrefs(themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT)) { Surface(Modifier.fillMaxSize()) { content() } } }
         }
-        repeat(20) { if (!ready()) frames(10) }
+        val phone = PhoneScreen(activity.resources.displayMetrics.density)
+        view.setOnApplyWindowInsetsListener { _, _ -> phone.insets } // las barras y las esquinas del móvil, no las del simulador
+        activity.setContentView(view)
+        var time = 0L
+        fun frames(count: Int) = repeat(count) {
+            time += 16_000_000
+            Snapshot.sendApplyNotifications()
+            clock.sendFrame(time)
+            shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS)
+            Thread.sleep(6)
+        }
         frames(30)
-        val view = activity.window.decorView
-        view.measure(MeasureSpec.makeMeasureSpec(view.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(view.height, MeasureSpec.EXACTLY))
-        view.layout(0, 0, view.width, view.height)
-        shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
-        val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
-        File("build/previews").apply { mkdirs() }.resolve("$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        controller.pause().stop().destroy()
+        val root = activity.window.decorView
+        val picture = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        // Aquí la pantalla solo se mide al dibujarla, y hasta entonces las listas no piden sus portadas.
+        repeat(4) {
+            view.dispatchApplyWindowInsets(phone.insets)
+            root.draw(Canvas(picture))
+            frames(15)
+            repeat(30) { if (!ready() || images.get() > 0) frames(10) }
+        }
+        root.draw(Canvas(picture))
+        val shown = if (height == PhoneScreen.HEIGHT) phone.frame(picture, dark) else picture
+        File("build/previews").apply { mkdirs() }.resolve("$name.png").outputStream().use { shown.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        scope.cancel()
     }
 
-    @Test fun ajustes() = shoot("ajustes") { SettingsScreen(onBack = {}, onLinkLibrary = {}) }
+    private fun home(tab: HomeTab): @Composable () -> Unit {
+        OpenRequests.tab.value = tab
+        return { HondanaNavHost() }
+    }
 
-    @Test fun servidores() = shoot("servidores", height = 1500) { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "SERVERS") }
+    @Test fun biblioteca() = shoot("inicio-biblioteca", ready = { OpenRequests.tab.value == null }, content = home(HomeTab.LIBRARY))
 
-    @Test fun biblioteca() = shoot("biblioteca", height = 1100) { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "LIBRARY") }
+    @Test fun novedades() = shoot("inicio-novedades", ready = { OpenRequests.tab.value == null }, content = home(HomeTab.UPDATES))
+
+    @Test fun historial() = shoot("inicio-historial", ready = { OpenRequests.tab.value == null }, content = home(HomeTab.HISTORY))
+
+    @Test fun fichaCapitulos() {
+        val vm = get().get<SeriesViewModel> { parametersOf(series) }
+        shoot("ficha-capitulos", height = 2100, ready = { vm.state.value.series != null }) { SeriesScreen(seriesId = series, onBack = {}, onRead = { _, _ -> }, vm = vm) }
+    }
+
+    @Test fun bibliotecaLista() = shoot("biblioteca-lista", ready = { OpenRequests.tab.value == null }, before = { show(LibraryDisplay.LIST) }, content = home(HomeTab.LIBRARY))
+
+    @Test fun bibliotecaCompacta() = shoot("biblioteca-compacta", ready = { OpenRequests.tab.value == null }, before = { show(LibraryDisplay.COMPACT) }, content = home(HomeTab.LIBRARY))
+
+    private fun show(display: LibraryDisplay) = runBlocking { get().get<SettingsRepository>().saveLibrary(LibraryPrefs(display = display, showContinue = false)) }
+
+    @Test fun bibliotecaClara() = shoot("clara-biblioteca", dark = false, ready = { OpenRequests.tab.value == null }, content = home(HomeTab.LIBRARY))
+
+    @Test fun fichaClara() {
+        val vm = get().get<SeriesViewModel> { parametersOf(series) }
+        shoot("clara-ficha", dark = false, ready = { vm.state.value.series != null }) { SeriesScreen(seriesId = series, onBack = {}, onRead = { _, _ -> }, vm = vm) }
+    }
+
+    @Test fun estadisticas() = shoot("estadisticas") { StatsScreen(onBack = {}) }
+
+    @Test fun citas() = shoot("citas") { QuotesScreen(onBack = {}, onOpen = { _, _, _ -> }) }
+
+    @Test fun descargasVacia() = shoot("descargas-vacia") { DownloadsScreen(onBack = {}) }
+
+    @Test fun ajustes() = shoot("ajustes", before = ::configureServers) { SettingsScreen(onBack = {}, onLinkLibrary = {}) }
+
+    @Test fun servidores() = shoot("servidores", height = 1500, before = ::configureServers) { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "SERVERS") }
+
+    @Test fun ajustesBiblioteca() = shoot("ajustes-biblioteca", height = 1100) { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "LIBRARY") }
 
     @Test fun apariencia() = shoot("apariencia") { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "APPEARANCE") }
 
@@ -170,7 +322,7 @@ class DesignPreviews {
 
     @Test fun lector() = shoot("lector") { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "READER") }
 
-    @Test fun descargas() = shoot("descargas") { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "DOWNLOADS") }
+    @Test fun ajustesDescargas() = shoot("descargas") { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "DOWNLOADS") }
 
     @Test fun datos() = shoot("datos") { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "DATA") }
 
@@ -185,5 +337,16 @@ class DesignPreviews {
             val ui by vm.track.collectAsState()
             links["mal"]?.let { TrackDetails(it, "MyAnimeList", latestChapter = 380, ui = ui, vm = vm, onUnlinked = {}) }
         }
+    }
+
+    private companion object {
+        val SAMPLES = listOf(
+            Sample("El último faro", "Marta Quiroga", read = 82, total = 96, new = 2), Sample("Ceniza y sal", "Iván Rueda", read = 14, total = 40),
+            Sample("La ciudad sin nombre", "Noa Ferrer", read = 5, total = 12, novel = true), Sample("Bajo la luna roja", "Teo Salas", read = 120, total = 122, new = 1),
+            Sample("Guardianes del norte", "Lía Montes", read = 33, total = 210), Sample("Cuaderno de tormentas", "Hugo Prat", read = 2, total = 8, novel = true),
+            Sample("Hijos del trueno", "Ada Vela", read = 0, total = 64, new = 3), Sample("El jardín de hierro", "Bruno Lago", read = 0, total = 25),
+            Sample("Niebla", "Carla Oses", read = 7, total = 7, novel = true), Sample("Trece campanas", "Leo Mira", read = 0, total = 31),
+            Sample("Mareas de cristal", "Eva Soler", read = 0, total = 18), Sample("La herrera", "Pau Rius", read = 0, total = 52),
+        )
     }
 }
