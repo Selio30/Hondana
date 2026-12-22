@@ -192,16 +192,17 @@ class SeriesViewModel(
 
     fun refresh() = viewModelScope.launch {
         status.value = true to null
-        val error = runCatchingCancellable { repo.refresh(seriesId) }.exceptionOrNull()?.let { e ->
-            if (e.isOffline()) "Sin conexión: se muestran los datos guardados" else e.userMessage()
-        }
-        status.value = false to error
+        // Las sesiones están en el móvil: el seguimiento sale ya, sin esperar al servidor. Si no, al llegar empuja los capítulos.
         val loggedIn = tracks.loggedIn()
         val selected = selectedTracker.value.takeIf { it in loggedIn } ?: loggedIn.firstOrNull() ?: TrackRepository.MAL
         selectedTracker.value = selected
         _track.update {
             it.copy(loggedIn = loggedIn.isNotEmpty(), available = loggedIn.map { id -> id to tracks.nameOf(id) }, selected = selected)
         }
+        val error = runCatchingCancellable { repo.refresh(seriesId) }.exceptionOrNull()?.let { e ->
+            if (e.isOffline()) "Sin conexión: se muestran los datos guardados" else e.userMessage()
+        }
+        status.value = false to error
         // Trae el estado de cada tracker por si se cambió desde la web; sin red se queda el guardado.
         loggedIn.forEach { id -> runCatchingCancellable { tracks.refresh(id, seriesId) } }
     }
