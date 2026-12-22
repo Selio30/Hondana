@@ -11,6 +11,8 @@
     <!-- Descargas que siguen con la app cerrada, como transferencia iniciada por el usuario. -->
     <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Instalar las versiones nuevas de la propia app, con la confirmación de Android. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Lectura en voz alta en segundo plano (servicio multimedia con notificación). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -65,6 +67,13 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- En otro proceso: enseña el informe cuando el de la app ha fallado. -->
+        <activity
+            android:name=".CrashActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:process=":crash" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -164,6 +173,9 @@
             android:exported="false" />
         <receiver
             android:name=".data.NewChapterActionReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".data.AppUpdateReceiver"
             android:exported="false" />
 
         <service

@@ -65,6 +65,7 @@ import dev.hondana.app.ui.link.LinkLibraryViewModel
 import dev.hondana.tracker.anilist.AniListCatalog
 import dev.hondana.app.data.SharedText
 import dev.hondana.tracker.anilist.Catalog
+import dev.hondana.app.data.AppUpdater
 
 const val MAL_REDIRECT_URI = "hondana://mal-auth"
 
@@ -120,6 +121,7 @@ val appModule = module {
     single<Catalog> { AniListCatalog(get()) }
     single { LibraryLinker(get(), get(), get(), load = get<SeriesRepository>()::refresh) }
     single { SharedText(get(), get()) }
+    single { AppUpdater(androidContext(), get(), get(), get()) }
 
     viewModelOf(::LibraryViewModel)
     viewModelOf(::FinderViewModel)

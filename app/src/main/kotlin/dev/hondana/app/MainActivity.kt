@@ -51,6 +51,19 @@ import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import dev.hondana.app.data.Shared
 import dev.hondana.app.data.SharedText
 import dev.hondana.app.ui.FinderRoute
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import dev.hondana.app.data.CrashReports
 
 /** FragmentActivity: el lector EPUB (Readium) es un Fragment incrustado en Compose. */
 class MainActivity : FragmentActivity() {
@@ -115,6 +128,7 @@ class MainActivity : FragmentActivity() {
                 val locked by AppLock.locked.collectAsStateWithLifecycle()
                 Box(Modifier.fillMaxSize()) {
                     HondanaNavHost()
+                    PendingCrash()
                     when (locked) {
                         true -> LockScreen(onUnlocked = AppLock::unlocked)
                         null -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
@@ -231,4 +245,25 @@ class MainActivity : FragmentActivity() {
             lifecycleScope.launch { aniListLogin.complete(uri) }
         }
     }
+}
+
+/** La app falló sin estar a la vista (al buscar capítulos nuevos, por ejemplo): se cuenta al volver a abrirla. */
+@Composable
+private fun PendingCrash() {
+    val context = LocalContext.current
+    val reports = remember { CrashReports(context.applicationContext) }
+    var show by remember { mutableStateOf(reports.pending() != null) }
+    if (!show) return
+    fun close() {
+        reports.markSeen()
+        show = false
+    }
+    AlertDialog(
+        onDismissRequest = ::close,
+        icon = { Icon(Icons.Default.BugReport, null) },
+        title = { Text(stringResource(R.string.hondana_se_ha_cerrado)) },
+        text = { Text(stringResource(R.string.puedes_compartir_el_informe)) },
+        confirmButton = { TextButton(onClick = { close(); context.startActivity(reports.shareIntent()) }) { Text(stringResource(R.string.compartir_informe)) } },
+        dismissButton = { TextButton(onClick = ::close) { Text(stringResource(R.string.cerrar)) } },
+    )
 }

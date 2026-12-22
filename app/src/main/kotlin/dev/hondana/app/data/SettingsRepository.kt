@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+import androidx.datastore.preferences.core.longPreferencesKey
 
 internal val Context.settingsStore by preferencesDataStore("settings")
 
@@ -172,6 +173,19 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
     }
 
     /** Cifra los secretos que una versión anterior guardó en claro. Se llama al arrancar la app. */
+    /** Clave de GitHub para buscar versiones nuevas de la app; vacía si no hay. */
+    val updateToken: Flow<String> = context.settingsStore.data.map { it[GITHUB_TOKEN]?.let(cipher::decrypt).orEmpty() }
+
+    suspend fun saveUpdateToken(token: String) {
+        context.settingsStore.edit { it.putSecretOrRemove(GITHUB_TOKEN, token) }
+    }
+
+    suspend fun lastUpdateCheck(): Long = context.settingsStore.data.first()[LAST_UPDATE_CHECK] ?: 0L
+
+    suspend fun saveLastUpdateCheck(at: Long) {
+        context.settingsStore.edit { it[LAST_UPDATE_CHECK] = at }
+    }
+
     suspend fun encryptLegacySecrets() {
         context.settingsStore.edit { p ->
             for (key in listOf(KAVITA_KEY, SUWA_PASS)) {
@@ -204,6 +218,8 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         val FINDER_URL = stringPreferencesKey("finder_url")
         val FINDER_USER = stringPreferencesKey("finder_user")
         val FINDER_PASS = stringPreferencesKey("finder_password")
+        val GITHUB_TOKEN = stringPreferencesKey("github_token")
+        val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val SUWA_AUTH = stringPreferencesKey("suwayomi_auth")
         val BOOK = stringPreferencesKey("book_reader")
         val DOWNLOAD_WIFI = booleanPreferencesKey("download_only_wifi")

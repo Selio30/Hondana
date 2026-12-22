@@ -82,8 +82,9 @@ import dev.hondana.app.ui.canLock
 import org.koin.androidx.compose.koinViewModel
 import java.text.DateFormat
 import java.util.Date
+import androidx.compose.material.icons.filled.Info
 
-private enum class SettingsSection(
+internal enum class SettingsSection(
     val title: String,
     val subtitle: String,
     val icon: ImageVector,
@@ -96,13 +97,20 @@ private enum class SettingsSection(
     DOWNLOADS("Descargas", "Wi-Fi, auto-descarga, adelantar, retención y espacio", Icons.Default.Download, "descargas wifi borrar espacio cache limite concurrencia"),
     DATA("Datos y copias", "Carpeta vigilada y copias automáticas", Icons.Default.Storage, "copia backup restaurar carpeta local pdf cbz epub"),
     SECURITY("Seguridad", "Bloqueo con huella/PIN y pantalla segura", Icons.Default.Security, "seguridad bloqueo huella pin recientes capturas"),
+    ABOUT("Acerca de Hondana", "Versión, actualizaciones e informe de fallos", Icons.Default.Info, "version actualizar novedades github fallo error informe acerca"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onLinkLibrary: () -> Unit, vm: SettingsViewModel = koinViewModel()) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onLinkLibrary: () -> Unit,
+    /** Sección por la que abrir (nombre de [SettingsSection]); vacío = la lista. */
+    initialSection: String = "",
+    vm: SettingsViewModel = koinViewModel(),
+) {
     val state by vm.state.collectAsStateWithLifecycle()
-    var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
+    var section by rememberSaveable { mutableStateOf(SettingsSection.entries.firstOrNull { it.name == initialSection }) }
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
 
@@ -187,6 +195,7 @@ fun SettingsScreen(onBack: () -> Unit, onLinkLibrary: () -> Unit, vm: SettingsVi
                         SettingsSection.SERVERS -> ServersSection(state, vm, onLinkLibrary)
                         SettingsSection.DOWNLOADS -> DownloadsSection(state, vm)
                         SettingsSection.DATA -> DataSection(state, vm)
+                        SettingsSection.ABOUT -> AboutSection()
                         SettingsSection.SECURITY -> SecuritySection(state, vm)
                     }
                 }
@@ -556,7 +565,7 @@ private fun SecuritySection(state: SettingsState, vm: SettingsViewModel) {
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
 }
 
@@ -575,7 +584,7 @@ private fun SwitchOption(title: String, subtitle: String?, checked: Boolean, onC
 }
 
 @Composable
-private fun Field(
+internal fun Field(
     label: String,
     value: String,
     placeholder: String? = null,

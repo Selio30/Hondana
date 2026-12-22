@@ -61,9 +61,14 @@ import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 import dev.hondana.app.ui.finder.FinderScreen
 import dev.hondana.app.ui.link.LinkLibraryScreen
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import dev.hondana.app.data.AppUpdater
+import dev.hondana.app.data.UpdateState
+import dev.hondana.app.ui.settings.SettingsSection
 
 @Serializable object LibraryRoute
-@Serializable object SettingsRoute
+@Serializable data class SettingsRoute(val section: String = "")
 @Serializable object LinkLibraryRoute
 @Serializable object DownloadsRoute
 
@@ -111,11 +116,14 @@ private fun HomeScreen(
     onRead: (seriesId: Long, chapterId: Long) -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenUpdate: () -> Unit,
     onOpenQuotes: () -> Unit,
     onOpenStats: () -> Unit,
     onFind: (title: String) -> Unit,
     settings: SettingsRepository = koinInject(),
+    updater: AppUpdater = koinInject(),
 ) {
+    val update by updater.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(HomeTab.LIBRARY) }
     val appPrefs by settings.app.collectAsStateWithLifecycle(initialValue = AppPrefs())
     LaunchedEffect(Unit) {
@@ -137,7 +145,7 @@ private fun HomeScreen(
                     NavigationBarItem(
                         selected = tab == t,
                         onClick = { tab = t },
-                        icon = { Icon(icon, null) },
+                        icon = { BadgedBox(badge = { if (t == HomeTab.MORE && update is UpdateState.Available) Badge() }) { Icon(icon, null) } },
                         label = { Text(label) },
                     )
                 }
@@ -181,6 +189,8 @@ private fun HomeScreen(
                         onQuotes = onOpenQuotes,
                         onStats = onOpenStats,
                         onSettings = onSettingsOrFallback(onOpenSettings),
+                        update = (update as? UpdateState.Available)?.release?.version,
+                        onUpdate = onOpenUpdate,
                     )
                 }
             }
@@ -224,7 +234,8 @@ fun HondanaNavHost() {
                 onOpenSeries = { nav.navigate(SeriesRoute(it)) },
                 onRead = { seriesId, chapterId -> nav.navigate(ReaderRoute(seriesId, chapterId)) },
                 onOpenDownloads = { nav.navigate(DownloadsRoute) },
-                onOpenSettings = { nav.navigate(SettingsRoute) },
+                onOpenSettings = { nav.navigate(SettingsRoute()) },
+                onOpenUpdate = { nav.navigate(SettingsRoute(SettingsSection.ABOUT.name)) },
                 onOpenQuotes = { nav.navigate(QuotesRoute) },
                 onOpenStats = { nav.navigate(StatsRoute) },
                 onFind = { nav.navigate(FinderRoute(it)) },
@@ -234,7 +245,7 @@ fun HondanaNavHost() {
             FinderScreen(
                 request = entry.toRoute<FinderRoute>(),
                 onBack = nav::popBackStack,
-                onOpenSettings = { nav.navigate(SettingsRoute) },
+                onOpenSettings = { nav.navigate(SettingsRoute()) },
             )
         }
         composable<DownloadsRoute> { DownloadsScreen(onBack = nav::popBackStack) }
@@ -244,7 +255,13 @@ fun HondanaNavHost() {
             })
         }
         composable<StatsRoute> { StatsScreen(onBack = nav::popBackStack) }
-        composable<SettingsRoute> { SettingsScreen(onBack = nav::popBackStack, onLinkLibrary = { nav.navigate(LinkLibraryRoute) }) }
+        composable<SettingsRoute> { entry ->
+            SettingsScreen(
+                onBack = nav::popBackStack,
+                onLinkLibrary = { nav.navigate(LinkLibraryRoute) },
+                initialSection = entry.toRoute<SettingsRoute>().section,
+            )
+        }
         composable<LinkLibraryRoute> { LinkLibraryScreen(onBack = nav::popBackStack) }
         composable<SeriesRoute> { entry ->
             val route = entry.toRoute<SeriesRoute>()
