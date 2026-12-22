@@ -1,92 +1,248 @@
+<div align="center">
+
+<img src="docs/imagenes/icono.png" width="104" alt="Icono de Hondana: tres libros en una balda">
+
 # Hondana
 
-Lector para **Android 16 o posterior** de **manga** y **novela ligera** para un homelab con **Kavita** y **Suwayomi-server**, sincronizado con **MyAnimeList** y **AniList**. Sustituye a ReadEra + Mihon en una sola app.
+**Tu manga y tus novelas ligeras en una sola app, conectada a tu homelab.**
 
-## Descargar
+[![Android CI](../../actions/workflows/android.yml/badge.svg)](../../actions/workflows/android.yml)
+![Android 16+](https://img.shields.io/badge/Android-16%2B-3DDC84?logo=android&logoColor=white)
+![Kotlin 2.5](https://img.shields.io/badge/Kotlin-2.5-7F52FF?logo=kotlin&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-Material_3-4285F4?logo=jetpackcompose&logoColor=white)
 
-- **Versión estable**: el APK está en [Releases](../../releases/latest).
-- **Última compilación**: en [Actions](../../actions/workflows/android.yml) → abre la última ejecución → artefacto `hondana-apk`.
-- **Resultados de los tests**: en cada ejecución de Actions, la pestaña *Resultados de tests* y el artefacto `informes-tests` (informe HTML por módulo).
+[Capturas](#capturas) · [Funciones](#funciones) · [Instalación](#instalación) · [Compilar](#compilar) · [Arquitectura](docs/ARQUITECTURA.md)
 
-Para publicar una versión: `git tag v0.8.0 && git push origin v0.8.0`. El workflow adjunta el APK firmado a la Release y escribe las notas con los cambios desde la versión anterior; si existe `.github/release-notes/<tag>.md`, su texto va delante.
+<img src="docs/imagenes/cabecera.webp" alt="Estadísticas, lector de novelas, biblioteca, ficha de una serie y lector de manga">
+
+</div>
+
+**Hondana** (本棚, «estantería» en japonés) lee tus series desde **Kavita** y **Suwayomi-server**, funciona sin conexión y mantiene tu progreso al día en **MyAnimeList** y **AniList**. Hace en una sola app lo que antes hacían ReadEra y Mihon.
+
+- **Una sola biblioteca** para lo que hay en tus servidores y en el móvil, sea manga o novela.
+- **Dos lectores a medida**: uno para manga y webtoon, y otro para novela ligera con lectura en voz alta.
+- **Pensada para leer sin conexión**: las descargas siguen con la app cerrada y el progreso se envía cuando vuelve la red.
+- **Busca y añade series** desde la propia app, y el servidor se encarga de descargarlas.
+- **Tuya**: claves cifradas en el móvil, bloqueo con huella y modo incógnito.
+
+## Capturas
+
+| Biblioteca | Ficha de la serie | Novedades | Filtros |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/imagenes/biblioteca.webp" width="180" alt="Biblioteca con «Seguir leyendo» en grande y la cuadrícula de portadas"> | <img src="docs/imagenes/ficha.webp" width="180" alt="Ficha de una serie con su avance y el botón para continuar"> | <img src="docs/imagenes/novedades.webp" width="180" alt="Capítulos nuevos agrupados por día y por serie"> | <img src="docs/imagenes/filtros.webp" width="180" alt="Filtros de la biblioteca para ocultar las series completadas y las +18"> |
+
+| Lector de manga | Lector de novela | Estadísticas | Tema claro |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/imagenes/lector-manga.webp" width="180" alt="Página de manga con la barra de páginas y los accesos rápidos"> | <img src="docs/imagenes/lector-novela.webp" width="180" alt="Página de una novela con los nombres de los personajes en color"> | <img src="docs/imagenes/estadisticas.webp" width="180" alt="Tiempo de lectura, racha y gráfico de los últimos 14 días"> | <img src="docs/imagenes/tema-claro.webp" width="180" alt="La biblioteca con el tema claro"> |
+
+<sub>Las series, las portadas y los textos de las capturas son inventados.</sub>
 
 ## Funciones
 
-- **Apariencia y privacidad**: tema Sistema/Claro/Oscuro, modo **negro puro (AMOLED)**, 6 paletas, acento dinámico extraído de la portada en la ficha, **modo incógnito** (pausa historial, estadísticas y sincronización), arranque directo al último libro y **Ajustes agrupados con iconos y buscador**, que dicen de un vistazo lo que hay puesto.
-- **Biblioteca unificada** de Kavita, Suwayomi y archivos del móvil: **«Seguir leyendo» en grande** con la portada del volumen por el que vas, lo que queda y el avance; búsqueda siempre a mano (título, autor, género), **estados de lectura**, **favoritos** y **categorías** en pestañas deslizables con contador. Vista en cuadrícula (columnas configurables), compacta, solo portada o lista enriquecida con progreso y acciones rápidas; avance sobre cada portada y distintivos de no leídos, descargados, locales y **servidor (`K`/`S`/`L`)**; filtros para **ocultar las completadas y las +18** (por su género, la clasificación de Kavita o tu propia marca), por fuente y por estado; exploración por autores, formatos y géneros (los de cada fuente, unificados en español); filtro MAL y orden por título, última lectura, no leídos, añadidas, novedades, nota MAL, total de capítulos o aleatorio; **selección múltiple** por pulsación larga.
-- **Buscar y añadir** series sin salir de la app con [manga-add](docs/ARQUITECTURA.md#46-buscador-manga-add), el buscador del homelab: se busca por título, se elige la ficha (con portada, fuente y capítulos) y el servidor la descarga y la completa con las demás fuentes, las de España primero. También añade novelas por título o enlace. Si algo no está en la biblioteca, se ofrece buscarlo. También se puede **compartir un título o un enlace** desde otra app (MyAnimeList, AniList, una web…).
-- **Ficha de serie**: la portada viaja desde la biblioteca hasta su cabecera, avance y botón grande para **continuar por donde ibas**, fila de 4 acciones rápidas (favorito, estado/categorías, MAL o TTS directo en novelas, notas/editar metadatos locales), sinopsis desplegable, chips de género clicables, buscador de capítulos, **barra rápida** en listas largas, **filtros y orden por serie** (predeterminables), marcadores de capítulo, **gestos al deslizar** configurables y selección múltiple en lote.
-- **Novedades e Historial**: Hondana busca capítulos nuevos cada X horas (solo con Wi-Fi, cargando, solo empezadas, categorías elegidas y saltando series terminadas) con un aviso por serie (portada, marcar como leído, descargar) y auto-descarga opcional; al buscarlos a mano cuenta el resultado. Pestaña con lo nuevo por día, con los capítulos de cada serie juntos, y otra con lo último leído.
-- **Lector de manga**: RTL, LTR, vertical y webtoon con **perfiles por serie** (modo, orientación, ajuste, doble página, recorte), **bloqueo de orientación**, *cutout*/notch, fondo Negro/Gris/Blanco/Automático, barra rápida de 4 iconos, deslizador en píldora, indicador de página persistente, **auto-scroll**, margen y **navegador vertical rápido** en webtoon, desplazamiento con zoom (*navigate pan*) y teclas de volumen invertibles. Zonas de toque, páginas apaisadas partidas/giradas, filtro de color, destello e-ink, aviso de capítulos que faltan y pulsación larga sobre una página (guardar, compartir, copiar o usar como portada).
-- **Lector de novela ligera** (Readium): **5 fuentes Google Fonts incluidas** (*Merriweather, Noto Serif, Alice, Comfortaa, Roboto*) + importación de `.ttf/.otf` propias, **grosor de fuente**, alineación/guionado, sangría y espaciado de párrafos, **dos columnas en horizontal**, **8 temas** con par rápido día/noche, **pie de página persistente** (progreso, marcas de capítulo, página, %, tiempo restante, reloj y batería), barra de brillo con modo Auto, **panel flotante** con vista previa en vivo, **visor de ilustraciones** con zoom, marcador rápido en esquina, **Traducir** y proveedor configurable de diccionario (*Auto, RAE, Wiktionary, Google, DeepL, Web*), citas con notas, búsqueda, notas al pie, **botón «Volver»** tras seguir un enlace o saltar a otra parte del libro, y **lectura en voz alta** desde lo que se ve en pantalla, con **voz a elegir** (se prueban sobre la propia frase) y **temporizador de apagado**.
-- **Citas y marcadores** de todos los libros en una sección, con búsqueda y exportación a Markdown.
-- **Estadísticas**: tiempo de lectura, rachas, gráfico de los últimos 14 días y series más leídas.
-- **Progreso** enviado al servidor y a **MyAnimeList** y **AniList** (los dos a la vista en la ficha, con estado, nota y avance; el tracker solo avanza). **Vincula toda la biblioteca de una vez**: propone cada serie en los dos servicios y tú eliges cuáles. Si no hay red, se guarda y se envía después.
-- **Fin de volumen** en novelas: al pasar de la última página, resumen con el progreso en la serie, tiempo de lectura, citas y marcadores, y acceso directo al siguiente volumen.
-- **Descargas offline** que **siguen con la app cerrada**, con aviso de progreso para pausarlas o cancelarlas. La **cola no se pierde** si Android cierra la app o se apaga el móvil, espera si el servidor está caído y dice por qué ha fallado un capítulo. La cola se puede **reordenar** por capítulo o por serie. Otra pestaña enseña **lo que está bajando el servidor**, por dónde va cada serie, y permite reanudarlo. Concurrencia configurable, **descarga anticipada** al leer, auto-descarga de nuevos capítulos, borrado automático conservando los últimos 1–5 leídos y respetando marcadores, límite de espacio y limpieza de caché.
-- **Archivos del móvil**: abre **EPUB, CBZ y PDF** (renderizado nativo con `PdfRenderer`) desde la biblioteca o con «Abrir con Hondana», con **re-vinculación** si un archivo desaparece. Una **carpeta vigilada** importa sola lo nuevo; las subcarpetas y el `ComicInfo.xml` de los CBZ agrupan los capítulos en su serie.
-- **Copia de seguridad v2** (retrocompatible con v1) de biblioteca, progreso, categorías, citas, notas, marcadores, perfiles, vínculos con MAL, estadísticas y ajustes (sin claves ni contraseñas), más **copias automáticas programadas** con retención de las últimas N copias.
-- **Bloqueo** con huella, cara o PIN del móvil, y contenido oculto en apps recientes.
-- **Widget «Seguir leyendo»** en cinco tamaños (pequeño, barra pequeña, barra, mediano y grande) que se adapta al estirarlo: de una serie a doce, para continuar con un toque. Y otro de **novedades**, con las series que tienen capítulos nuevos y cuántos son.
-- **Se actualiza sola** desde sus Releases de GitHub (con una clave de solo lectura, porque el repositorio es privado) y, si falla, guarda un **informe sin claves** para compartirlo.
-- **Credenciales cifradas** con Android Keystore (API key de Kavita, contraseñas de Suwayomi y del buscador, y sesión de MAL). Compatible con autorrelleno de Bitwarden. **HTTP sin cifrar solo en la red local** (LAN y Tailscale); fuera de casa, HTTPS.
+<details open>
+<summary><b>Biblioteca</b></summary>
 
-## Estado
+- **«Seguir leyendo»** en grande, con la portada del volumen por el que vas, lo que queda y el avance.
+- Vistas en **cuadrícula, compacta, solo portada o lista**, con columnas configurables, avance sobre cada portada y distintivos de no leídos, descargados y servidor (`K`/`S`/`L`).
+- **Filtros** por fuente, estado, seguimiento, descargas y favoritos, y para **ocultar las completadas y las +18** (por su género, la clasificación de Kavita o tu propia marca).
+- **Categorías** en pestañas deslizables, estados de lectura, favoritos y selección múltiple.
+- Orden por título, última lectura, no leídos, añadidas, novedades, nota, total de capítulos o aleatorio.
+- Exploración por autores, formatos y géneros, unificados en español aunque cada fuente los escriba a su manera.
 
-| Fase | Contenido | Estado |
-|------|-----------|--------|
-| 0 | Esqueleto, clientes Kavita/Suwayomi/MAL | ✅ |
-| 1 | Room offline-first, ficha de serie, lector de manga completo, progreso al servidor | ✅ |
-| 2 | Novela ligera: EPUB de Kavita con Readium | ✅ |
-| 3 | Sincronización automática con MyAnimeList | ✅ |
-| 4 | Descargas offline y credenciales cifradas | ✅ |
-| 5 | Pulido: doble página, recorte, filtros, e-ink, voz alta, diccionario, widget y archivos locales | ✅ |
-| 6 | Ideas de Mihon y ReadEra: zonas de toque, páginas apaisadas, categorías, novedades, citas, búsqueda, estadísticas, copia, carpeta vigilada y bloqueo | ✅ |
-| 7 | Paridad Mihon/ReadEra: AMOLED, ficha renovada, filtros/swipe/lotes, fuentes/pie/ilustraciones EPUB, PDF nativo, cola de descargas y copias automáticas | ✅ |
-| 8 | AniList, fin de volumen en novelas, Baseline Profiles, Kavita como fuente principal, textos en `strings.xml`, tests de Room y Lint en el CI | ✅ |
-| 9 | Buscar y añadir series con manga-add, descargas que no se pierden y siguen en segundo plano, descargas del servidor, vincular toda la biblioteca, solo Android 16+ | ✅ |
+</details>
 
-Diseño completo en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+<details>
+<summary><b>Ficha de la serie</b></summary>
+
+- La portada viaja desde la biblioteca hasta la cabecera, que toma su color.
+- Avance y botón grande para **continuar por donde ibas**.
+- Favorito, estado y categorías, seguimiento, notas y, en las novelas, escuchar.
+- Capítulos con páginas, fecha y descarga; buscador, barra rápida en listas largas, marcadores, gestos al deslizar y selección múltiple.
+- Filtros y orden propios de cada serie, que también se pueden dejar como predeterminados.
+
+</details>
+
+<details>
+<summary><b>Lector de manga</b></summary>
+
+- Lectura **de derecha a izquierda, de izquierda a derecha, vertical y webtoon**, con un perfil para cada serie.
+- Doble página, páginas apaisadas partidas o giradas, recorte de bordes y bloqueo de orientación.
+- Zonas de toque, teclas de volumen, desplazamiento automático y navegador vertical en webtoon.
+- Fondo a elegir, filtro de color y destello para pantallas de tinta electrónica.
+- Pulsación larga sobre una página para guardarla, compartirla, copiarla o usarla como portada.
+- Aviso cuando falta algún capítulo.
+
+</details>
+
+<details>
+<summary><b>Lector de novela ligera</b></summary>
+
+- Cinco fuentes incluidas (Merriweather, Noto Serif, Alice, Comfortaa y Roboto) y las que importes en `.ttf` u `.otf`.
+- Grosor, alineación, guionado, sangría, espaciado y dos columnas en horizontal, con vista previa en vivo.
+- **Ocho temas**, con un par rápido de día y noche.
+- **Pie de página** con el progreso, el tiempo que queda, el reloj y la batería.
+- **Lectura en voz alta** desde lo que se ve en pantalla, con voz a elegir y temporizador de apagado.
+- Citas con notas, marcadores, búsqueda, notas al pie, diccionario, traducción y visor de ilustraciones.
+- Botón «Volver» tras seguir un enlace, y resumen con acceso al siguiente al terminar un volumen.
+
+</details>
+
+<details>
+<summary><b>Novedades, historial y estadísticas</b></summary>
+
+- Busca capítulos nuevos cada cierto tiempo, con las condiciones que elijas: Wi-Fi, cargando, solo series empezadas o ciertas categorías.
+- **Un aviso por serie**, con su portada y botones para marcar como leído o descargar.
+- Historial con lo último leído de cada serie.
+- Tiempo de lectura, rachas, gráfico de los últimos 14 días y series más leídas.
+- Todas las citas y marcadores en una sección, con búsqueda y exportación a Markdown.
+
+</details>
+
+<details>
+<summary><b>Descargas</b></summary>
+
+- Siguen **con la app cerrada**, con un aviso para pausarlas o cancelarlas.
+- La cola no se pierde si Android cierra la app o se apaga el móvil, espera si el servidor está caído y explica por qué ha fallado un capítulo.
+- Se puede reordenar por capítulo o por serie.
+- Descarga anticipada al leer, descarga automática de lo nuevo, borrado de lo ya leído y límite de espacio.
+- Otra pestaña enseña **lo que está bajando el servidor** y permite reanudarlo.
+
+</details>
+
+<details>
+<summary><b>Seguimiento en MyAnimeList y AniList</b></summary>
+
+- Los dos a la vez y a la vista en la ficha, con estado, nota y avance.
+- El progreso se envía solo y nunca retrocede. Sin red, se guarda y se envía después.
+- **Vincula toda la biblioteca de una vez**: propone cada serie en los dos servicios y tú eliges cuáles.
+
+</details>
+
+<details>
+<summary><b>Buscar y añadir series</b></summary>
+
+- Con **manga-add**, el buscador del homelab: se busca por título, se elige la ficha y el servidor la descarga y la completa con las demás fuentes, las de España primero.
+- También añade novelas, por título o enlace.
+- Se puede **compartir con Hondana** un título o un enlace desde otra app.
+
+</details>
+
+<details>
+<summary><b>Archivos, copias y privacidad</b></summary>
+
+- Abre **EPUB, CBZ y PDF** del móvil, y una carpeta vigilada importa sola lo nuevo. Las subcarpetas y el `ComicInfo.xml` de los CBZ juntan los capítulos en su serie.
+- Copia de seguridad de toda la biblioteca, sin claves ni contraseñas, a mano o programada.
+- Claves cifradas con Android Keystore y compatibles con el autorrelleno de Bitwarden. HTTP sin cifrar solo en la red local; fuera de casa, HTTPS.
+- Bloqueo con huella, cara o PIN, contenido oculto en las apps recientes y **modo incógnito**.
+- Widgets de «Seguir leyendo», en cinco tamaños, y de novedades.
+- Temas claro, oscuro y **negro puro**, con seis paletas, y arranque directo en lo último que leías.
+- Si la app falla, guarda un informe sin claves para poder compartirlo.
+
+</details>
+
+## Servicios compatibles
+
+| Servicio | Para qué se usa |
+|----------|-----------------|
+| [Kavita](https://www.kavitareader.com) | Manga y novela ligera ya organizados: leer, descargar y guardar el progreso |
+| [Suwayomi-server](https://github.com/Suwayomi/Suwayomi-Server) | Manga desde sus extensiones y cola de descargas del servidor |
+| [manga-add](docs/ARQUITECTURA.md#46-buscador-manga-add) | Buscar series y pedirlas al servidor sin salir de la app |
+| [MyAnimeList](https://myanimelist.net) y [AniList](https://anilist.co) | Estado, nota y progreso de cada serie |
+
+Ninguno es obligatorio: también se puede leer solo lo que haya en el móvil.
+
+## Instalación
+
+1. Descarga el APK de la [última versión](../../releases/latest) e instálalo. Necesita **Android 16 o posterior**.
+2. En **Más → Ajustes → Servidores y seguimiento**, añade Kavita (dirección y API key), Suwayomi (dirección, usuario y contraseña) o los dos.
+3. En el mismo apartado puedes conectar MyAnimeList, AniList y manga-add.
+
+A partir de ahí la app avisa cuando hay una versión nueva y la instala ella misma, desde **Ajustes → Acerca de Hondana**. Como el repositorio es privado, necesita una clave de GitHub de solo lectura.
+
+El APK de cada cambio, aunque no se haya publicado, está en [Actions](../../actions/workflows/android.yml): en la última ejecución, el artefacto `hondana-apk`.
 
 ## Compilar
 
-Requisitos: JDK 21+ y Android SDK (o Android Studio).
+Hace falta el JDK 21 o posterior y el SDK de Android, o Android Studio.
 
 ```bash
-./gradlew test lintDebug assembleDebug
+./gradlew assembleDebug          # APK de pruebas
+./gradlew test lintDebug         # pruebas y análisis del código
 ```
 
-La versión `debug` se instala como app aparte («Hondana (pruebas)»), sin tocar la de uso diario ni sus datos.
+La versión de pruebas se instala como otra app, «Hondana (pruebas)», sin tocar la de uso diario ni sus datos.
 
-### Firma
+### Claves
 
-Las versiones publicadas se firman siempre con la misma clave, para poder actualizar la app sin desinstalarla.
+Van en `local.properties`, que nunca se sube al repositorio. En GitHub Actions son secretos.
 
-- **Local:** añadir a `local.properties` `signing.storeFile`, `signing.storePassword` y `signing.keyAlias`, y compilar con `./gradlew assembleRelease`.
-- **CI:** secretos `HONDANA_KEYSTORE_BASE64` (el `.jks` en base64), `HONDANA_KEYSTORE_PASSWORD` y `HONDANA_KEY_ALIAS`. Sin ellos el APK se firma con una clave temporal y no se publica la Release.
+| `local.properties` | Secreto en GitHub | Para qué |
+|--------------------|-------------------|----------|
+| `signing.storeFile`<br>`signing.storePassword`<br>`signing.keyAlias` | `HONDANA_KEYSTORE_BASE64`<br>`HONDANA_KEYSTORE_PASSWORD`<br>`HONDANA_KEY_ALIAS` | Firmar las versiones publicadas |
+| `mal.clientId` | `MAL_CLIENT_ID` | Iniciar sesión en MyAnimeList. El cliente se crea en [su web](https://myanimelist.net/apiconfig) con la redirección `hondana://mal-auth` |
+| `anilist.clientId` | `ANILIST_CLIENT_ID` | Iniciar sesión en AniList. El cliente se crea en [su web](https://anilist.co/settings/developer) con la redirección `hondana://anilist-auth` |
 
-La clave nunca se sube al repositorio. Si se pierde, la app instalada no podrá actualizarse.
+> [!IMPORTANT]
+> Todas las versiones se firman con la misma clave para poder actualizar la app sin desinstalarla. Si se pierde, la que esté instalada no podrá actualizarse.
 
-Opcional, para MyAnimeList: crear un cliente en <https://myanimelist.net/apiconfig> con redirect `hondana://mal-auth` y añadir `mal.clientId=…` a `local.properties` (o el secreto `MAL_CLIENT_ID` en GitHub para el CI).
+<details>
+<summary><b>Publicar una versión</b></summary>
 
-Opcional, para AniList: crear un cliente en <https://anilist.co/settings/developer> con redirect `hondana://anilist-auth` y añadir `anilist.clientId=…` a `local.properties` (o el secreto `ANILIST_CLIENT_ID`).
-
-### Baseline Profile
-
-Con un móvil o emulador conectado, `./gradlew :app:generateReleaseBaselineProfile` genera el perfil en `app/src/release/generated/baselineProfiles/`; hay que subirlo al repositorio. El generador instala una build de la app con el mismo `applicationId`: mejor en un emulador que en el móvil de uso diario. `./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest` mide el arranque con y sin perfil.
-
-## Módulos
-
+```bash
+git tag v0.8.0 && git push origin v0.8.0
 ```
-app             UI Compose, navegación, DI, repositorios, descargas y sincronización (WorkManager), cifrado
-core/model      modelos de dominio
-core/network    OkHttp + kotlinx.serialization
-core/database   Room
-source/api      interfaz MediaSource
-source/kavita   cliente REST de Kavita
-source/suwayomi cliente GraphQL de Suwayomi
-tracker/api     interfaz Tracker
-tracker/mal     OAuth2 PKCE + API v2 de MyAnimeList
-tracker/anilist API GraphQL de AniList (login implícito)
-baselineprofile generador del Baseline Profile y benchmark de arranque
-```
+
+GitHub Actions compila, firma y adjunta el APK a la Release, y escribe las notas con los cambios desde la versión anterior. Si existe `.github/release-notes/<tag>.md`, su texto va delante. Sin los secretos de firma, el APK lleva una clave temporal y no se publica nada.
+
+</details>
+
+<details>
+<summary><b>Perfil de arranque (Baseline Profile)</b></summary>
+
+Con un móvil o emulador conectado, `./gradlew :app:generateReleaseBaselineProfile` genera el perfil en `app/src/release/generated/baselineProfiles/`, que hay que subir al repositorio. El generador instala una versión con el mismo `applicationId`: mejor en un emulador que en el móvil de uso diario. `./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest` mide el arranque con y sin él.
+
+</details>
+
+<details>
+<summary><b>Ver las pantallas sin un móvil</b></summary>
+
+Con la variable de entorno `HONDANA_PREVIEWS=1`, `./gradlew :app:testDebugUnitTest --tests "*DesignPreviews*"` dibuja las pantallas con datos inventados en `app/build/previews`. De ahí salen casi todas las capturas de esta página.
+
+</details>
+
+## Cómo está hecha
+
+Kotlin y Jetpack Compose con Material 3, Room como fuente de verdad, Koin, Coil, WorkManager y [Readium](https://readium.org) para los EPUB. Cada cambio pasa en GitHub Actions por las pruebas, Android Lint y la compilación del APK.
+
+| Módulo | Contenido |
+|--------|-----------|
+| `app` | Interfaz, navegación, descargas, sincronización y cifrado |
+| `core/model` · `core/network` · `core/database` | Modelos de dominio, red y base de datos |
+| `source/api` · `source/kavita` · `source/suwayomi` | Interfaz común de las fuentes y sus clientes (REST y GraphQL) |
+| `tracker/api` · `tracker/mal` · `tracker/anilist` | Interfaz común del seguimiento y sus clientes |
+| `baselineprofile` | Perfil de arranque y su medición |
+
+El diseño completo y el porqué de cada decisión están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+
+<details>
+<summary><b>Fases del proyecto</b></summary>
+
+| Fase | Contenido |
+|:----:|-----------|
+| 0 | Esqueleto y clientes de Kavita, Suwayomi y MyAnimeList |
+| 1 | Biblioteca sin conexión, ficha, lector de manga y progreso al servidor |
+| 2 | Novela ligera: EPUB de Kavita con Readium |
+| 3 | Sincronización automática con MyAnimeList |
+| 4 | Descargas y credenciales cifradas |
+| 5 | Doble página, recorte, filtros, voz alta, diccionario, widget y archivos del móvil |
+| 6 | Categorías, novedades, citas, búsqueda, estadísticas, copias, carpeta vigilada y bloqueo |
+| 7 | Negro puro, selección por lotes, fuentes e ilustraciones de los EPUB, PDF y cola de descargas |
+| 8 | AniList, fin de volumen, perfiles de arranque y Lint en cada cambio |
+| 9 | Buscar y añadir series, descargas en segundo plano y del servidor, y vincular toda la biblioteca |
+| 10 | Diseño renovado, filtros para ocultar series, compartir con Hondana, avisos por serie y actualización desde la app |
+
+</details>
+
+## Créditos
+
+Proyecto personal, sin relación con Kavita, Suwayomi, MyAnimeList, AniList, Mihon ni ReadEra. Varias ideas vienen de [Mihon](https://github.com/mihonapp/mihon) (Apache-2.0) y de ReadEra.

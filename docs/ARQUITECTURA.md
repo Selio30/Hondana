@@ -246,6 +246,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 | **7 · Paridad completa** ✅ | AMOLED puro, ficha renovada, filtros/marcadores/swipe/lotes, perfiles/orientación/auto-scroll, fuentes y pie EPUB, ilustraciones, PDF nativo, cola de descargas y copias automáticas | Sustituto completo de Mihon + ReadEra |
 | **8 · Calidad y seguimiento** ✅ | AniList, fin de volumen LN, Baseline Profiles, Kavita como fuente principal, `strings.xml`, tests de Room/ViewModels, Lint y Dependabot | Más rápida, mantenible y con dos trackers |
 | **9 · Buscar y descargar** ✅ | Buscador manga-add, cola de descargas persistente y en segundo plano, descargas del servidor, vincular toda la biblioteca, solo Android 16+ | No hace falta salir de la app para añadir una serie ni para saber cómo va |
+| **10 · Diseño y comodidad** ✅ | Diseño renovado, filtros para ocultar completadas y +18, compartir con Hondana, avisos por serie, widget de novedades, actualización desde la app e informe de fallos | Más clara y más cómoda en el día a día |
 
 ## 8. Estado de la fase 1
 
@@ -340,7 +341,7 @@ Revisión directa de Mihon y ReadEra en dispositivo físico para completar la pa
 - **Barra rápida** (`FastScroller`) en los capítulos y en la biblioteca, a partir de 40 elementos.
 - **Widget de novedades** (`NewsWidget`): las series con capítulos nuevos sin leer y cuántos son. Comparte diseño con «Seguir leyendo».
 - **Ajustes, «Más» y seguimiento** con filas agrupadas e icono (`ui/components/Options.kt`), como los ajustes de Android. Cada sección dice lo que tiene puesto, los campos de cada servidor solo se abren al tocarlo y en la ficha se ven a la vez MyAnimeList y AniList; al tocar uno se abre su hoja (`TrackSheet`) y desvincular pide confirmación.
-- **`DesignPreviews`** dibuja las pantallas con datos inventados en `app/build/previews`, sin móvil: `HONDANA_PREVIEWS=1`. Salen dentro de `PhoneScreen`, la plantilla del móvil (esquinas, cámara y barras con las medidas que da `dumpsys display`), para ver qué se corta. Lo que se escriba pegado al borde de abajo se aparta con `bottomCornerInset`.
+- **`DesignPreviews`** dibuja las pantallas con datos inventados en `app/build/previews`, sin móvil: `HONDANA_PREVIEWS=1`. Salen dentro de `PhoneScreen`, la plantilla del móvil (esquinas, cámara y barras con las medidas que da `dumpsys display`), para ver qué se corta. Lo que se escriba pegado al borde de abajo se aparta con `bottomCornerInset`. De ahí salen también las imágenes del README (`docs/imagenes`), menos la del lector de novelas, que es del móvil porque Readium necesita un WebView.
 - **Android 16 como mínimo** (`minSdk 36`): la app es para un solo móvil con Android 17, así que no hay código para versiones anteriores. Los tests con Robolectric simulan Android 16 y necesitan Java 21.
 - **Zona de la cámara** en el lector de manga: desde Android 15 el sistema ignora `layoutInDisplayCutoutMode`, así que se aparta el contenido con los *insets*.
 - **Explorar por autores**: tampoco cuenta el nombre en japonés entre paréntesis.
