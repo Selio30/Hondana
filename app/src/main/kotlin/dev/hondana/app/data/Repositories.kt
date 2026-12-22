@@ -96,19 +96,20 @@ class SeriesRepository(
         val detail = source.getSeriesDetail(series.key)
         val remoteChapters = source.getChapters(series.key).map { it.toEntity(seriesId) }
 
-        db.seriesDao().update(
-            series.copy(
+        // Entre tanto se puede haber marcado como favorita, cambiado de estado…: eso no se toca.
+        db.seriesDao().edit(seriesId) { current ->
+            current.copy(
                 title = detail.title,
                 kind = detail.kind,
-                coverUrl = detail.coverUrl ?: series.coverUrl,
+                coverUrl = detail.coverUrl ?: current.coverUrl,
                 summary = detail.summary,
                 authors = detail.authors.joinToString(", "),
                 genres = detail.genres.joinToString(", "),
                 status = detail.status,
                 externalLinks = detail.externalLinks.joinToString("\n"),
                 detailsSyncedAtEpochMs = System.currentTimeMillis(),
-            ),
-        )
+            )
+        }
         val pending = db.syncQueueDao().pending(limit = 10_000).mapTo(HashSet()) { it.chapterId }
         db.chapterDao().syncSeries(seriesId, remoteChapters) { local, remote ->
             mergeChapter(local, remote, hasPendingLocalChange = local.id in pending)

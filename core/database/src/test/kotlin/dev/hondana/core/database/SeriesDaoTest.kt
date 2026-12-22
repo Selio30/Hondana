@@ -48,6 +48,16 @@ class SeriesDaoTest {
         assertEquals(listOf("Frieren (nuevo título)"), dao.observeLibrary().first().map { it.series.title })
     }
 
+    @Test fun `editar parte de lo que hay guardado, no de lo que había antes de pedir los datos`() = runTest {
+        val id = dao.insert(series("kavita", "1", "Frieren"))
+        dao.setFavorite(id, true) // la marcan mientras llega la respuesta del servidor
+        dao.edit(id) { it.copy(summary = "Nueva sinopsis") }
+
+        assertTrue(dao.get(id)!!.favorite)
+        assertEquals("Nueva sinopsis", dao.get(id)!!.summary)
+        dao.edit(999) { error("no existe, no hay nada que cambiar") }
+    }
+
     @Test fun `quita la API key de las portadas guardadas por versiones anteriores`() = runTest {
         dao.insert(series("kavita", "1", "Frieren").copy(coverUrl = "https://k/api/Image/series-cover?seriesId=1&apiKey=abc"))
         dao.insert(series("kavita", "2", "Mashle").copy(coverUrl = "https://k/api/Image/series-cover?seriesId=2"))
