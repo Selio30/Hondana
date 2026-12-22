@@ -70,6 +70,11 @@ import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.services.locateProgression
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.Url
+import dev.hondana.core.model.runCatchingCancellable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
+import org.readium.r2.shared.publication.Locator
 
 @Composable
 fun BookReaderScreen(
@@ -120,10 +125,12 @@ fun BookReaderScreen(
     TrackReading(seriesId, current?.locations?.position ?: current?.locations?.totalProgression)
 
     LaunchedEffect(autoSpeak, state.publication, navigator) {
-        if (autoSpeak && !autoSpoken && state.publication != null && navigator != null) {
+        val nav = navigator
+        if (autoSpeak && !autoSpoken && state.publication != null && nav != null) {
+            delay(VISIBLE_WAIT_MS) // que le dé tiempo a colocarse donde se dejó
+            val from = nav.visibleLocator(scope)
             autoSpoken = true
-            delay(400L)
-            vm.startSpeech(navigator?.firstVisibleElementLocator())
+            vm.startSpeech(from)
         }
     }
 
@@ -179,7 +186,7 @@ fun BookReaderScreen(
                 onBrightness = { v -> vm.updateSettings { it.copy(brightness = v) } },
                 onSpeak = {
                     showUi = false
-                    scope.launch { vm.startSpeech(navigator?.firstVisibleElementLocator()) }
+                    scope.launch { vm.startSpeech(navigator?.visibleLocator(scope)) }
                 },
                 onIllustrations = { sheet = BookSheet.Illustrations },
                 onToc = { sheet = BookSheet.Toc },
@@ -330,6 +337,22 @@ fun BookReaderScreen(
     }
     footnote?.let { FootnoteDialog(it) { footnote = null } }
 }
+
+/**
+ * Lo primero que se ve en pantalla. Recién abierto el libro, la página puede no contestar nunca y Readium no deja
+ * cancelar esa espera: se pregunta aparte, con un límite, y se repite. null = no se sabe.
+ */
+private suspend fun EpubNavigatorFragment.visibleLocator(scope: CoroutineScope): Locator? {
+    repeat(VISIBLE_ATTEMPTS) {
+        val answer = scope.async { runCatchingCancellable { firstVisibleElementLocator() }.getOrNull() }
+        withTimeoutOrNull(VISIBLE_WAIT_MS) { answer.await() }?.let { return it }
+        delay(VISIBLE_WAIT_MS / 2)
+    }
+    return null
+}
+
+private const val VISIBLE_ATTEMPTS = 4
+private const val VISIBLE_WAIT_MS = 400L
 
 internal enum class BookSheet { Toc, Settings, Notes, Search, Illustrations }
 
