@@ -38,8 +38,8 @@ sealed interface FinderSearch {
     data class Found(val title: String, val candidates: List<FinderCandidate>) : FinderSearch
 }
 
-/** Lo que el servidor está añadiendo, o lo último que añadió. */
-data class FinderJob(val title: String, val status: Status, val log: List<String>, val waiting: Int = 0) {
+/** Lo que el servidor está añadiendo, o lo último que añadió. [elapsed]: lo que lleva, como «1 min 5 s». */
+data class FinderJob(val title: String, val status: Status, val log: List<String>, val waiting: Int = 0, val elapsed: String? = null) {
     enum class Status { RUNNING, DONE, FAILED }
 }
 
@@ -212,7 +212,8 @@ internal object FinderPages {
             page.selectFirst(".estado-t")?.text().orEmpty().contains("error") -> FinderJob.Status.FAILED
             else -> FinderJob.Status.DONE
         }
-        return FinderJob(title, status, page.log(), waiting = page.select("ul.cola li").size)
+        val elapsed = page.selectFirst(".estado-t .chip")?.text()?.takeIf { status == FinderJob.Status.RUNNING }
+        return FinderJob(title, status, page.log(), waiting = page.select("ul.cola li").size, elapsed = elapsed)
     }
 
     private fun Document.isWorking() = selectFirst(".estado-t .giro") != null
