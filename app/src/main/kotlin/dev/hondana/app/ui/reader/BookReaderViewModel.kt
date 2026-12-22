@@ -304,9 +304,9 @@ class BookReaderViewModel(
 
     private fun returnUi() = jumps.origin?.let { ReturnUi(it.locations.position, jumps.undoneByBackKey) }
 
-    /** Antes de ir a otra parte del libro ([to]): recuerda la página actual, o [from], para poder volver. */
-    internal fun beforeJump(kind: JumpKind, to: Url, from: Locator? = null) {
-        val here = from ?: locator.value ?: return
+    /** Antes de ir a otra parte del libro ([to]): recuerda la página actual para poder volver. */
+    internal fun beforeJump(kind: JumpKind, to: Url) {
+        val here = locator.value ?: return
         // A partir de aquí el punto de lectura no se mueve: se guarda ya, sin esperar al retardo normal.
         if (kind == JumpKind.LINK) viewModelScope.launch { save(here) }
         jumps.jump(place(here), kind, to.chapter(), now())

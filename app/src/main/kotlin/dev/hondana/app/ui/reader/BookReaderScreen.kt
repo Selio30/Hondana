@@ -16,15 +16,17 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,7 +67,6 @@ import org.readium.r2.navigator.input.InputListener
 import org.readium.r2.navigator.input.TapEvent
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Link
-import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.services.locateProgression
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.Url
@@ -94,8 +95,6 @@ fun BookReaderScreen(
     var editing by remember { mutableStateOf<AnnotationEntity?>(null) }
     // Subrayado recién creado con «Nota»: si se cancela, no se queda guardado.
     var newNoteId by remember { mutableStateOf<Long?>(null) }
-    // Página que se leía al abrir el menú: con él a la vista el texto se recoloca y la actual varía.
-    var pageBeforeMenu by remember { mutableStateOf<Locator?>(null) }
     var footnote by remember { mutableStateOf<String?>(null) }
     var autoSpoken by remember { mutableStateOf(false) }
     val bookmarked = remember(current, annotations) { vm.bookmarkAt(current, annotations) != null }
@@ -108,17 +107,9 @@ fun BookReaderScreen(
         uri?.let(vm::importCustomFont)
     }
 
-    LaunchedEffect(showUi) {
-        if (!showUi) return@LaunchedEffect
-        delay(MENU_SETTLE_MS)
-        val settled = vm.currentLocator.value
-        vm.currentLocator.first { it != settled }
-        pageBeforeMenu = null // Ha pasado página con el menú abierto: vale la actual.
-    }
-
     /** Va a otra parte del libro desde el menú o una hoja, dejando a mano la página de antes. */
     fun jump(to: Url, go: () -> Unit) {
-        vm.beforeJump(JumpKind.MOVE, to, from = pageBeforeMenu)
+        vm.beforeJump(JumpKind.MOVE, to)
         go()
     }
     val goBack = { vm.returnFromJump()?.let { navigator?.go(it) }; Unit }
@@ -138,29 +129,25 @@ fun BookReaderScreen(
 
     Box(Modifier.fillMaxSize().background(palette.background)) {
         val publication = state.publication
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when {
-                    state.missingLocalFile -> MissingLocalState(state.error.orEmpty(), palette, onRelink = { relinkPicker.launch(arrayOf("*/*")) }, onBack = onBack)
-                    state.error != null -> ErrorState(state.error!!, palette, onRetry = { vm.retry() }, onRedownload = { vm.retry(redownload = true) }, onBack = onBack)
-                    publication == null -> LoadingState(state.status, palette)
-                    else -> BookNavigator(
-                        vm = vm,
-                        state = state,
-                        landscape = landscape,
-                        annotations = annotations,
-                        onNavigator = { navigator = it },
-                        onToggleUi = {
-                            if (!showUi) pageBeforeMenu = vm.currentLocator.value
-                            showUi = !showUi
-                        },
-                        onFootnote = { footnote = it },
-                        onEditAnnotation = { editing = it },
-                        onNewNote = { newNoteId = it.id; editing = it },
-                    )
-                }
-            }
-            if (publication != null && state.settings.showFooter && !showUi) {
+        when {
+            state.missingLocalFile -> MissingLocalState(state.error.orEmpty(), palette, onRelink = { relinkPicker.launch(arrayOf("*/*")) }, onBack = onBack)
+            state.error != null -> ErrorState(state.error!!, palette, onRetry = { vm.retry() }, onRedownload = { vm.retry(redownload = true) }, onBack = onBack)
+            publication == null -> LoadingState(state.status, palette)
+            else -> BookNavigator(
+                vm = vm,
+                state = state,
+                landscape = landscape,
+                annotations = annotations,
+                onNavigator = { navigator = it },
+                onToggleUi = { showUi = !showUi },
+                onFootnote = { footnote = it },
+                onEditAnnotation = { editing = it },
+                onNewNote = { newNoteId = it.id; editing = it },
+            )
+        }
+        // El pie va encima del texto, que ya le deja su hueco (ver BookNavigator).
+        if (publication != null && state.settings.showFooter && !showUi) {
+            Box(Modifier.align(Alignment.BottomCenter)) {
                 ReadingFooter(
                     sectionTitle = state.sectionTitle ?: state.chapter?.title,
                     progression = state.progression,
@@ -348,11 +335,13 @@ internal enum class BookSheet { Toc, Settings, Notes, Search, Illustrations }
 
 internal const val SEARCH_GROUP = "search"
 internal const val KEYBOARD_SETTLE_MS = 400L
-private const val MENU_SETTLE_MS = 800L
 internal const val ANNOTATION_GROUP = "annotations"
 internal val SEARCH_TINT = 0xFFFF9800.toInt()
 internal const val SPEECH_GROUP = "speech"
 internal val SPEECH_TINT = 0xFFFFC107.toInt()
+
+/** Hueco que el texto deja abajo para [ReadingFooter]. */
+private val FOOTER_HEIGHT = 40.dp
 
 @Composable
 internal fun BookNavigator(
@@ -396,6 +385,7 @@ internal fun BookNavigator(
                 }
             },
             configuration = EpubNavigatorFragment.Configuration().apply {
+                shouldApplyInsetsPadding = false // el recorte de la pantalla lo deja la pantalla de Compose
                 servedAssets = listOf("fonts/.*")
                 readiumCssRsProperties = state.settings.rsProperties()
                 registerBundledFonts(this, state.settings.customFontPath)
@@ -459,8 +449,15 @@ internal fun BookNavigator(
         }
     }
 
+    // El hueco del texto no depende de si se ven las barras o el pie: si cambiara al abrir el menú, el
+    // libro se volvería a paginar y el texto saltaría unas líneas.
+    val footer = if (state.settings.showFooter) FOOTER_HEIGHT else 0.dp
     key(configKey) {
-        AndroidFragment<EpubNavigatorFragment>(Modifier.fillMaxSize().statusBarsPadding()) { fragment ->
+        AndroidFragment<EpubNavigatorFragment>(
+            Modifier.fillMaxSize()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Vertical))
+                .padding(bottom = footer),
+        ) { fragment ->
             if (navigator !== fragment) {
                 navigator?.removeInputListener(tapListener)
                 navigator = fragment
