@@ -7,9 +7,13 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -36,8 +40,10 @@ import coil3.request.ImageRequest
 import coil3.request.NullRequestDataException
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
+import dev.hondana.app.R
 import dev.hondana.app.data.AppPrefs
 import dev.hondana.app.data.LibraryDisplay
+import dev.hondana.app.data.LibraryExplore
 import dev.hondana.app.data.LibraryPrefs
 import dev.hondana.app.data.PlainCipher
 import dev.hondana.app.data.SecretCipher
@@ -47,6 +53,9 @@ import dev.hondana.app.data.ThemeMode
 import dev.hondana.app.di.appModule
 import dev.hondana.app.ui.downloads.DownloadsScreen
 import dev.hondana.app.ui.feed.QuotesScreen
+import dev.hondana.app.ui.library.LibraryOptionsSheet
+import dev.hondana.app.ui.reader.ReaderScreen
+import dev.hondana.app.ui.reader.ReaderViewModel
 import dev.hondana.app.ui.series.SeriesScreen
 import dev.hondana.app.ui.series.SeriesViewModel
 import dev.hondana.app.ui.series.TrackDetails
@@ -87,6 +96,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.io.IOException
 import java.net.URI
@@ -120,7 +130,10 @@ class DesignPreviews {
                 appModule,
                 module {
                     single<SecretCipher> { PlainCipher() }
-                    single { OkHttpClient.Builder().addInterceptor { throw IOException("sin red en las pruebas") }.build() }
+                    single {
+                        // Un servidor que no contesta: mientras espera, no sale ningún aviso de conexión en las fotos.
+                        OkHttpClient.Builder().addInterceptor { Thread.sleep(20_000); throw IOException("sin red en las pruebas") }.build()
+                    }
                     single<HondanaDatabase> { Room.inMemoryDatabaseBuilder(context, HondanaDatabase::class.java).allowMainThreadQueries().build() }
                     single<MalTokenStore> {
                         object : MalTokenStore {
@@ -166,8 +179,8 @@ class DesignPreviews {
             val id = i + 1L
             db.seriesDao().insert(
                 SeriesEntity(
-                    id = id, sourceId = if (i == 0) "local" else "kavita", remoteId = "$id", title = sample.title, authors = sample.author, coverUrl = cover(i, sample.title),
-                    kind = if (sample.novel) MediaKind.LIGHT_NOVEL else MediaKind.MANGA, genres = "Aventura, Fantasía, Drama, Misterio", favorite = i == 1, adult = i == 0, status = if (i == 0) PublicationStatus.ONGOING else PublicationStatus.UNKNOWN,
+                    id = id, sourceId = if (i == 4) "local" else "kavita", remoteId = "1/$id", title = sample.title, authors = sample.author, coverUrl = cover(i, sample.title),
+                    kind = if (sample.novel) MediaKind.LIGHT_NOVEL else MediaKind.MANGA, genres = "Aventura, Fantasía, Drama, Misterio", favorite = i == 1, adult = i == 3, status = if (i == 0) PublicationStatus.ONGOING else PublicationStatus.UNKNOWN,
                     summary = "Tras años de guerra, un viajero sin nombre recorre un mundo en ruinas en busca de la ciudad que nadie recuerda.",
                     lastReadAtEpochMs = if (sample.read > 0) now - (i * 7 + 1) * hour else null, detailsSyncedAtEpochMs = now, addedAtEpochMs = now - i * hour,
                 ),
@@ -229,9 +242,9 @@ class DesignPreviews {
 
     /**
      * Los fotogramas se dan aquí a mano: con el reloj de la pantalla, Compose solo recompone en la primera prueba.
-     * [ready]: ya han llegado los datos que se quieren ver.
+     * [ready]: ya han llegado los datos que se quieren ver. [tap]: tocar en el centro antes de la foto.
      */
-    private fun shoot(name: String, height: Int = PhoneScreen.HEIGHT, dark: Boolean = true, ready: () -> Boolean = { true }, before: () -> Unit = {}, content: @Composable () -> Unit) {
+    private fun shoot(name: String, height: Int = PhoneScreen.HEIGHT, dark: Boolean = true, ready: () -> Boolean = { true }, before: () -> Unit = {}, tap: Boolean = false, content: @Composable () -> Unit) {
         before()
         RuntimeEnvironment.setQualifiers("+h${height}dp")
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
@@ -264,7 +277,29 @@ class DesignPreviews {
             frames(15)
             repeat(30) { if (!ready() || images.get() > 0) frames(10) }
         }
+        if (tap) {
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val now = SystemClock.uptimeMillis()
+                view.dispatchTouchEvent(MotionEvent.obtain(now, now, action, root.width / 2f, root.height / 2f, 0))
+                frames(2)
+            }
+            repeat(3) {
+                frames(20)
+                view.dispatchApplyWindowInsets(phone.insets)
+                root.draw(Canvas(picture))
+            }
+        }
         root.draw(Canvas(picture))
+        // Las hojas y los diálogos van en su propia ventana, encima de la pantalla.
+        ShadowDialog.getShownDialogs().lastOrNull { it.isShowing }?.window?.decorView?.let { sheet ->
+            repeat(3) {
+                sheet.dispatchApplyWindowInsets(phone.insets)
+                sheet.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(root.height, View.MeasureSpec.EXACTLY))
+                sheet.layout(0, 0, root.width, root.height)
+                frames(30)
+            }
+            sheet.draw(Canvas(picture))
+        }
         val shown = if (height == PhoneScreen.HEIGHT) phone.frame(picture, dark) else picture
         File("build/previews").apply { mkdirs() }.resolve("$name.png").outputStream().use { shown.compress(Bitmap.CompressFormat.PNG, 100, it) }
         scope.cancel()
@@ -301,6 +336,39 @@ class DesignPreviews {
 
     @Test fun estadisticas() = shoot("estadisticas") { StatsScreen(onBack = {}) }
 
+    @Test fun filtros() = shoot("filtros", ready = { OpenRequests.tab.value == null }) {
+        home(HomeTab.LIBRARY)()
+        LibraryOptionsSheet(
+            prefs = LibraryPrefs(hideCompleted = true), explore = LibraryExplore.SERIES, sources = listOf("kavita" to "Kavita", "local" to "Local"),
+            onExplore = {}, onChange = {}, onDismiss = {},
+        )
+    }
+
+    @Test fun lectorManga() {
+        val pages = File(context.cacheDir, "paginas").apply { mkdirs() }
+        SamplePage.draw().let { page -> repeat(20) { n -> File(pages, "%03d.png".format(n)).outputStream().use { page.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
+        val chapter = runBlocking {
+            val dao = get().get<HondanaDatabase>().chapterDao()
+            dao.forSeries(series).first { !it.isRead }.also { dao.updateAll(listOf(it.copy(downloadedPath = pages.path))) }
+        }
+        val vm = get().get<ReaderViewModel> { parametersOf(series, chapter.id) }
+        shoot("lector-manga", ready = { vm.state.value.items.isNotEmpty() }, tap = true) { ReaderScreen(seriesId = series, chapterId = chapter.id, onBack = {}, onOpenChapter = {}, vm = vm) }
+    }
+
+    /** El icono de la app, para el README. */
+    @Test fun icono() {
+        val size = 256
+        val icon = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(icon)
+        canvas.clipPath(Path().apply { addRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), size * 0.24f, size * 0.24f, Path.Direction.CW) })
+        // De los 108 dp de cada capa se ven los 72 del centro.
+        val margin = size / 4
+        for (layer in listOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground)) {
+            context.getDrawable(layer)!!.apply { setBounds(-margin, -margin, size + margin, size + margin) }.draw(canvas)
+        }
+        File("build/previews").apply { mkdirs() }.resolve("icono.png").outputStream().use { icon.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test fun citas() = shoot("citas") { QuotesScreen(onBack = {}, onOpen = { _, _, _ -> }) }
 
     @Test fun descargasVacia() = shoot("descargas-vacia") { DownloadsScreen(onBack = {}) }
@@ -314,6 +382,7 @@ class DesignPreviews {
     @Test fun apariencia() = shoot("apariencia") { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "APPEARANCE") }
 
     @Test fun ficha() {
+        configureServers() // antes que nada: al crearse ya intenta actualizar la serie
         val vm = get().get<SeriesViewModel> { parametersOf(series) }
         shoot("ficha", ready = { vm.state.value.series != null && vm.links.value.isNotEmpty() }) {
             SeriesScreen(seriesId = series, onBack = {}, onRead = { _, _ -> }, onGenreClick = {}, vm = vm)
@@ -343,7 +412,7 @@ class DesignPreviews {
         val SAMPLES = listOf(
             Sample("El último faro", "Marta Quiroga", read = 82, total = 96, new = 2), Sample("Ceniza y sal", "Iván Rueda", read = 14, total = 40),
             Sample("La ciudad sin nombre", "Noa Ferrer", read = 5, total = 12, novel = true), Sample("Bajo la luna roja", "Teo Salas", read = 120, total = 122, new = 1),
-            Sample("Guardianes del norte", "Lía Montes", read = 33, total = 210), Sample("Cuaderno de tormentas", "Hugo Prat", read = 2, total = 8, novel = true),
+            Sample("Guardianes del norte", "Lía Montes", read = 33, total = 210), Sample("Cuaderno de tormentas", "Nora Vidal", read = 2, total = 8, novel = true),
             Sample("Hijos del trueno", "Ada Vela", read = 0, total = 64, new = 3), Sample("El jardín de hierro", "Bruno Lago", read = 0, total = 25),
             Sample("Niebla", "Carla Oses", read = 7, total = 7, novel = true), Sample("Trece campanas", "Leo Mira", read = 0, total = 31),
             Sample("Mareas de cristal", "Eva Soler", read = 0, total = 18), Sample("La herrera", "Pau Rius", read = 0, total = 52),
