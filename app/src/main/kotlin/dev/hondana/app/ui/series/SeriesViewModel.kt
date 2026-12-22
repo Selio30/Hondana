@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import dev.hondana.app.data.Genres
 
 private val chapterPrefsJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -61,7 +62,7 @@ data class SeriesUi(
     val aniListId: Long? get() = series?.externalLinks?.lines()?.firstNotNullOfOrNull(AniListLoginCoordinator::idFromUrl)
     val readCount: Int get() = chapters.count { it.isRead }
     val descending: Boolean get() = chapterPrefs.descending
-    val genres: List<String> get() = series?.genres?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+    val genres: List<String> get() = Genres.of(series?.genres.orEmpty())
 }
 
 /** Estado de la vinculación con los trackers (MyAnimeList, AniList) y de su buscador. */

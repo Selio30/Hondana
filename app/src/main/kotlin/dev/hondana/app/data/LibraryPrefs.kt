@@ -94,8 +94,8 @@ object LibraryFilter {
                 (!prefs.onlyUnread || unread(item) > 0) &&
                 (!prefs.onlyDownloaded || item.downloadedCount > 0) &&
                 (!prefs.onlyFavorites || s.favorite) &&
-                (genre.isNullOrBlank() || s.genres.split(',').any { it.trim().equals(genre.trim(), ignoreCase = true) }) &&
-                (q.isBlank() || s.title.contains(q, ignoreCase = true) || s.authors.contains(q, ignoreCase = true) || s.genres.contains(q, ignoreCase = true))
+                (genre.isNullOrBlank() || s.genres.split(',').any { Genres.same(it, genre) }) &&
+                (q.isBlank() || s.title.contains(q, ignoreCase = true) || s.authors.contains(q, ignoreCase = true) || s.genres.contains(q, ignoreCase = true) || Genres.of(s.genres).any { it.contains(q, ignoreCase = true) })
         }
         val byTitle = compareBy<SeriesWithUnread, String>(String.CASE_INSENSITIVE_ORDER) { it.series.title }
         val sorted = if (prefs.sort == LibrarySort.RANDOM) {
