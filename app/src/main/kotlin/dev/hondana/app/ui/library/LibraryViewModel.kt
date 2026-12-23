@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.library
 
+import dev.hondana.app.data.AppMessages
 import dev.hondana.core.model.runCatchingCancellable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -23,12 +24,16 @@ import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.database.SeriesWithUnread
 import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.delay
@@ -61,9 +66,25 @@ data class LibraryUi(
     fun countForCategory(catId: Long?): Int =
         allSeries.count { (catId == null || catId in it.categories) && !LibraryFilter.hidden(it, prefs) }
 
-    /** Lo que se busca sí está en la biblioteca, pero algún filtro no deja verlo. */
-    val hiddenByFilters: Boolean
-        get() = query.isNotBlank() && series.isEmpty() && LibraryFilter.apply(allSeries, prefs.withoutFilters(), query, null).isNotEmpty()
+    /** Las series que hay a la vista: al explorar por autor o formato, solo las del grupo elegido. */
+    val shown: List<SeriesWithUnread> get() = exploreGroup?.let { filterByExploreGroup(series, explore, it) } ?: series
+
+    /** Lo que se busca sí está en la biblioteca, pero algo no deja verlo: la categoría o el género que se miran, o los filtros. */
+    val searchHidden: Hidden?
+        get() = if (query.isBlank() || series.isNotEmpty()) null else Hidden.entries.firstOrNull { found(it.seenWith(prefs)) }
+
+    private fun found(prefs: LibraryPrefs) = LibraryFilter.apply(allSeries, prefs, query, null).isNotEmpty()
+}
+
+/** Qué hay que quitar, como mínimo, para que se vea lo que se busca. */
+enum class Hidden {
+    PLACE, FILTERS, ADULT;
+
+    fun seenWith(prefs: LibraryPrefs): LibraryPrefs = when (this) {
+        PLACE -> prefs
+        FILTERS -> prefs.withoutFilters()
+        ADULT -> prefs.withoutFilters().copy(hideAdult = false)
+    }
 }
 
 class LibraryViewModel(
@@ -74,7 +95,12 @@ class LibraryViewModel(
     private val settings: SettingsRepository,
     private val seriesRepo: SeriesRepository,
     private val downloads: DownloadRepository,
+    private val messages: AppMessages,
+    private val appScope: CoroutineScope,
 ) : ViewModel() {
+
+    /** Lo que se ha pedido se termina aunque se cambie de pantalla. */
+    private fun work(block: suspend () -> Unit): Job = appScope.launch { block() }
 
     private val query = MutableStateFlow("")
     private val category = MutableStateFlow<Long?>(null)
@@ -140,9 +166,22 @@ class LibraryViewModel(
     fun setQuery(q: String) { query.value = q }
     fun setCategory(id: Long?) { category.value = id }
     fun setGenre(value: String?) { genre.value = value?.takeIf { it.isNotBlank() } }
-    fun setExplore(mode: LibraryExplore) { explore.value = mode to null }
+    fun setExplore(mode: LibraryExplore) {
+        explore.value = mode to null
+        // Al explorar no se ven las pestañas: se quedaría en una categoría sin que nada lo dijera.
+        if (mode != LibraryExplore.SERIES) category.value = null
+    }
     fun setExploreGroup(group: String?) { explore.value = explore.value.first to group }
     fun reshuffle() { randomSeed.value = Random.nextInt() }
+
+    /** Quita lo justo para que se vea lo que se busca. «Ocultar +18» vale para toda la app: solo se quita si es lo que la tapa. */
+    fun revealSearch() {
+        val hidden = state.value.searchHidden ?: return
+        category.value = null
+        genre.value = null
+        explore.value = LibraryExplore.SERIES to null
+        if (hidden != Hidden.PLACE) updatePrefs(hidden::seenWith)
+    }
 
     fun updatePrefs(transform: (LibraryPrefs) -> LibraryPrefs) = viewModelScope.launch {
         settings.saveLibrary(transform(state.value.prefs))
@@ -152,7 +191,7 @@ class LibraryViewModel(
         refresh()
         // Refresca de nuevo si cambian los servidores configurados.
         viewModelScope.launch {
-            sources.sources.map { list -> list.map { it.id } }.distinctUntilChanged().drop(1).collect { refresh() }
+            sources.sources.drop(1).collect { refresh() }
         }
     }
 
@@ -167,74 +206,71 @@ class LibraryViewModel(
             errors = library.refresh()
         }
         status.value = Triple(false, false, errors)
+        // Después, para no hacer esperar: la ficha de las recién añadidas, que dice si son +18 y qué capítulos tienen.
+        seriesRepo.loadNew()
     }
 
     // ---- Acciones rápidas y selección múltiple ----
 
-    fun toggleFavorite(seriesId: Long, current: Boolean) = viewModelScope.launch {
-        db.seriesDao().setFavorite(seriesId, !current)
-    }
+    fun toggleFavorite(seriesId: Long, current: Boolean) = work { db.seriesDao().setFavorite(seriesId, !current) }
 
-    fun forget(seriesId: Long) = viewModelScope.launch { db.chapterDao().forget(seriesId) }
+    fun forget(seriesId: Long) = work { db.chapterDao().forget(seriesId) }
 
-    fun setReadingStatus(seriesId: Long, status: ReadingStatus?) = viewModelScope.launch {
-        db.seriesDao().setReadingStatus(seriesId, status)
-    }
-
-    fun setCategoryLink(seriesId: Long, categoryId: Long, member: Boolean) = viewModelScope.launch {
-        if (member) db.categoryDao().link(SeriesCategoryEntity(seriesId, categoryId))
-        else db.categoryDao().unlink(seriesId, categoryId)
-    }
-
-    fun createCategory(name: String, seriesIds: Collection<Long> = emptyList()) = viewModelScope.launch {
-        val clean = name.trim().takeIf { it.isNotEmpty() } ?: return@launch
+    fun createCategory(name: String, seriesIds: Collection<Long> = emptyList()) = work {
+        val clean = name.trim().takeIf { it.isNotEmpty() } ?: return@work
         val id = db.categoryDao().insert(CategoryEntity(name = clean, position = state.value.categories.size))
         seriesIds.forEach { db.categoryDao().link(SeriesCategoryEntity(it, id)) }
     }
 
-    fun deleteCategory(categoryId: Long) = viewModelScope.launch {
-        db.categoryDao().clearCategory(categoryId)
-        db.categoryDao().delete(categoryId)
-    }
+    fun deleteCategory(categoryId: Long) = work { db.categoryDao().remove(categoryId) }
 
-    fun batchSetFavorite(ids: Collection<Long>, favorite: Boolean) = viewModelScope.launch {
+    fun batchSetFavorite(ids: Collection<Long>, favorite: Boolean) = work {
         if (ids.isNotEmpty()) db.seriesDao().setFavoriteAll(ids.toList(), favorite)
     }
 
-    fun batchSetStatus(ids: Collection<Long>, status: ReadingStatus?) = viewModelScope.launch {
+    fun batchSetStatus(ids: Collection<Long>, status: ReadingStatus?) = work {
         if (ids.isNotEmpty()) db.seriesDao().setReadingStatusAll(ids.toList(), status)
     }
 
-    fun batchSetAdult(ids: Collection<Long>, adult: Boolean) = viewModelScope.launch {
+    fun batchSetAdult(ids: Collection<Long>, adult: Boolean) = work {
         if (ids.isNotEmpty()) db.seriesDao().setAdult(ids.toList(), adult)
     }
 
-    fun batchAssignCategory(ids: Collection<Long>, categoryId: Long, add: Boolean) = viewModelScope.launch {
+    fun batchAssignCategory(ids: Collection<Long>, categoryId: Long, add: Boolean) = work {
         ids.forEach { sId ->
             if (add) db.categoryDao().link(SeriesCategoryEntity(sId, categoryId))
             else db.categoryDao().unlink(sId, categoryId)
         }
     }
 
-    fun batchMarkRead(ids: Collection<Long>, read: Boolean) = viewModelScope.launch {
-        ids.forEach { sId ->
-            val chapters = db.chapterDao().forSeries(sId).filter { it.isRead != read }
+    /** Los capítulos de varias series. Los de una que nunca se ha abierto aún no se conocen: se piden antes. */
+    private suspend fun eachWithChapters(ids: Collection<Long>, block: suspend (List<ChapterEntity>) -> Unit) {
+        var failed = 0
+        for (id in ids) {
+            if (db.chapterDao().forSeries(id).isEmpty() && runCatchingCancellable { seriesRepo.refresh(id) }.isFailure) { failed++; continue }
+            block(db.chapterDao().forSeries(id))
+        }
+        if (failed > 0) messages.show(if (failed == 1) "No se pudieron cargar los capítulos de 1 serie" else "No se pudieron cargar los capítulos de $failed series")
+    }
+
+    fun batchMarkRead(ids: Collection<Long>, read: Boolean) = work {
+        eachWithChapters(ids) { all ->
+            val chapters = all.filter { it.isRead != read }
             if (chapters.isNotEmpty()) seriesRepo.setRead(chapters, read)
         }
     }
 
-    fun batchDownloadUnread(ids: Collection<Long>) = viewModelScope.launch {
-        ids.forEach { sId ->
-            val unread = db.chapterDao().forSeries(sId).filter { !it.isRead }
-            if (unread.isNotEmpty()) downloads.enqueue(unread)
-        }
+    fun batchDownloadUnread(ids: Collection<Long>) = work {
+        eachWithChapters(ids) { all -> downloads.enqueue(all.filterNot { it.isRead }) }
+        if (downloads.paused.first()) messages.show("En la cola, pero las descargas están en pausa: se reanudan en Más → Descargas")
     }
 
     /**
-     * Añade a la biblioteca archivos EPUB, CBZ o PDF del móvil. Devuelve un mensaje para el usuario y,
-     * si se importó un único archivo, el id de su serie para abrirla.
+     * Añade a la biblioteca archivos EPUB, CBZ o PDF del móvil, aunque mientras tanto se cambie de pantalla. Si se importó un
+     * único archivo, devuelve el id de su serie para abrirla.
      */
-    suspend fun import(uris: List<android.net.Uri>): Pair<String, Long?> {
+    fun import(uris: List<android.net.Uri>): Deferred<Long?> = appScope.async {
+        messages.show("Importando…")
         val ids = ArrayList<Long>()
         val errors = ArrayList<String>()
         for (uri in uris) {
@@ -246,11 +282,15 @@ class LibraryViewModel(
             ids.isEmpty() -> errors.first()
             else -> "${ids.size} añadidos; ${errors.size} no se pudieron importar: ${errors.first()}"
         }
-        return message to ids.singleOrNull()
+        messages.show(message)
+        ids.singleOrNull()
     }
 
-    /** Capítulo por el que continuar una serie de "Seguir leyendo". */
-    suspend fun chapterToContinue(seriesId: Long): ChapterEntity? = db.chapterDao().forSeries(seriesId).nextToRead()
+    /** Capítulo por el que continuar una serie de "Seguir leyendo", contando con lo que se haya leído en la web del servidor. */
+    suspend fun chapterToContinue(seriesId: Long): ChapterEntity? {
+        seriesRepo.catchUp(seriesId)
+        return db.chapterDao().forSeries(seriesId).nextToRead()
+    }
 
     companion object {
         fun sourceShort(sourceId: String): String = when (sourceId) {

@@ -51,9 +51,10 @@ data class LibraryPrefs(
     val hasFilters: Boolean
         get() = status != null || sourceId != null || tracked != TriFilter.ALL || onlyUnread || onlyDownloaded || onlyFavorites || hideCompleted || hideAdult
 
+    /** «Ocultar +18» se queda: no es un filtro de paso, sino algo que se decide para toda la app. */
     fun withoutFilters(): LibraryPrefs = copy(
         kind = null, status = null, sourceId = null, tracked = TriFilter.ALL, onlyUnread = false, onlyDownloaded = false, onlyFavorites = false,
-        hideCompleted = false, hideAdult = false,
+        hideCompleted = false,
     )
 
     /**

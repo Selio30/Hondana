@@ -5,6 +5,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Checkbox
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -94,6 +95,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import dev.hondana.app.ui.components.Cover
 import dev.hondana.app.ui.components.HondanaSheet
 import dev.hondana.app.ui.components.SMALL_COVER_SHAPE
+import kotlinx.coroutines.delay
 
 /** Color y dibujo de cada estado, para reconocerlo de un vistazo. */
 private fun TrackStatus.icon(): ImageVector = when (this) {
@@ -324,10 +326,17 @@ internal fun ProgressDialog(title: String, value: Int, max: Int?, inApp: Boolean
 
 private const val MAX_PROGRESS = 99_999
 
+/** Lo que puede tardar en llegar a la pantalla lo que se acaba de guardar. */
+private const val SETTLE_MS = 300L
+
 /** La nota se envía al soltar, no en cada paso. */
 @Composable
 private fun Score(score: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
     var value by remember(score) { mutableFloatStateOf(score.toFloat()) }
+    // Cuando se deja de enviar se enseña la que ha quedado: si ha fallado, la de antes.
+    LaunchedEffect(enabled) {
+        if (enabled) { delay(SETTLE_MS); value = score.toFloat() }
+    }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.nota), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)

@@ -1,6 +1,8 @@
 package dev.hondana.app.ui.series
 
+import dev.hondana.app.data.AppMessages
 import dev.hondana.app.data.TrackProgress
+import dev.hondana.app.data.TrackersFailedException
 import dev.hondana.core.model.runCatchingCancellable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -29,7 +31,10 @@ import dev.hondana.tracker.api.TrackSearchResult
 import dev.hondana.tracker.api.TrackStatus
 import dev.hondana.tracker.mal.malIdFromUrl
 import dev.hondana.app.data.AniListLoginCoordinator
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -91,37 +96,39 @@ class SeriesViewModel(
     private val db: HondanaDatabase,
     private val covers: Covers,
     private val settings: SettingsRepository,
+    private val appScope: CoroutineScope,
+    private val messages: AppMessages,
 ) : ViewModel() {
+
+    /** Lo que se ha pedido se termina aunque se salga de la ficha: borrar una serie entera o avisar a los servicios tarda un rato. */
+    private fun work(block: suspend () -> Unit): Job = appScope.launch { block() }
 
     val categories: StateFlow<List<CategoryEntity>> =
         db.categoryDao().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val seriesCategories: StateFlow<Set<Long>> = db.categoryDao().observeForSeries(seriesId)
         .map { it.toSet() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
-    fun setFavorite(value: Boolean) = viewModelScope.launch { db.seriesDao().setFavorite(seriesId, value) }
-    fun setAdult(value: Boolean) = viewModelScope.launch { db.seriesDao().setAdult(listOf(seriesId), value) }
-    fun setReadingStatus(value: ReadingStatus?) = viewModelScope.launch { db.seriesDao().setReadingStatus(seriesId, value) }
-    fun resetCover() = viewModelScope.launch { covers.reset(seriesId) }
-    fun setNotes(notes: String) = viewModelScope.launch { db.seriesDao().setNotes(seriesId, notes.trim().ifEmpty { null }) }
+    fun setFavorite(value: Boolean) = work { db.seriesDao().setFavorite(seriesId, value) }
+    fun setAdult(value: Boolean) = work { db.seriesDao().setAdult(listOf(seriesId), value) }
+    fun setReadingStatus(value: ReadingStatus?) = work { db.seriesDao().setReadingStatus(seriesId, value) }
+    fun resetCover() = work { covers.reset(seriesId) }
+    fun setNotes(notes: String) = work { db.seriesDao().setNotes(seriesId, notes.trim().ifEmpty { null }) }
 
-    fun updateMetadata(title: String, authors: String, genres: String, summary: String) = viewModelScope.launch {
+    fun updateMetadata(title: String, authors: String, genres: String, summary: String) = work {
         db.seriesDao().updateMetadata(seriesId, title, authors, genres, summary.ifEmpty { null })
     }
 
-    fun setCategory(categoryId: Long, member: Boolean) = viewModelScope.launch {
+    fun setCategory(categoryId: Long, member: Boolean) = work {
         if (member) db.categoryDao().link(SeriesCategoryEntity(seriesId, categoryId)) else db.categoryDao().unlink(seriesId, categoryId)
     }
 
-    fun createCategory(name: String) = viewModelScope.launch {
-        val clean = name.trim().takeIf { it.isNotEmpty() } ?: return@launch
+    fun createCategory(name: String) = work {
+        val clean = name.trim().takeIf { it.isNotEmpty() } ?: return@work
         val id = db.categoryDao().insert(CategoryEntity(name = clean, position = categories.value.size))
         db.categoryDao().link(SeriesCategoryEntity(seriesId, id))
     }
 
-    fun deleteCategory(categoryId: Long) = viewModelScope.launch {
-        db.categoryDao().clearCategory(categoryId)
-        db.categoryDao().delete(categoryId)
-    }
+    fun deleteCategory(categoryId: Long) = work { db.categoryDao().remove(categoryId) }
 
     private val status = MutableStateFlow(Pair(true, null as String?))
     private val selectedTracker = MutableStateFlow(TrackRepository.MAL)
@@ -210,39 +217,47 @@ class SeriesViewModel(
 
     // --- Descargas ---
 
-    fun download(chapter: ChapterEntity) = viewModelScope.launch { downloads.enqueue(listOf(chapter)) }
+    fun download(chapter: ChapterEntity) = downloadChapters(listOf(chapter))
 
-    fun downloadChapters(chapters: List<ChapterEntity>) = viewModelScope.launch { downloads.enqueue(chapters) }
+    fun downloadChapters(chapters: List<ChapterEntity>) = work {
+        downloads.enqueue(chapters)
+        if (chapters.isNotEmpty() && downloads.paused.first()) messages.show("En la cola, pero las descargas están en pausa: se reanudan en Más → Descargas")
+    }
 
-    fun downloadUnread() = viewModelScope.launch { downloads.enqueue(state.value.chapters.filterNot { it.isRead }) }
+    fun downloadUnread() = downloadChapters(state.value.chapters.filterNot { it.isRead })
 
-    fun downloadAll() = viewModelScope.launch { downloads.enqueue(state.value.chapters) }
+    fun downloadAll() = downloadChapters(state.value.chapters)
 
-    fun cancelDownload(chapter: ChapterEntity) = viewModelScope.launch { downloads.cancel(chapter) }
+    fun cancelDownload(chapter: ChapterEntity) = work { downloads.cancel(listOf(chapter)) }
 
-    fun deleteDownload(chapter: ChapterEntity) = viewModelScope.launch { downloads.delete(listOf(chapter)) }
+    fun deleteDownload(chapter: ChapterEntity) = deleteDownloads(listOf(chapter))
 
-    fun deleteDownloads(chapters: List<ChapterEntity>) = viewModelScope.launch { downloads.delete(chapters) }
+    fun deleteDownloads(chapters: List<ChapterEntity>) = work { downloads.delete(chapters) }
 
-    /** Quita de la biblioteca un libro importado del móvil y borra su copia. */
+    /** Quita de la biblioteca un libro importado del móvil y borra su copia. [onDone] solo se llama si se sigue en la ficha. */
     fun removeLocal(onDone: () -> Unit) = viewModelScope.launch {
-        local.remove(seriesId)
+        work { local.remove(seriesId) }.join()
         onDone()
     }
 
-    fun deleteAllDownloads() = viewModelScope.launch {
-        downloads.delete(state.value.chapters.filter { it.downloadedPath != null || it.id in state.value.downloads })
-    }
+    fun deleteAllDownloads() = deleteDownloads(state.value.chapters.filter { it.downloadedPath != null || it.id in state.value.downloads })
 
     // --- Trackers (MyAnimeList, AniList) ---
 
     private val trackerId get() = selectedTracker.value
     private val trackerName get() = tracks.nameOf(trackerId)
 
+    private var search: Job? = null
+
     fun selectTracker(id: String) {
+        // Lo que se estuviera buscando era de otro servicio: allí ese número es otra obra.
+        search?.cancel()
         selectedTracker.value = id
-        _track.update { it.copy(selected = id, message = null) }
+        _track.update { it.copy(selected = id, message = null, searching = false, results = emptyList()) }
     }
+
+    /** Sin sesión en ningún servicio no hay dónde seguir la serie. */
+    fun askForAccount() = messages.show("Conecta antes MyAnimeList o AniList en Ajustes → Servidores y seguimiento")
 
     fun openTrackSearch() {
         val series = state.value.series ?: return
@@ -251,68 +266,73 @@ class SeriesViewModel(
         searchTrack(series.title)
     }
 
-    fun searchTrack(query: String) = viewModelScope.launch {
+    fun searchTrack(query: String) {
+        search?.cancel()
+        val tracker = trackerId
         _track.update { it.copy(query = query, searching = true, message = null) }
-        runCatchingCancellable {
-            val found = tracks.search(trackerId, query)
-            val suggested = _track.value.suggestedId?.takeIf { id -> found.none { it.remoteId == id } }?.let { tracks.lookup(trackerId, it) }
-            listOfNotNull(suggested) + found
-        }.onSuccess { results ->
-            _track.update { it.copy(searching = false, results = results) }
-        }.onFailure { e ->
-            _track.update { it.copy(searching = false, message = e.userMessage("No se pudo buscar en $trackerName")) }
+        search = viewModelScope.launch {
+            runCatchingCancellable {
+                val found = tracks.search(tracker, query)
+                val suggested = _track.value.suggestedId?.takeIf { id -> found.none { it.remoteId == id } }?.let { tracks.lookup(tracker, it) }
+                listOfNotNull(suggested) + found
+            }.onSuccess { results ->
+                _track.update { it.copy(searching = false, results = results) }
+            }.onFailure { e ->
+                _track.update { it.copy(searching = false, message = e.userMessage("No se pudo buscar en ${tracks.nameOf(tracker)}")) }
+            }
         }
     }
 
-    fun link(result: TrackSearchResult) = trackAction("Vinculada con ${result.title}") { tracks.link(trackerId, seriesId, result.remoteId) }
+    fun link(result: TrackSearchResult) = trackAction("Vinculada con ${result.title}") { tracks.link(it, seriesId, result.remoteId) }
 
-    fun unlink() = trackAction("Vinculación con $trackerName eliminada") { tracks.unlink(trackerId, seriesId) }
+    fun unlink() = trackAction("Vinculación con $trackerName eliminada") { tracks.unlink(it, seriesId) }
 
-    fun syncTrack() = trackAction("Progreso sincronizado con $trackerName") { tracks.sync(trackerId, seriesId) }
+    fun syncTrack() = trackAction("Progreso sincronizado con $trackerName") { tracks.sync(it, seriesId) }
 
-    fun setTrackStatus(value: TrackStatus) = trackAction(null) { tracks.setStatus(trackerId, seriesId, value) }
+    fun setTrackStatus(value: TrackStatus) = trackAction(null) { tracks.setStatus(it, seriesId, value) }
 
-    fun setTrackScore(value: Int) = trackAction(null) { tracks.setScore(trackerId, seriesId, value) }
+    fun setTrackScore(value: Int) = trackAction(null) { tracks.setScore(it, seriesId, value) }
 
-    /** Corrige por dónde se va. [inApp]: también en Hondana; si no, al acabar otro capítulo se volvería a enviar lo de antes. */
+    /** Corrige por dónde se va. [inApp]: también en Hondana, aunque algún servicio falle; si no, al acabar otro capítulo se volvería a enviar lo de antes. */
     fun setTrackProgress(chapters: Int? = null, volumes: Int? = null, inApp: Boolean = false) = trackAction("Progreso corregido") {
-        tracks.setProgress(seriesId, chapters, volumes)
-        if (!inApp) return@trackAction
-        val changes = TrackProgress.changes(state.value.chapters, upTo = chapters ?: volumes ?: return@trackAction)
-        if (changes.missing.isNotEmpty()) repo.setRead(changes.missing, true)
-        if (changes.extra.isNotEmpty()) repo.setRead(changes.extra, false)
+        val failure = runCatchingCancellable { tracks.setProgress(seriesId, chapters, volumes) }.exceptionOrNull()
+        val upTo = chapters ?: volumes
+        if (inApp && upTo != null) {
+            val changes = TrackProgress.changes(db.chapterDao().forSeries(seriesId), upTo)
+            if (changes.missing.isNotEmpty()) repo.setRead(changes.missing, true)
+            if (changes.extra.isNotEmpty()) repo.setRead(changes.extra, false)
+        }
+        failure?.let { throw it }
     }
 
     fun clearTrackMessage() = _track.update { it.copy(message = null) }
 
-    private fun trackAction(success: String?, block: suspend () -> Unit) = viewModelScope.launch {
-        val name = trackerName
+    private fun trackAction(success: String?, block: suspend (tracker: String) -> Unit): Job {
+        val tracker = trackerId
         _track.update { it.copy(busy = true, message = null) }
-        val error = runCatchingCancellable { block() }.exceptionOrNull()
-        _track.update { it.copy(busy = false, message = error?.let { e -> "$name: ${e.userMessage()}" } ?: success) }
+        return work {
+            val error = runCatchingCancellable { block(tracker) }.exceptionOrNull()
+            val names = (error as? TrackersFailedException)?.names?.joinToString(" y ") ?: tracks.nameOf(tracker)
+            _track.update { it.copy(busy = false, message = error?.let { e -> "$names: ${e.userMessage()}" } ?: success) }
+        }
     }
 
     fun toggleOrder() = updateChapterPrefs { it.copy(descending = !it.descending) }
 
-    fun toggleRead(chapter: ChapterEntity) = viewModelScope.launch { repo.setRead(listOf(chapter), !chapter.isRead) }
+    fun toggleRead(chapter: ChapterEntity) = setReadBatch(listOf(chapter), !chapter.isRead)
 
-    fun setReadBatch(chapters: List<ChapterEntity>, read: Boolean) = viewModelScope.launch {
-        if (chapters.isNotEmpty()) repo.setRead(chapters, read)
-    }
+    fun setReadBatch(chapters: List<ChapterEntity>, read: Boolean) = work { if (chapters.isNotEmpty()) repo.setRead(chapters, read) }
 
-    fun toggleBookmark(chapter: ChapterEntity) = viewModelScope.launch {
-        db.chapterDao().setBookmarked(listOf(chapter.id), !chapter.bookmarked)
-    }
+    fun toggleBookmark(chapter: ChapterEntity) = setBookmarkBatch(listOf(chapter), !chapter.bookmarked)
 
-    fun setBookmarkBatch(chapters: List<ChapterEntity>, bookmarked: Boolean) = viewModelScope.launch {
+    fun setBookmarkBatch(chapters: List<ChapterEntity>, bookmarked: Boolean) = work {
         if (chapters.isNotEmpty()) db.chapterDao().setBookmarked(chapters.map { it.id }, bookmarked)
     }
 
     /** Marca como leídos todos los capítulos anteriores al dado (en orden de lectura). */
-    fun markPreviousRead(chapter: ChapterEntity) = viewModelScope.launch {
+    fun markPreviousRead(chapter: ChapterEntity): Job {
         val chapters = state.value.chapters
-        val previous = chapters.take(chapters.indexOfFirst { it.id == chapter.id }).filterNot { it.isRead }
-        if (previous.isNotEmpty()) repo.setRead(previous, true)
+        return setReadBatch(chapters.take(chapters.indexOfFirst { it.id == chapter.id }).filterNot { it.isRead }, true)
     }
 
     companion object {

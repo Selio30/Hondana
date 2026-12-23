@@ -1,11 +1,15 @@
 package dev.hondana.app.ui.series
 
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
 import dev.hondana.app.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.hondana.app.ui.components.ConfirmDialog
 import dev.hondana.app.ui.components.SelectionBar
 import dev.hondana.core.model.runCatchingCancellable
 import androidx.activity.compose.BackHandler
@@ -128,9 +132,10 @@ fun SeriesScreen(
     var searchingTrack by remember { mutableStateOf(false) }
     var organizing by remember { mutableStateOf(false) }
     var filteringChapters by remember { mutableStateOf(false) }
-    var searchingChapters by remember { mutableStateOf(false) }
-    var editingNotes by remember { mutableStateOf(false) }
-    var editingMeta by remember { mutableStateOf(false) }
+    var searchingChapters by rememberSaveable { mutableStateOf(false) } // al volver del lector se sigue buscando lo mismo, y tiene que verse
+    var editingNotes by rememberSaveable { mutableStateOf(false) }
+    var editingMeta by rememberSaveable { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
     var selectedChapterIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val selecting = selectedChapterIds.isNotEmpty()
 
@@ -173,6 +178,12 @@ fun SeriesScreen(
                 onDismiss = { filteringChapters = false },
             )
         }
+        if (removing && series != null) {
+            ConfirmDialog(
+                stringResource(R.string.quitar_x_de_la_biblioteca, series.title), stringResource(R.string.quitar_de_la_biblioteca_detalle), stringResource(R.string.quitar),
+                onConfirm = { vm.removeLocal(onBack) }, onDismiss = { removing = false },
+            )
+        }
         if (editingNotes && series != null) {
             SeriesNotesDialog(
                 initialNotes = series.notes.orEmpty(),
@@ -200,6 +211,7 @@ fun SeriesScreen(
         }
 
         val listState = rememberLazyListState()
+        val density = LocalDensity.current
         val started = state.chapters.any { it.isRead || it.lastPageRead > 0 }
         val pastHeader by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
         val headerScrolled by remember {
@@ -222,7 +234,18 @@ fun SeriesScreen(
                                 val shownIds = state.shown.map { it.id }.toSet()
                                 selectedChapterIds = shownIds - selectedChapterIds
                             }) { Icon(Icons.Default.FlipToBack, stringResource(R.string.invertir_seleccion)) }
-                            IconButton(onClick = {
+                            state.chapters.singleOrNull { it.id in selectedChapterIds }?.let { only ->
+                                Box {
+                                    var more by remember { mutableStateOf(false) }
+                                    IconButton(onClick = { more = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.mas_opciones)) }
+                                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.marcar_anteriores_como_leidos)) },
+                                            onClick = { more = false; vm.markPreviousRead(only); selectedChapterIds = emptySet() },
+                                        )
+                                    }
+                                }
+                            } ?: IconButton(onClick = {
                                 val idxs = state.shown.mapIndexedNotNull { i, c -> if (c.id in selectedChapterIds) i else null }
                                 if (idxs.size >= 2) {
                                     selectedChapterIds = state.shown.subList(idxs.first(), idxs.last() + 1).map { it.id }.toSet()
@@ -272,7 +295,7 @@ fun SeriesScreen(
                                     DropdownMenu(expanded = downloadMenu, onDismissRequest = { downloadMenu = false }) {
                                         DropdownMenuItem(
                                             text = { Text(stringResource(R.string.quitar_de_la_biblioteca_y_borrar)) },
-                                            onClick = { downloadMenu = false; vm.removeLocal(onBack) },
+                                            onClick = { downloadMenu = false; removing = true },
                                         )
                                     }
                                 }
@@ -340,6 +363,9 @@ fun SeriesScreen(
             },
         ) { padding ->
             // Al abrirla se actualiza sola; la ruedecita sale solo si se ha pedido o si aún no hay capítulos.
+            // Lo que se busca sale al final de la lista: sin bajar hasta ahí parecería que no pasa nada.
+            val chaptersTop = with(density) { (padding.calculateTopPadding() + CHAPTERS_HEADER).roundToPx() }
+            LaunchedEffect(state.chapterQuery) { if (state.chapterQuery.isNotBlank()) listState.scrollToItem(FIRST_CHAPTER, -chaptersTop) }
             var pulled by remember { mutableStateOf(false) }
             LaunchedEffect(state.refreshing) { if (!state.refreshing) pulled = false }
             PullToRefreshBox(
@@ -347,7 +373,7 @@ fun SeriesScreen(
                 onRefresh = { pulled = true; vm.refresh() },
                 modifier = Modifier.fillMaxSize(),
             ) {
-                LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                LazyColumn(Modifier.fillMaxSize().imePadding(), state = listState) {
                     // Cabecera estilo Mihon con fondo difuminado de portada
                     item {
                         SeriesHero(
@@ -399,6 +425,8 @@ fun SeriesScreen(
                                                 } else if (track.loggedIn) {
                                                     vm.openTrackSearch()
                                                     searchingTrack = true
+                                                } else {
+                                                    vm.askForAccount()
                                                 }
                                             },
                                         )
@@ -542,7 +570,6 @@ fun SeriesScreen(
                             onLongClick = toggleSelect,
                             onToggleRead = { vm.toggleRead(ch) },
                             onToggleBookmark = { vm.toggleBookmark(ch) },
-                            onMarkPrevious = { vm.markPreviousRead(ch) },
                             onDownload = { vm.download(ch) },
                             onCancelDownload = { vm.cancelDownload(ch) },
                             onDeleteDownload = { vm.deleteDownload(ch) },
@@ -562,3 +589,9 @@ fun SeriesScreen(
         }
     }
 }
+
+/** Puesto del primer capítulo en la lista: delante van la cabecera y la información. */
+private const val FIRST_CHAPTER = 2
+
+/** Lo que ocupa «N capítulos», que se queda a la vista al buscar. */
+private val CHAPTERS_HEADER = 52.dp
