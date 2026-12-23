@@ -61,11 +61,15 @@ class ChapterDownloader(
         if (chapter.downloadedPath?.let { File(it).exists() } == true) return@withContext
         val series = db.seriesDao().get(chapter.seriesId) ?: return@withContext
         folder.prepare()
-        val target = targets(series).getValue(chapter.remoteId)
+        val target = targets(series).getValue(chapter.remoteId).let {
+            // Ahí puede estar otro que antes se llamaba así: sin esto se darían por buenas sus páginas.
+            if (db.chapterDao().ownerOf(it.path, except = chapterId) == null) it
+            else File(it.parentFile, it.nameWithoutExtension + " [${DownloadRepository.safe(chapter.remoteId)}]" + if (it.extension == "epub") ".epub" else "")
+        }
         if (!isComplete(target)) {
             val tmp = partial(target)
             if (chapter.format == ChapterFormat.EPUB) {
-                val cached = books.file(series, chapter)
+                val cached = books.file(series, chapter, onProgress)
                 target.parentFile?.mkdirs()
                 cached.copyTo(tmp, overwrite = true)
             } else {
@@ -116,6 +120,7 @@ class ChapterDownloader(
      * hay que volver a bajarlo. Devuelve cuántos capítulos ha reconocido.
      */
     suspend fun relink(): Int = withContext(Dispatchers.IO) {
+        forgetMissing()
         var found = 0
         for ((_, sameServer) in db.seriesDao().all().filter { it.sourceId != LocalLibrary.SOURCE_ID }.groupBy { it.sourceId }) {
             val folders = folderNames(sameServer)
@@ -132,6 +137,14 @@ class ChapterDownloader(
         found
     }
 
+    /** Lo que se haya borrado desde un explorador de archivos deja de salir como descargado, y así se puede volver a bajar. */
+    private suspend fun forgetMissing() {
+        for (chapter in db.chapterDao().downloaded()) {
+            val path = chapter.downloadedPath ?: continue
+            if (chapter.sourceId != LocalLibrary.SOURCE_ID && !File(path).exists()) db.chapterDao().moveDownload(chapter.id, path, null)
+        }
+    }
+
     /** Borra un capítulo y las carpetas que se queden vacías encima. */
     fun delete(file: File) {
         file.deleteRecursively()
@@ -140,10 +153,11 @@ class ChapterDownloader(
         while (parent != null && parent != root && parent.delete()) parent = parent.parentFile // con algo dentro no se deja borrar
     }
 
-    suspend fun deletePartial(chapter: ChapterEntity) = withContext(Dispatchers.IO) {
-        val series = db.seriesDao().get(chapter.seriesId) ?: return@withContext
-        targets(series)[chapter.remoteId]?.let { delete(partial(it)) }
-        Unit
+    suspend fun deletePartials(chapters: List<ChapterEntity>) = withContext(Dispatchers.IO) {
+        for ((seriesId, group) in chapters.groupBy { it.seriesId }) {
+            val targets = targets(db.seriesDao().get(seriesId) ?: continue)
+            group.forEach { chapter -> targets[chapter.remoteId]?.let { delete(partial(it)) } }
+        }
     }
 
     suspend fun deletePartials() = withContext(Dispatchers.IO) {

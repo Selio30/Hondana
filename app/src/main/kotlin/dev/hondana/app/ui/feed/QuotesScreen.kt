@@ -3,6 +3,8 @@ package dev.hondana.app.ui.feed
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import dev.hondana.app.data.HiddenSeries
+import dev.hondana.app.ui.components.DeleteQuoteDialog
+import dev.hondana.core.database.AnnotationEntity
 import dev.hondana.core.model.runCatchingCancellable
 import android.content.Intent
 import android.widget.Toast
@@ -81,6 +83,7 @@ class QuotesViewModel(private val db: HondanaDatabase, hidden: HiddenSeries) : V
 fun QuotesScreen(onBack: () -> Unit, onOpen: (seriesId: Long, chapterId: Long, annotationId: Long) -> Unit, vm: QuotesViewModel = koinViewModel()) {
     val all by vm.all.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
+    var deleting by remember { mutableStateOf<AnnotationEntity?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val shown = remember(all, query) {
@@ -93,12 +96,13 @@ fun QuotesScreen(onBack: () -> Unit, onOpen: (seriesId: Long, chapterId: Long, a
         scope.launch {
             val ok = runCatchingCancellable {
                 withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(Quotes.markdown(shown).toByteArray()) }
+                    (context.contentResolver.openOutputStream(uri) ?: error("no se puede escribir")).use { it.write(Quotes.markdown(shown).toByteArray()) }
                 }
             }.isSuccess
             Toast.makeText(context, if (ok) "Citas exportadas" else "No se pudo guardar", Toast.LENGTH_SHORT).show()
         }
     }
+    deleting?.let { quote -> DeleteQuoteDialog(quote.note.orEmpty(), onDelete = { vm.delete(quote.id) }, onDismiss = { deleting = null }) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -139,7 +143,7 @@ fun QuotesScreen(onBack: () -> Unit, onOpen: (seriesId: Long, chapterId: Long, a
                             if (a.kind == Quotes.BOOKMARK) Icon(Icons.Default.Bookmark, null)
                             else Box(Modifier.size(14.dp).clip(CircleShape).background(Color(a.color ?: 0xFFFFEB3B.toInt())))
                         },
-                        trailingContent = { IconButton(onClick = { vm.delete(a.id) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.borrar)) } },
+                        trailingContent = { IconButton(onClick = { if (a.note.isNullOrBlank()) vm.delete(a.id) else deleting = a }) { Icon(Icons.Outlined.Delete, stringResource(R.string.borrar)) } },
                         modifier = Modifier.animateItem().groupedRow(i, shown.size).clickable { onOpen(item.seriesId, a.chapterId, a.id) },
                     )
                 }

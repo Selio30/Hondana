@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.hondana.app.data.HiddenSeries
 import dev.hondana.app.data.LibraryUpdates
+import dev.hondana.app.data.userMessage
 import dev.hondana.core.database.ChapterWithSeries
 import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.core.model.runCatchingCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +28,7 @@ class UpdatesViewModel(db: HondanaDatabase, private val updates: LibraryUpdates,
     /** Resultado de la última búsqueda manual, para mostrarlo una vez. */
     val message: StateFlow<String?> = _message
 
-    fun checkNow() = viewModelScope.launch { updates.runNow()?.let { _message.value = it.message() } }
+    fun checkNow() = viewModelScope.launch { _message.value = runCatchingCancellable { updates.runNow()?.message() }.getOrElse { it.userMessage() } }
 
     fun messageShown() { _message.value = null }
 }

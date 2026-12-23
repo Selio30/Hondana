@@ -42,15 +42,17 @@ class DownloadNotices(private val context: Context) {
             .build()
     }
 
-    /** Se ha pausado desde el propio aviso: queda otro para poder seguir. */
+    /** Se ha pausado desde el propio aviso: queda otro para poder seguir, que es lo que pasa al tocarlo. */
     fun paused(left: Int) = show(
         PAUSED_ID,
-        builder()
+        builder(ACTION_RESUME_DOWNLOADS)
             .setContentTitle(context.getString(R.string.descargas_en_pausa))
             .setContentText(context.resources.getQuantityString(R.plurals.quedan_capitulos_toca_para_seguir, left, left)),
     )
 
     fun hidePaused() = NotificationManagerCompat.from(context).cancel(PAUSED_ID)
+
+    fun hideFailed() = NotificationManagerCompat.from(context).cancel(FAILED_ID)
 
     fun finished(failed: Int) {
         if (failed == 0) return
@@ -70,8 +72,8 @@ class DownloadNotices(private val context: Context) {
         CHANNEL
     }
 
-    private fun builder(): NotificationCompat.Builder {
-        val open = Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_DOWNLOADS)
+    private fun builder(onTap: String = ACTION_OPEN_DOWNLOADS): NotificationCompat.Builder {
+        val open = Intent(context, MainActivity::class.java).setAction(onTap)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
@@ -84,6 +86,7 @@ class DownloadNotices(private val context: Context) {
 
     companion object {
         const val ACTION_OPEN_DOWNLOADS = "dev.hondana.app.action.DOWNLOADS"
+        const val ACTION_RESUME_DOWNLOADS = "dev.hondana.app.action.DOWNLOADS_RESUME"
         const val ACTION_PAUSE = "dev.hondana.app.action.DOWNLOADS_PAUSE"
         const val ACTION_CANCEL = "dev.hondana.app.action.DOWNLOADS_CANCEL"
         const val PROGRESS_ID = 3001
