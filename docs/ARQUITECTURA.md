@@ -249,6 +249,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 | **8 · Calidad y seguimiento** ✅ | AniList, fin de volumen LN, Baseline Profiles, Kavita como fuente principal, `strings.xml`, tests de Room/ViewModels, Lint y Dependabot | Más rápida, mantenible y con dos trackers |
 | **9 · Buscar y descargar** ✅ | Buscador manga-add, cola de descargas persistente y en segundo plano, descargas del servidor, vincular toda la biblioteca, solo Android 16+ | No hace falta salir de la app para añadir una serie ni para saber cómo va |
 | **10 · Diseño y comodidad** ✅ | Diseño renovado, filtros para ocultar completadas y +18, compartir con Hondana, avisos por serie, widget de novedades, actualización desde la app e informe de fallos | Más clara y más cómoda en el día a día |
+| **11 · Tus datos, a la vista** ✅ | Descargas y copias en la carpeta «Hondana», corregir el capítulo por el que se va, gesto del manga, +18 ocultas en toda la app y copia antes de actualizar | Nada se pierde al desinstalar y el progreso es el de verdad |
 
 ## 8. Estado de la fase 1
 
