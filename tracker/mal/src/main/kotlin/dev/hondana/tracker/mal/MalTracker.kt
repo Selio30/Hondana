@@ -1,17 +1,17 @@
 package dev.hondana.tracker.mal
 
 import dev.hondana.core.network.HondanaJson
+import dev.hondana.core.network.blockingIo
 import dev.hondana.tracker.api.Tracker
 import dev.hondana.tracker.api.TrackEntry
 import dev.hondana.tracker.api.TrackSearchResult
 import dev.hondana.tracker.api.TrackStatus
-import kotlinx.coroutines.runBlocking
+import java.io.IOException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import retrofit2.HttpException
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
@@ -101,14 +101,17 @@ class MalTracker(
 
     private suspend fun validAccessToken(forceRefresh: Boolean): String? = refreshMutex.withLock {
         val tokens = tokenStore.load() ?: return null
-        val expiringSoon = tokens.expiresAtEpochMs - System.currentTimeMillis() < REFRESH_MARGIN_MS
-        if (!forceRefresh && !expiringSoon) return tokens.accessToken
-        val refreshed = runCatching { oauth.refresh(tokens.refreshToken) }.getOrElse {
-            if (it is HttpException || it is java.io.IOException) {
-                tokenStore.save(null)
-                return null
-            }
-            throw it
+        val left = tokens.expiresAtEpochMs - System.currentTimeMillis()
+        if (!forceRefresh && left >= REFRESH_MARGIN_MS) return tokens.accessToken
+        val refreshed = try {
+            oauth.refresh(tokens.refreshToken)
+        } catch (_: MalSessionRejectedException) {
+            tokenStore.save(null)
+            return null
+        } catch (e: IOException) {
+            // Un corte de red o MAL caído no cierran la sesión: se sigue con la que hay mientras valga, y ya se renovará.
+            if (!forceRefresh && left > 0) return tokens.accessToken
+            throw e
         }
         tokenStore.save(refreshed)
         refreshed.accessToken
@@ -116,12 +119,12 @@ class MalTracker(
 
     private inner class AuthInterceptor : Interceptor {
         override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
-            val token = runBlocking { validAccessToken(forceRefresh = false) }
+            val token = blockingIo { validAccessToken(forceRefresh = false) }
                 ?: throw MalNotLoggedInException()
             val response = chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $token").build())
             if (response.code != 401) return response
             response.close()
-            val refreshed = runBlocking { validAccessToken(forceRefresh = true) } ?: throw MalNotLoggedInException()
+            val refreshed = blockingIo { validAccessToken(forceRefresh = true) } ?: throw MalNotLoggedInException()
             return chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $refreshed").build())
         }
     }
@@ -132,7 +135,7 @@ class MalTracker(
     }
 }
 
-class MalNotLoggedInException : java.io.IOException("No has iniciado sesión en MyAnimeList")
+class MalNotLoggedInException : IOException("No has iniciado sesión en MyAnimeList")
 
 internal fun String?.toTrackStatus(): TrackStatus = when (this) {
     "reading" -> TrackStatus.READING
