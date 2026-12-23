@@ -32,9 +32,12 @@ import java.security.MessageDigest
 class AppUpdaterTest {
 
     private val server = MockWebServer().apply { start() }
+
+    /** Por su número y no por su nombre, que en algunos PC a veces no se encuentra. */
+    private val endpoint = "http://127.0.0.1:${server.port}/repo"
     private val settings = SettingsRepository(ApplicationProvider.getApplicationContext<Context>(), PlainCipher())
     private val scope = CoroutineScope(Dispatchers.Default)
-    private val updater = AppUpdater(ApplicationProvider.getApplicationContext(), OkHttpClient(), settings, scope, server.url("/repo").toString().trimEnd('/'), installed = "0.9.1")
+    private val updater = AppUpdater(ApplicationProvider.getApplicationContext(), OkHttpClient(), settings, scope, endpoint, installed = "0.9.1")
     private val apk = ByteArray(200_000) { (it % 251).toByte() }
     private val sha = MessageDigest.getInstance("SHA-256").digest(apk).joinToString("") { "%02x".format(it) }
 
@@ -103,7 +106,7 @@ class AppUpdaterTest {
     @Test fun `antes de instalar hace una copia de seguridad, y si no puede instala igual`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var copies = 0
-        val updater = AppUpdater(context, OkHttpClient(), settings, scope, server.url("/repo").toString().trimEnd('/'), installed = "0.9.1") {
+        val updater = AppUpdater(context, OkHttpClient(), settings, scope, endpoint, installed = "0.9.1") {
             copies++
             throw IOException("sin sitio")
         }
@@ -119,10 +122,29 @@ class AppUpdaterTest {
         val day = 24 * 60 * 60 * 1000L
         server.enqueue(release("v0.10.0"))
         updater.checkDaily(now = 10 * day)
-        assertEquals("0.10.0", (updater.state.first { it is UpdateState.Available } as UpdateState.Available).release.version)
-        assertEquals(10 * day, settings.lastUpdateCheck())
+        val found = kotlinx.coroutines.withTimeoutOrNull(5_000) { updater.state.first { it is UpdateState.Available } }
+        if (found == null) {
+            val t0 = System.nanoTime()
+            val again = runCatching { updater.find() }
+            error("DEPURA peticiones=${server.requestCount} ahora=$again en ${(System.nanoTime() - t0) / 1_000_000} ms causa=${again.exceptionOrNull()?.cause} vivo=${scope.coroutineContext[kotlinx.coroutines.Job]} mirado=${settings.lastUpdateCheck()} clave=${settings.updateToken.first()}")
+        }
+        assertEquals("0.10.0", (found as UpdateState.Available).release.version)
+        assertEquals("mientras haya una por instalar se vuelve a mirar al abrir la app", 0L, settings.lastUpdateCheck())
         settings.saveUpdateToken("")
         updater.checkDaily(now = 20 * day)
         assertEquals(1, server.requestCount)
+    }
+
+    @Test fun `si está al día no vuelve a mirar hasta mañana, y si la clave ya no vale lo dice`() = runBlocking {
+        val day = 24 * 60 * 60 * 1000L
+        server.enqueue(release("v0.9.1"))
+        updater.checkDaily(now = 10 * day)
+        withTimeout(10_000) { while (settings.lastUpdateCheck() != 10 * day) delay(10) }
+        updater.checkDaily(now = 10 * day + 1)
+        server.enqueue(MockResponse().setResponseCode(401))
+        updater.checkDaily(now = 12 * day)
+        val state = withTimeout(10_000) { updater.state.first { it is UpdateState.Failed } } as UpdateState.Failed
+        assertTrue(state.badKey)
+        assertEquals(2, server.requestCount)
     }
 }

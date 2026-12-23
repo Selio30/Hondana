@@ -78,6 +78,9 @@ internal fun DataSection(state: SettingsState, vm: SettingsViewModel) {
             row { ActionRow(stringResource(R.string.volver_a_x, HondanaFolder.BACKUPS_NAME), icon = { RowIcon(Icons.AutoMirrored.Filled.Undo) }, arrow = false) { vm.setBackupFolder(null) } }
         }
     }
+    backups.lastError?.let {
+        Text(stringResource(R.string.copia_automatica_fallida, it), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
     backups.lastBackupEpochMs?.let { at ->
         Hint(stringResource(R.string.ultima_copia, DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(at))))
     }
