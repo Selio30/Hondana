@@ -143,7 +143,7 @@ internal fun MangaTopBar(
 ) {
     val bookmarked = state.currentChapter?.bookmarked == true
     Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)).statusBarsPadding(),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)).besideSystemBars().statusBarsPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) }
@@ -182,13 +182,13 @@ internal fun BottomOverlay(
     val prev = state.previousChapter
     val next = state.nextChapter
 
-    Column(Modifier.fillMaxWidth().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth()) {
         // Píldora flotante del deslizador de páginas
         Surface(
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
             shape = CircleShape,
             tonalElevation = 4.dp,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().besideSystemBars().padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
@@ -226,7 +226,7 @@ internal fun BottomOverlay(
 
         // Barra inferior de 4 accesos rápidos (estilo Mihon)
         Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f), modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Row(Modifier.fillMaxWidth().besideSystemBars().navigationBarsPadding().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Box {
                     var modeMenu by remember { mutableStateOf(false) }
                     IconButton(onClick = { modeMenu = true }) { Icon(Icons.Default.SwapHoriz, stringResource(R.string.modo_de_lectura)) }
