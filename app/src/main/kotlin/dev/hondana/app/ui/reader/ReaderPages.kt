@@ -2,16 +2,14 @@ package dev.hondana.app.ui.reader
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.graphics.luminance
+import coil3.compose.AsyncImage
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import dev.hondana.core.model.ReadingMode
 import dev.hondana.core.model.runCatchingCancellable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,13 +21,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
@@ -57,7 +53,6 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -71,8 +66,6 @@ import coil3.request.allowHardware
 import coil3.request.maxBitmapSize
 import coil3.request.transformations
 import coil3.toBitmap
-import dev.hondana.app.data.AnimSpeed
-import dev.hondana.app.data.ChapterGaps
 import dev.hondana.app.data.MangaSettings
 import dev.hondana.app.data.PageScale
 import dev.hondana.app.data.Spreads
@@ -80,7 +73,7 @@ import dev.hondana.app.data.TapAction
 import dev.hondana.app.data.TintMode
 import kotlin.math.roundToInt
 
-// Lectores paginado y vertical, página con zoom, transiciones y filtros de color.
+// Lectores paginado y vertical, páginas, transiciones y filtros de color. El zoom está en ReaderZoom.
 
 @Composable
 internal fun PagedReader(
@@ -88,15 +81,16 @@ internal fun PagedReader(
     pager: PagerState,
     spreads: List<List<Spreads.Part>>,
     look: PageLook,
+    ink: Color,
     settings: MangaSettings,
     mode: ReadingMode,
     single: Boolean,
-    autoSample: Boolean,
-    onSample: (Color) -> Unit,
+    onColor: ((ReaderItem.Page, Color) -> Unit)?,
     onWide: (String, Boolean) -> Unit,
     onLongPress: (ReaderItem.Page) -> Unit,
     onTurn: (Int) -> Unit,
     onToggleMenu: () -> Unit,
+    onRetryNext: () -> Unit,
     actionAt: (Offset, IntSize) -> TapAction,
 ) {
     HorizontalPager(
@@ -109,7 +103,13 @@ internal fun PagedReader(
         val parts = spreads.getOrNull(index).orEmpty()
         val transition = parts.singleOrNull()?.let { state.items.getOrNull(it.item) } as? ReaderItem.Transition
         if (transition != null) {
-            TransitionPage(transition, state.loadingNext, Modifier.fillMaxSize()) { _, _ -> onToggleMenu() }
+            TransitionPage(transition, state.loadingNext, state.nextError, ink, Modifier.fillMaxSize(), onRetryNext) { pos, size ->
+                when (actionAt(pos, size)) {
+                    TapAction.MENU -> onToggleMenu()
+                    TapAction.NEXT -> onTurn(+1)
+                    TapAction.PREV -> onTurn(-1)
+                }
+            }
             return@HorizontalPager
         }
         val pages = parts.mapNotNull { part -> (state.items.getOrNull(part.item) as? ReaderItem.Page)?.let { it to part.half } }
@@ -117,7 +117,7 @@ internal fun PagedReader(
             modifier = Modifier.fillMaxSize(),
             animSpeed = settings.doubleTapAnimSpeed,
             navigatePan = settings.navigatePan,
-            onTapAction = { pos, size -> actionAt(pos, size) },
+            onTapAction = actionAt,
             onTurn = onTurn,
             onToggleMenu = onToggleMenu,
             onLongPress = { pos, size ->
@@ -125,7 +125,7 @@ internal fun PagedReader(
                 val page = if (ordered.size == 2 && pos.x >= size.width / 2f) ordered[1] else ordered.firstOrNull()
                 page?.let { onLongPress(it.first) }
             },
-        ) {
+        ) { zoomed ->
             if (pages.size == 2) {
                 val ordered = (if (mode.rightToLeft) pages.reversed() else pages).map { it.first }
                 Row(Modifier.fillMaxSize()) {
@@ -134,8 +134,8 @@ internal fun PagedReader(
                             page, look, ContentScale.Fit,
                             Modifier.weight(1f).fillMaxHeight(),
                             alignment = if (i == 0) Alignment.CenterEnd else Alignment.CenterStart,
-                            autoSample = autoSample && i == 0 && index == pager.currentPage,
-                            onSample = onSample,
+                            sharp = zoomed,
+                            onColor = onColor,
                             onSize = { w, h -> onWide(page.key(), w > h) },
                         )
                     }
@@ -143,22 +143,24 @@ internal fun PagedReader(
             } else {
                 val (page, half) = pages.firstOrNull() ?: return@ZoomablePage
                 val report = if (half == Spreads.Half.FULL) { w: Int, h: Int -> onWide(page.key(), w > h) } else null
-                val sampleHere = autoSample && index == pager.currentPage
                 when {
                     !single || look.scale == PageScale.FIT_SCREEN ->
-                        PageImage(page, look, ContentScale.Fit, Modifier.fillMaxSize(), half = half, autoSample = sampleHere, onSample = onSample, onSize = report)
+                        PageImage(page, look, ContentScale.Fit, Modifier.fillMaxSize(), half = half, sharp = zoomed, onColor = onColor, onSize = report)
                     look.scale == PageScale.FIT_WIDTH ->
-                        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                            PageImage(page, look, ContentScale.FillWidth, Modifier.fillMaxWidth(), half = half, autoSample = sampleHere, onSample = onSample, onSize = report)
+                        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+                            PageImage(page, look, ContentScale.FillWidth, Modifier.fillMaxWidth(), half = half, sharp = zoomed, onColor = onColor, onSize = report)
                         }
                     else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                         // Lo que sobra a lo ancho no se sabe hasta que carga la imagen, y hasta entonces no hay por dónde desplazarse.
                         var ratio by remember { mutableFloatStateOf(0f) }
                         val extra = (constraints.maxHeight * ratio - constraints.maxWidth).roundToInt().coerceAtLeast(0)
                         val start = settings.zoomStart.position(mode.rightToLeft)
-                        Box(Modifier.fillMaxSize().horizontalScroll(remember(extra, start) { ScrollState((extra * start).roundToInt()) })) {
+                        Box(
+                            Modifier.fillMaxSize().horizontalScroll(remember(extra, start) { ScrollState((extra * start).roundToInt()) }),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             PageImage(
-                                page, look, ContentScale.FillHeight, Modifier.fillMaxHeight(), half = half, autoSample = sampleHere, onSample = onSample,
+                                page, look, ContentScale.FillHeight, Modifier.fillMaxHeight(), half = half, sharp = zoomed, onColor = onColor,
                                 onSize = { w, h -> ratio = w / h.toFloat(); report?.invoke(w, h) },
                             )
                         }
@@ -174,143 +176,49 @@ internal fun VerticalReader(
     state: ReaderUi,
     list: LazyListState,
     look: PageLook,
+    ink: Color,
     gap: Boolean,
     sidePaddingPercent: Int,
-    autoSample: Boolean,
-    onSample: (Color) -> Unit,
+    onColor: ((ReaderItem.Page, Color) -> Unit)?,
+    onLoaded: (ReaderItem.Page) -> Unit,
     onLongPress: (ReaderItem.Page) -> Unit,
+    onRetryNext: () -> Unit,
     onTap: (Offset, IntSize) -> Unit,
 ) {
     var size by remember { mutableStateOf(IntSize(1, 1)) }
     val items by rememberUpdatedState(state.items)
-    val horizontalPad = (LocalConfiguration.current.screenWidthDp * sidePaddingPercent / 100f).dp
+    val tap by rememberUpdatedState(onTap)
+    val longPress by rememberUpdatedState(onLongPress)
     LazyColumn(
         state = list,
         verticalArrangement = Arrangement.spacedBy(if (gap) 6.dp else 0.dp),
+        // Por dentro: en el margen también se puede tocar y deslizar.
+        contentPadding = PaddingValues(horizontal = (LocalConfiguration.current.screenWidthDp * sidePaddingPercent / 100f).dp),
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = horizontalPad)
             .onSizeChanged { size = it }
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { onTap(it, size) },
+                    onTap = { tap(it, size) },
                     onLongPress = { offset ->
                         val hit = list.layoutInfo.visibleItemsInfo.firstOrNull { offset.y >= it.offset && offset.y < it.offset + it.size }
-                        (hit?.let { items.getOrNull(it.index) } as? ReaderItem.Page)?.let(onLongPress)
+                        (hit?.let { items.getOrNull(it.index) } as? ReaderItem.Page)?.let(longPress)
                     },
                 )
             },
     ) {
-        itemsIndexed(state.items, key = { _, item -> item.key() }) { idx, item ->
+        items(state.items, key = { it.key() }) { item ->
             when (item) {
-                is ReaderItem.Page -> PageImage(
-                    item, look, ContentScale.FillWidth,
-                    Modifier.fillMaxWidth().heightIn(min = 200.dp),
-                    tall = true,
-                    autoSample = autoSample && idx == list.firstVisibleItemIndex,
-                    onSample = onSample,
-                )
-                is ReaderItem.Transition -> TransitionPage(item, state.loadingNext, Modifier.fillMaxWidth().height(320.dp), onTap = null)
+                is ReaderItem.Page ->
+                    PageImage(item, look, ContentScale.FillWidth, Modifier.fillMaxWidth(), tall = true, onColor = onColor, onSize = { _, _ -> onLoaded(item) })
+                is ReaderItem.Transition ->
+                    TransitionPage(item, state.loadingNext, state.nextError, ink, Modifier.fillMaxWidth().height(320.dp), onRetryNext, onTap = null)
             }
         }
     }
 }
 
 // ---------- Páginas ----------
-
-@Composable
-internal fun ZoomablePage(
-    modifier: Modifier,
-    animSpeed: AnimSpeed = AnimSpeed.NORMAL,
-    navigatePan: Boolean = false,
-    onTapAction: ((Offset, IntSize) -> TapAction)? = null,
-    onTurn: ((Int) -> Unit)? = null,
-    onToggleMenu: (() -> Unit)? = null,
-    onLongPress: (Offset, IntSize) -> Unit = { _, _ -> },
-    content: @Composable () -> Unit,
-) {
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    var targetZoom by remember { mutableFloatStateOf(1f) }
-    var targetOffset by remember { mutableStateOf(Offset.Zero) }
-
-    val duration = when (animSpeed) {
-        AnimSpeed.NONE -> 0
-        AnimSpeed.FAST -> 120
-        AnimSpeed.NORMAL -> 260
-    }
-    val zoom by animateFloatAsState(targetZoom, tween(duration), label = "zoom")
-    val offX by animateFloatAsState(targetOffset.x, tween(duration), label = stringResource(R.string.offx))
-    val offY by animateFloatAsState(targetOffset.y, tween(duration), label = stringResource(R.string.offy))
-
-    fun clamp(o: Offset, z: Float): Offset {
-        val maxX = size.width * (z - 1) / 2f
-        val maxY = size.height * (z - 1) / 2f
-        return Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
-    }
-
-    fun panOrTurn(dir: Int) {
-        if (navigatePan && targetZoom > 1.05f && size.height > 0) {
-            val maxY = size.height * (targetZoom - 1) / 2f
-            val step = size.height * 0.65f
-            val nextY = targetOffset.y - dir * step
-            if (dir > 0 && targetOffset.y > -maxY + 8f) {
-                targetOffset = clamp(targetOffset.copy(y = nextY), targetZoom)
-                return
-            } else if (dir < 0 && targetOffset.y < maxY - 8f) {
-                targetOffset = clamp(targetOffset.copy(y = nextY), targetZoom)
-                return
-            }
-        }
-        onTurn?.invoke(dir)
-    }
-
-    Box(
-        modifier
-            .onSizeChanged { size = it }
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = { pos ->
-                        val action = onTapAction?.invoke(pos, size) ?: TapAction.MENU
-                        when (action) {
-                            TapAction.MENU -> onToggleMenu?.invoke()
-                            TapAction.NEXT -> panOrTurn(+1)
-                            TapAction.PREV -> panOrTurn(-1)
-                        }
-                    },
-                    onLongPress = { onLongPress(it, size) },
-                    onDoubleTap = { tap ->
-                        if (targetZoom > 1f) {
-                            targetZoom = 1f; targetOffset = Offset.Zero
-                        } else {
-                            targetZoom = DOUBLE_TAP_ZOOM
-                            val center = Offset(size.width / 2f, size.height / 2f)
-                            targetOffset = clamp((center - tap) * (DOUBLE_TAP_ZOOM - 1), targetZoom)
-                        }
-                    },
-                )
-            }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent()
-                        val fingers = event.changes.count { it.pressed }
-                        if (fingers >= 2 || targetZoom > 1f) {
-                            targetZoom = (targetZoom * event.calculateZoom()).coerceIn(1f, MAX_ZOOM)
-                            targetOffset = if (targetZoom == 1f) Offset.Zero else clamp(targetOffset + event.calculatePan(), targetZoom)
-                            event.changes.forEach { if (it.positionChanged()) it.consume() }
-                        }
-                    } while (event.changes.any { it.pressed })
-                }
-            }
-            .graphicsLayer {
-                scaleX = zoom; scaleY = zoom
-                translationX = offX; translationY = offY
-            },
-    ) {
-        content()
-    }
-}
 
 @Composable
 internal fun PageImage(
@@ -321,93 +229,117 @@ internal fun PageImage(
     alignment: Alignment = Alignment.Center,
     half: Spreads.Half = Spreads.Half.FULL,
     tall: Boolean = false,
-    autoSample: Boolean = false,
-    onSample: ((Color) -> Unit)? = null,
+    /** Ampliada: se pide otra vez a su tamaño, porque la copia hecha para la pantalla se vería borrosa. */
+    sharp: Boolean = false,
+    /** Color de los bordes, para el fondo automático. */
+    onColor: ((ReaderItem.Page, Color) -> Unit)? = null,
     onSize: ((width: Int, height: Int) -> Unit)? = null,
 ) {
-    var attempt by remember { mutableIntStateOf(0) }
+    var attempt by remember(item.ref.url) { mutableIntStateOf(0) }
     val context = LocalPlatformContext.current
-    val isLocalScheme = item.ref.url.startsWith("file:") || item.ref.url.startsWith("hondana-pdf:")
-    val url = item.ref.url + if (attempt > 0 && !isLocalScheme) stringResource(R.string.retry, if ('?' in item.ref.url) '&' else '?', attempt) else ""
-    val request = remember(url, look.crop, half, tall, attempt, autoSample) {
-        ImageRequest.Builder(context).data(url).apply {
-            if (autoSample) allowHardware(false)
-            val steps = buildList {
-                if (look.crop) add(CropTransformation)
-                if (half != Spreads.Half.FULL) add(PartTransformation(half))
-            }
-            if (steps.isNotEmpty()) transformations(steps)
-            if (tall) maxBitmapSize(TALL_MAX_BITMAP)
-        }.build()
+    val sample = onColor != null
+    fun request(full: Boolean) = ImageRequest.Builder(context).data(item.ref.url).apply {
+        // Coil da por iguales dos peticiones si solo cambia esto, y no la repetiría.
+        if (attempt > 0) memoryCacheKeyExtra("intento", "$attempt")
+        if (sample) allowHardware(false).memoryCacheKeyExtra("fondo", "sí")
+        val steps = buildList {
+            if (look.crop) add(CropTransformation)
+            if (half != Spreads.Half.FULL) add(PartTransformation(half))
+        }
+        if (steps.isNotEmpty()) transformations(steps)
+        if (tall) maxBitmapSize(TALL_MAX_BITMAP)
+        if (full) size(coil3.size.Size.ORIGINAL)
+    }.build()
+    val model = remember(item.ref.url, look.crop, half, tall, attempt, sample) { request(full = false) }
+    val description = stringResource(R.string.pagina, item.index + 1)
+    Box(modifier, propagateMinConstraints = true) {
+        SubcomposeAsyncImage(
+            model = model,
+            contentDescription = description,
+            contentScale = scale,
+            alignment = alignment,
+            colorFilter = look.filter,
+            onSuccess = { s ->
+                onSize?.invoke(s.result.image.width, s.result.image.height)
+                if (onColor != null) runCatchingCancellable { sampleEdgeColor(s.result.image.toBitmap()) }.getOrNull()?.let { onColor(item, look.seen(it)) }
+            },
+            loading = {
+                Box(Modifier.fillMaxWidth().height(400.dp), Alignment.Center) {
+                    Text("${item.index + 1}", color = Color.Gray, style = MaterialTheme.typography.headlineMedium)
+                }
+            },
+            error = {
+                Box(Modifier.fillMaxWidth().height(400.dp), Alignment.Center) {
+                    TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.error_al_cargar_la_pagina_reintentar, item.index + 1)) }
+                }
+            },
+        )
+        if (sharp) {
+            // Encima, y solo se ve cuando ya ha cargado: mientras tanto sigue la otra.
+            AsyncImage(
+                remember(model) { request(full = true) }, contentDescription = null, contentScale = scale, alignment = alignment, colorFilter = look.filter,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
     }
-    SubcomposeAsyncImage(
-        model = request,
-        contentDescription = stringResource(R.string.pagina, item.index + 1),
-        contentScale = scale,
-        alignment = alignment,
-        colorFilter = look.filter,
-        modifier = modifier,
-        onSuccess = { s ->
-            onSize?.invoke(s.result.image.width, s.result.image.height)
-            if (autoSample && onSample != null) {
-                runCatchingCancellable { sampleEdgeColor(s.result.image.toBitmap()) }.getOrNull()?.let(onSample)
-            }
-        },
-        loading = {
-            Box(Modifier.fillMaxWidth().height(400.dp), Alignment.Center) {
-                Text("${item.index + 1}", color = Color.Gray, style = MaterialTheme.typography.headlineMedium)
-            }
-        },
-        error = {
-            Box(Modifier.fillMaxWidth().height(400.dp), Alignment.Center) {
-                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.error_al_cargar_la_pagina_reintentar, item.index + 1)) }
-            }
-        },
-    )
 }
 
+/** Entre dos capítulos. [ink]: color del texto que se lee sobre el fondo del lector. */
 @Composable
 internal fun TransitionPage(
     item: ReaderItem.Transition,
     loadingNext: Boolean,
+    nextError: String?,
+    ink: Color,
     modifier: Modifier,
+    onRetry: () -> Unit,
     onTap: ((Offset, IntSize) -> Unit)?,
 ) {
     var size by remember { mutableStateOf(IntSize(1, 1)) }
+    val tap by rememberUpdatedState(onTap)
     Column(
         modifier
             .onSizeChanged { size = it }
-            .then(if (onTap != null) Modifier.pointerInput(Unit) { detectTapGestures { onTap(it, size) } } else Modifier)
+            .then(if (onTap != null) Modifier.pointerInput(Unit) { detectTapGestures { tap?.invoke(it, size) } } else Modifier)
             .padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(stringResource(R.string.terminado), color = Color.Gray, style = MaterialTheme.typography.labelLarge)
-        Text(item.from.title, color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(item.from.title, color = ink, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(24.dp))
-        if (item.to != null) {
-            Text(stringResource(R.string.siguiente), color = Color.Gray, style = MaterialTheme.typography.labelLarge)
-            Text(item.to.title, color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            val missing = ChapterGaps.missingBetween(item.from, item.to)
-            if (missing > 0) {
-                Text(
-                    if (missing == 1) stringResource(R.string.falta_1_capitulo_entre_estos_dos) else stringResource(R.string.faltan_capitulos_entre_estos_dos, missing),
-                    color = Color(0xFFFFB74D),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
+        val next = item.to
+        if (next == null) {
             Text(
-                if (item.to.downloadedPath != null) stringResource(R.string.en_el_movil_se_lee_sin) else stringResource(R.string.se_cargara_del_servidor),
-                color = Color.Gray,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 8.dp),
+                stringResource(if (item.skipped > 0) R.string.los_que_quedan_ya_estan_leidos else R.string.no_hay_mas_capitulos),
+                color = ink, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
             )
-            if (loadingNext) CircularProgressIndicator(Modifier.padding(top = 16.dp))
-        } else {
-            Text(stringResource(R.string.no_hay_mas_capitulos), color = Color.White, style = MaterialTheme.typography.titleMedium)
+            return@Column
         }
+        Text(stringResource(R.string.siguiente), color = Color.Gray, style = MaterialTheme.typography.labelLarge)
+        Text(next.title, color = ink, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        if (item.missing > 0) {
+            Text(
+                if (item.missing == 1) stringResource(R.string.falta_1_capitulo_entre_estos_dos) else stringResource(R.string.faltan_capitulos_entre_estos_dos, item.missing),
+                color = if (ink.luminance() > 0.5f) Color(0xFFFFB74D) else Color(0xFFA85400),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+        val detail = when {
+            nextError != null -> stringResource(R.string.el_siguiente_no_se_pudo_cargar, nextError)
+            next.downloadedPath != null -> stringResource(R.string.en_el_movil_se_lee_sin)
+            else -> stringResource(R.string.se_cargara_del_servidor)
+        }
+        val skipped = when (item.skipped) {
+            0 -> ""
+            1 -> stringResource(R.string.se_salta_1_ya_leido) + ". "
+            else -> stringResource(R.string.se_saltan_ya_leidos, item.skipped) + ". "
+        }
+        Text(skipped + detail, color = Color.Gray, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        if (loadingNext) CircularProgressIndicator(Modifier.padding(top = 16.dp))
+        else if (nextError != null) TextButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.reintentar)) }
     }
 }
 
@@ -420,10 +352,12 @@ internal fun LazyListState.viewportHeight(): Float = layoutInfo.viewportSize.hei
 
 internal val TALL_MAX_BITMAP = coil3.size.Size(1440, 16384)
 
-internal fun Modifier.tint(s: MangaSettings): Modifier =
+/** Filtro de color. El fondo se pinta dentro: mezclado con un hueco transparente, el filtro teñiría también las bandas negras. */
+internal fun Modifier.tint(s: MangaSettings, background: Color): Modifier =
     if (s.tintAlpha <= 0f) this else this
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
+            drawRect(background)
             drawContent()
             drawRect(Color(s.tintColor).copy(alpha = s.tintAlpha), blendMode = s.tintMode.blend())
         }
@@ -437,7 +371,14 @@ internal fun TintMode.blend(): BlendMode = when (this) {
     TintMode.DARKEN -> BlendMode.Darken
 }
 
-internal data class PageLook(val scale: PageScale, val crop: Boolean, val filter: ColorFilter?) {
+internal data class PageLook(val scale: PageScale, val crop: Boolean, val filter: ColorFilter?, val grayscale: Boolean = false, val invert: Boolean = false) {
+
+    /** Cómo se ve un color de la página con los filtros puestos. */
+    fun seen(color: Color): Color {
+        val base = if (grayscale) color.luminance().let { Color(it, it, it) } else color
+        return if (invert) Color(1f - base.red, 1f - base.green, 1f - base.blue) else base
+    }
+
     companion object {
         fun from(s: MangaSettings): PageLook {
             val matrix = ColorMatrix()
@@ -452,9 +393,7 @@ internal data class PageLook(val scale: PageScale, val crop: Boolean, val filter
                     ),
                 )
             }
-            return PageLook(s.scale, s.cropBorders, if (s.grayscale || s.invert) ColorFilter.colorMatrix(matrix) else null)
+            return PageLook(s.scale, s.cropBorders, if (s.grayscale || s.invert) ColorFilter.colorMatrix(matrix) else null, s.grayscale, s.invert)
         }
     }
 }
-
-// ---------- Barras estilo Mihon ----------

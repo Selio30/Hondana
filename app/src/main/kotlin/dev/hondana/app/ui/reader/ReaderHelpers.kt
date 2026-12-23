@@ -2,15 +2,9 @@ package dev.hondana.app.ui.reader
 
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import dev.hondana.app.data.ReaderOrientation
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
@@ -25,24 +19,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-
-/** Aplica el bloqueo de orientación elegido mientras el lector está abierto. */
-@Composable
-internal fun ReaderOrientationEffect(orientation: ReaderOrientation) {
-    val activity = LocalContext.current.findHostActivity() ?: return
-    DisposableEffect(activity, orientation) {
-        val previous = activity.requestedOrientation
-        activity.requestedOrientation = when (orientation) {
-            ReaderOrientation.FREE -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            ReaderOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            ReaderOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            ReaderOrientation.LOCKED_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            ReaderOrientation.LOCKED_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-            ReaderOrientation.REVERSE_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
-        }
-        onDispose { activity.requestedOrientation = previous }
-    }
-}
 
 /** Muestrea los bordes de una página para elegir el fondo automático (claro vs oscuro). */
 internal fun sampleEdgeColor(bitmap: Bitmap): Color {
@@ -80,12 +56,6 @@ internal fun ReaderOrientation.label(): String = when (this) {
     ReaderOrientation.LOCKED_PORTRAIT -> "Vertical fijo"
     ReaderOrientation.LOCKED_LANDSCAPE -> "Horizontal fijo"
     ReaderOrientation.REVERSE_PORTRAIT -> "Vertical invertido"
-}
-
-private fun Context.findHostActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findHostActivity()
-    else -> null
 }
 
 /** Lo que se lee, con el título entero aunque ocupe dos líneas, y debajo por dónde se va. */

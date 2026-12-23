@@ -14,6 +14,7 @@ import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
+import coil3.request.maxBitmapSize
 import coil3.size.Size
 import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
@@ -26,15 +27,23 @@ object PageActions {
 
     /** La página a tamaño completo (de la caché de Coil si ya se ha visto). */
     suspend fun bitmap(context: Context, url: String): Bitmap {
-        val request = ImageRequest.Builder(context).data(url).size(Size.ORIGINAL).allowHardware(false).build()
+        val request = ImageRequest.Builder(context).data(url)
+            .size(Size.ORIGINAL).maxBitmapSize(Size.ORIGINAL) // sin lo segundo, una tira de 12.000 de alto saldría de 273 de ancho
+            .allowHardware(false).build()
         val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult
             ?: throw IOException("No se pudo cargar la página")
         return result.image.toBitmap()
     }
 
+    /** Nombre con el que se guarda. Si no cabe se recorta el título de la serie, no el capítulo ni la página. */
+    fun fileName(series: String, chapter: String, page: Int): String {
+        fun clean(text: String) = text.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
+        val end = " - ${clean(chapter).take(MAX_CHAPTER)} - p$page.jpg"
+        return clean(series).take(MAX_NAME - end.length).trim() + end
+    }
+
     /** Guarda en Imágenes/Hondana. Devuelve dónde ha quedado, para decírselo al usuario. */
-    suspend fun save(context: Context, bitmap: Bitmap, name: String): String = withContext(Dispatchers.IO) {
-        val fileName = "${name.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(80)}.jpg"
+    suspend fun save(context: Context, bitmap: Bitmap, fileName: String): String = withContext(Dispatchers.IO) {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
@@ -63,4 +72,7 @@ object PageActions {
     fun copy(context: Context, uri: Uri) {
         context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newUri(context.contentResolver, "Página", uri))
     }
+
+    private const val MAX_NAME = 100
+    private const val MAX_CHAPTER = 40
 }
