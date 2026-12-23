@@ -532,7 +532,7 @@ interface SyncQueueDao {
 
     /** Un único cambio pendiente por capítulo y destino: el último sustituye al anterior. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun enqueue(item: SyncQueueEntity)
+    suspend fun enqueue(items: List<SyncQueueEntity>)
 
     @Query("DELETE FROM sync_queue WHERE id = :id")
     suspend fun remove(id: Long)
