@@ -182,7 +182,7 @@ private fun progressLabel(link: TrackLinkEntity, latestChapter: Int?): String? =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TrackSheet(link: TrackLinkEntity, name: String, latestChapter: Int?, ui: TrackUi, vm: SeriesViewModel, onDismiss: () -> Unit) {
-    HondanaSheet(onDismiss, skipHalf = true) {
+    HondanaSheet(onDismiss) {
         TrackDetails(link, name, latestChapter, ui, vm, onDismiss)
     }
 }

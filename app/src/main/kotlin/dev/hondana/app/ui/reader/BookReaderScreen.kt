@@ -286,7 +286,7 @@ fun BookReaderScreen(
             }
         }
         BookSheet.Settings -> if (!state.settings.floatingSettings) {
-            HondanaSheet({ sheet = null }) {
+            HondanaSheet({ sheet = null }, lowered = true) {
                 BookSettingsContent(
                     settings = state.settings,
                     onImportFont = { fontPicker.launch(arrayOf("font/*", "application/octet-stream")) },

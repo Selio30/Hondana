@@ -67,11 +67,32 @@ class HondanaSheetTest {
 
     @After fun close() = scope.cancel()
 
-    @Test fun `subir una hoja que mide casi lo que la pantalla no la bloquea`() {
+    @Test fun `se abre entera, con la última opción por encima de los botones de Android`() {
+        show(filler = 600.dp, last = true)
+        val buttons = screen.height - phone.insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+        val bottom = option.y + px(OPTION) / 2
+        assertTrue("la opción acaba en $bottom y los botones empiezan en $buttons", bottom <= buttons)
+        assertEquals("y justo encima, sin dejar hueco", buttons.toFloat(), bottom, 2f)
+        tap()
+        assertEquals("la opción no responde", 1, taps)
+    }
+
+    @Test fun `la de los ajustes del lector deja ver la página y tampoco llega a los botones`() {
+        show(filler = ALMOST_FULL * 2, lowered = true)
+        assertTrue("empieza en ${option.y} de ${screen.height}", option.y > screen.height * 0.4f)
+        tap()
+        assertEquals("la opción no responde", 1, taps)
+    }
+
+    @Test fun `bajarla un poco y volver a subirla no la bloquea`() {
         show(filler = ALMOST_FULL)
-        val half = option.y
-        drag(from = half, by = -500f)
-        assertTrue("tenía que subir: $half → ${option.y}", option.y < half - 300)
+        val top = option.y
+        press(top)
+        repeat(8) { move(top + it * 20f) }
+        repeat(20) { move(top + 140f - it * 30f) }
+        release(top - 430f)
+        frames(SETTLE)
+        assertEquals("vuelve a su sitio", top, option.y, 2f)
         tap()
         assertEquals("la opción no responde", 1, taps)
     }
@@ -90,8 +111,7 @@ class HondanaSheetTest {
 
     @Test fun `arriba del todo no tapa la hora`() {
         show(filler = ALMOST_FULL * 2)
-        drag(from = option.y, by = -500f)
-        val top = option.y - (HANDLE + OPTION / 2).value * activity.resources.displayMetrics.density
+        val top = option.y - px(HANDLE + OPTION / 2)
         assertEquals(phone.insets.getInsets(WindowInsets.Type.statusBars()).top.toFloat(), top, 2f)
     }
 
@@ -122,12 +142,12 @@ class HondanaSheetTest {
 
     @Test fun `se cierra tirando hacia abajo`() {
         show(filler = ALMOST_FULL)
-        drag(from = option.y, by = -500f)
         drag(from = option.y, by = 1200f)
         assertFalse("tenía que cerrarse", open)
     }
 
-    private fun show(filler: Dp) {
+    /** [last]: la opción va al final de la hoja en vez de al principio. */
+    private fun show(filler: Dp, last: Boolean = false, lowered: Boolean = false) {
         this.filler = filler
         val recomposer = Recomposer(scope.coroutineContext)
         scope.launch { recomposer.runRecomposeAndApplyChanges() }
@@ -136,9 +156,10 @@ class HondanaSheetTest {
                 setParentCompositionContext(recomposer)
                 setContent {
                     if (open) {
-                        HondanaSheet({ open = false }) {
+                        HondanaSheet({ open = false }, lowered) {
+                            if (last) Spacer(Modifier.height(this@HondanaSheetTest.filler))
                             Box(Modifier.fillMaxWidth().height(OPTION).onGloballyPositioned { option = it.boundsInWindow().center }.clickable { taps++ })
-                            Spacer(Modifier.height(this@HondanaSheetTest.filler))
+                            if (!last) Spacer(Modifier.height(this@HondanaSheetTest.filler))
                         }
                     }
                 }
@@ -165,6 +186,8 @@ class HondanaSheetTest {
         release(option.y)
         frames(6)
     }
+
+    private fun px(size: Dp) = size.value * activity.resources.displayMetrics.density
 
     private var down = 0L
 
