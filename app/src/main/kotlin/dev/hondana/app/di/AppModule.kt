@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import androidx.room.Room
 import dev.hondana.app.BuildConfig
 import dev.hondana.app.data.BookRepository
+import dev.hondana.app.data.Caches
 import dev.hondana.app.data.DataStoreMalTokenStore
 import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.Covers
@@ -91,6 +92,7 @@ val appModule = module {
     single { HiddenSeries(get(), get()) }
     single { SeriesRepository(get(), get(), get(), get()) }
     single { BookRepository(androidContext(), get(), get()) }
+    single { Caches(androidContext(), get()) }
     single { LocalLibrary(androidContext(), get(), get(), get()) }
     single { Covers(androidContext(), get()) }
     single { LibraryUpdates(androidContext(), get(), get(), get(), get()) }
