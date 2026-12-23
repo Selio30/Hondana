@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -51,7 +52,7 @@ class DownloadMover(
         folder.prepare()
         files.relink()
         deleteMoved()
-        if (pending().isNotEmpty()) enqueue()
+        if (pending().isNotEmpty()) enqueue() else _state.value = State()
     }
 
     private suspend fun pending() = db.chapterDao().downloaded().filter { File(it.downloadedPath!!).startsWith(folder.privateDownloads) }
@@ -59,7 +60,9 @@ class DownloadMover(
     suspend fun run() = withContext(Dispatchers.IO) {
         val pending = pending()
         if (!folder.allowed || pending.isEmpty()) return@withContext
-        _state.value = State(total = pending.size)
+        // Si Android lo había cortado, se sigue contando desde donde iba.
+        val total = maxOf(_state.value.total, pending.size)
+        _state.value = State(total - pending.size, total)
         val missing = pending.sumOf { size(File(it.downloadedPath!!)) } + MARGIN_BYTES - freeBytes()
         if (missing > 0) {
             _state.update { it.copy(missingBytes = missing) }
@@ -83,7 +86,7 @@ class DownloadMover(
                 }
             }
         } finally {
-            _state.value = State()
+            if (isActive) _state.value = State() // si no, lo ha cortado Android: no ha terminado, y sigue solo en un rato
         }
     }
 
