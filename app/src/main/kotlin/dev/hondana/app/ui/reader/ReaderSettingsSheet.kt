@@ -71,7 +71,7 @@ internal fun ReaderSettingsSheet(
     onDismiss: () -> Unit,
 ) {
     var tab by remember { mutableIntStateOf(0) }
-    val tabs = listOf(stringResource(R.string.modo_de_lectura), stringResource(R.string.general), stringResource(R.string.filtro_de_color))
+    val tabs = listOf(stringResource(R.string.modo), stringResource(R.string.general), stringResource(R.string.color))
 
     HondanaSheet(onDismiss, lowered = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
@@ -119,6 +119,9 @@ private fun ReadingModeTab(
         Chips(PageScale.entries, settings.scale, { it.label() }) { v ->
             onChange { it.copy(scale = v) }
             onProfile { it.copy(scale = v) }
+        }
+        if (settings.scale != PageScale.FIT_SCREEN && settings.doublePage != DoublePage.OFF) {
+            Text(stringResource(R.string.en_doble_pagina_se_ven_enteras), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (settings.scale == PageScale.FIT_HEIGHT) {
             Section(stringResource(R.string.por_donde_empieza_la_pagina))
@@ -185,8 +188,10 @@ private fun GeneralTab(
         onChange { it.copy(invertVolumeKeys = v) }
     }
 
-    Section(stringResource(R.string.velocidad_del_zoom_por_doble_toque))
-    Chips(AnimSpeed.entries, settings.doubleTapAnimSpeed, { it.label() }) { v -> onChange { it.copy(doubleTapAnimSpeed = v) } }
+    if (mode.paged) { // hacia abajo no hay zoom
+        Section(stringResource(R.string.velocidad_del_zoom_por_doble_toque))
+        Chips(AnimSpeed.entries, settings.doubleTapAnimSpeed, { it.label() }) { v -> onChange { it.copy(doubleTapAnimSpeed = v) } }
+    }
 
     Section(stringResource(R.string.zonas_de_toque))
     Chips(TapLayout.entries, settings.tapLayout, { it.label() }) { v -> onChange { it.copy(tapLayout = v) } }

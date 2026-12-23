@@ -16,7 +16,8 @@ enum class TapAction { PREV, NEXT, MENU }
 object TapZones {
 
     private data class Region(val left: Float, val top: Float, val right: Float, val bottom: Float, val action: TapAction) {
-        fun contains(x: Float, y: Float) = x >= left && x < right && y >= top && y < bottom
+        /** El último borde también cuenta: al reflejar las zonas, el extremo izquierdo de la pantalla cae justo en 1. */
+        fun contains(x: Float, y: Float) = x >= left && (x < right || right == 1f) && y >= top && (y < bottom || bottom == 1f)
     }
 
     private const val A = 1f / 3

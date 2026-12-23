@@ -51,7 +51,9 @@ object CropBorders {
         )
         val trivial = bounds.width >= width - 2 * MARGIN && bounds.height >= height - 2 * MARGIN
         val tooMuch = bounds.width < width / 2 || bounds.height < height / 2
-        return if (trivial || tooMuch) null else bounds
+        // Una página medio vacía no se recorta hasta dejarla apaisada: el lector la tomaría por una doble.
+        val turned = height >= width && bounds.width > bounds.height
+        return if (trivial || tooMuch || turned) null else bounds
     }
 
     private fun red(p: Int) = (p shr 16) and 0xFF

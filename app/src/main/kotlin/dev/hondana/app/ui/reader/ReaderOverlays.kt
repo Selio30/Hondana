@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import dev.hondana.app.data.ReaderOrientation
 import dev.hondana.app.ui.components.HondanaSheet
 import dev.hondana.core.model.ReadingMode
+import kotlin.math.roundToInt
 
 // Capas sobre el lector de manga: barras, menú de página y navegador rápido.
 
@@ -140,25 +141,25 @@ internal fun MangaTopBar(
     onToggleAutoScroll: () -> Unit,
 ) {
     val bookmarked = state.currentChapter?.bookmarked == true
-    Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)).besideSystemBars().statusBarsPadding(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) }
-        ReaderTitle(state.series?.title.orEmpty(), state.currentChapter?.title.orEmpty())
-        IconButton(onClick = onToggleAutoScroll) {
-            Icon(
-                if (autoScroll) Icons.Default.Pause else Icons.Default.PlayArrow,
-                if (autoScroll) stringResource(R.string.pausar_desplazamiento_automatico) else stringResource(R.string.desplazamiento_automatico),
-                tint = if (autoScroll) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-            )
-        }
-        IconButton(onClick = onBookmark) {
-            Icon(
-                if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                if (bookmarked) stringResource(R.string.quitar_marcador) else stringResource(R.string.marcar_capitulo),
-                tint = if (bookmarked) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-            )
+    // Surface, y no solo un fondo: así lo que se toca en la barra no llega a la página de debajo.
+    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.besideSystemBars().statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) }
+            ReaderTitle(state.series?.title.orEmpty(), state.currentChapter?.title.orEmpty())
+            IconButton(onClick = onToggleAutoScroll) {
+                Icon(
+                    if (autoScroll) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    if (autoScroll) stringResource(R.string.pausar_desplazamiento_automatico) else stringResource(R.string.desplazamiento_automatico),
+                    tint = if (autoScroll) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                )
+            }
+            IconButton(onClick = onBookmark) {
+                Icon(
+                    if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    if (bookmarked) stringResource(R.string.quitar_marcador) else stringResource(R.string.marcar_capitulo),
+                    tint = if (bookmarked) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                )
+            }
         }
     }
 }
@@ -196,7 +197,7 @@ internal fun BottomOverlay(
                 if (!range.isEmpty() && range.last > range.first) {
                     var dragging by remember { mutableStateOf<Float?>(null) }
                     val pos = (state.currentIndex - range.first).coerceIn(0, range.last - range.first).toFloat()
-                    val pageNum = (current as? ReaderItem.Page)?.let { it.index + 1 } ?: (range.last - range.first + 1)
+                    val pageNum = dragging?.let { it.roundToInt() + 1 } ?: (current as? ReaderItem.Page)?.let { it.index + 1 } ?: (range.last - range.first + 1)
                     val totalNum = (current as? ReaderItem.Page)?.total ?: (range.last - range.first + 1)
                     Text("$pageNum", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 4.dp))
                     CompositionLocalProvider(LocalLayoutDirection provides if (nextOnLeft) LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -204,7 +205,7 @@ internal fun BottomOverlay(
                             value = dragging ?: pos,
                             onValueChange = { dragging = it },
                             onValueChangeFinished = {
-                                dragging?.let { jump?.invoke(range.first + it.toInt()) }
+                                dragging?.let { jump?.invoke(range.first + it.roundToInt()) }
                                 dragging = null
                             },
                             valueRange = 0f..(range.last - range.first).toFloat(),
