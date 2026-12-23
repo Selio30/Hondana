@@ -42,9 +42,9 @@
 <details open>
 <summary><b>Biblioteca</b></summary>
 
-- **«Seguir leyendo»** en grande, con la portada del volumen por el que vas, lo que queda y el avance.
+- **«Seguir leyendo»** en grande, con la portada del volumen por el que vas, lo que queda y el avance. Lo terminado deja de salir hasta que llega un capítulo nuevo.
 - Vistas en **cuadrícula, compacta, solo portada o lista**, con columnas configurables, avance sobre cada portada y distintivos de no leídos, descargados y servidor (`K`/`S`/`L`).
-- **Filtros** por fuente, estado, seguimiento, descargas y favoritos, y para **ocultar las completadas y las +18** (por su género, la clasificación de Kavita o tu propia marca).
+- **Filtros** por fuente, estado, seguimiento, descargas y favoritos, y para **ocultar las completadas y las +18** (por su género, la clasificación de Kavita o tu propia marca). Las +18 tampoco salen en Novedades, Historial, avisos ni widgets.
 - **Categorías** en pestañas deslizables, estados de lectura, favoritos y selección múltiple.
 - Orden por título, última lectura, no leídos, añadidas, novedades, nota, total de capítulos o aleatorio.
 - Exploración por autores, formatos y géneros, unificados en español aunque cada fuente los escriba a su manera.
@@ -65,7 +65,7 @@
 <details>
 <summary><b>Lector de manga</b></summary>
 
-- Lectura **de derecha a izquierda, de izquierda a derecha, vertical y webtoon**, con un sentido para todo el manga y un perfil para cada serie.
+- Lectura **de derecha a izquierda, de izquierda a derecha, vertical y webtoon**, con un sentido para todo el manga y un perfil para cada serie. El manga se puede pasar deslizando a la derecha o a la izquierda.
 - Doble página, páginas apaisadas partidas o giradas, recorte de bordes y bloqueo de orientación.
 - Zonas de toque, teclas de volumen, desplazamiento automático y navegador vertical en webtoon.
 - Fondo a elegir, filtro de color y destello para pantallas de tinta electrónica.
@@ -134,7 +134,7 @@
 <summary><b>Archivos, copias y privacidad</b></summary>
 
 - Abre **EPUB, CBZ y PDF** del móvil, y una carpeta vigilada importa sola lo nuevo. Las subcarpetas y el `ComicInfo.xml` de los CBZ juntan los capítulos en su serie.
-- Copia de seguridad de toda la biblioteca, sin claves ni contraseñas, a mano y automática cada día. Va a **`Hondana/Copias`** o a la carpeta que elijas.
+- Copia de seguridad de toda la biblioteca, sin claves ni contraseñas, a mano, automática cada día y antes de actualizar la app. Va a **`Hondana/Copias`** o a la carpeta que elijas.
 - Claves cifradas con Android Keystore y compatibles con el autorrelleno de Bitwarden. HTTP sin cifrar solo en la red local; fuera de casa, HTTPS.
 - Bloqueo con huella, cara o PIN, contenido oculto en las apps recientes y **modo incógnito**.
 - Widgets de «Seguir leyendo», en cinco tamaños, y de novedades.
