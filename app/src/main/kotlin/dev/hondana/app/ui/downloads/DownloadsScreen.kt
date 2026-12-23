@@ -33,7 +33,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.DownloadState
+import dev.hondana.app.ui.components.ConfirmDialog
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import androidx.compose.material3.PrimaryTabRow
@@ -75,8 +76,10 @@ fun DownloadsScreen(
     onBack: () -> Unit,
     downloads: DownloadRepository = koinInject(),
     server: ServerDownloadsViewModel = koinViewModel(),
+    /** El de la app: cancelar o reordenar una cola larga se termina aunque se salga de aquí. */
+    scope: CoroutineScope = koinInject(),
 ) {
-    val scope = rememberCoroutineScope()
+    var confirmCancel by remember { mutableStateOf(false) }
     val paused by remember { downloads.paused }.collectAsStateWithLifecycle(initialValue = false)
     val queue by remember { downloads.observeQueue() }.collectAsStateWithLifecycle(initialValue = emptyList())
     val serverState by server.state.collectAsStateWithLifecycle()
@@ -87,6 +90,13 @@ fun DownloadsScreen(
             server.watch()
             onStopOrDispose { server.stopWatching() }
         }
+    }
+
+    if (confirmCancel) {
+        ConfirmDialog(
+            stringResource(R.string.cancelar_la_cola), stringResource(R.string.cancelar_la_cola_detalle), stringResource(R.string.cancelar_todo_2),
+            onConfirm = { scope.launch { downloads.cancelAll() } }, onDismiss = { confirmCancel = false },
+        )
     }
 
     Scaffold(
@@ -103,7 +113,7 @@ fun DownloadsScreen(
                             }
                         }
                         if (queue.isNotEmpty()) {
-                            IconButton(onClick = { scope.launch { downloads.cancelAll() } }) {
+                            IconButton(onClick = { confirmCancel = true }) {
                                 Icon(Icons.Default.DeleteSweep, stringResource(R.string.cancelar_toda_la_cola))
                             }
                         }
@@ -138,7 +148,7 @@ fun DownloadsScreen(
                 queue = queue,
                 paused = paused,
                 onRetry = { scope.launch { downloads.enqueue(listOf(it)) } },
-                onCancel = { chapters -> scope.launch { chapters.forEach { downloads.cancel(it) } } },
+                onCancel = { chapters -> scope.launch { downloads.cancel(chapters) } },
                 onMove = { chapters, first -> scope.launch { downloads.move(chapters.map { it.id }, first) } },
                 modifier = Modifier.padding(padding),
             )

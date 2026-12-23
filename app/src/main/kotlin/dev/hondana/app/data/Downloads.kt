@@ -49,6 +49,7 @@ class DownloadRepository(
 
     /** Sigue con lo que quede pendiente. Se llama también al abrir la app, por si Android paró las descargas. */
     suspend fun resume() {
+        if (queue.failed() == 0) notices.hideFailed()
         if (settings.downloadsPaused.first()) return
         notices.hidePaused()
         if (queue.pending().isNotEmpty()) jobs.start()
@@ -84,14 +85,16 @@ class DownloadRepository(
         val chapters = db.chapterDao().forSeries(seriesId)
         val idx = chapters.indexOfFirst { it.id == currentChapterId }
         if (idx < 0) return
-        val upcoming = chapters.drop(idx + 1).filter { !it.isRead && it.downloadedPath == null }.take(count)
+        // Los N siguientes, estén ya en el móvil o no: si no, en cada capítulo se bajarían otros N.
+        val upcoming = chapters.drop(idx + 1).filter { !it.isRead }.take(count).filter { it.downloadedPath == null }
         if (upcoming.isNotEmpty()) enqueue(upcoming)
     }
 
-    suspend fun cancel(chapter: ChapterEntity) {
-        queue.remove(chapter.id)
-        runner.cancel(chapter.id)
-        files.deletePartial(chapter)
+    suspend fun cancel(chapters: List<ChapterEntity>) {
+        chapters.map { it.id }.chunked(500).forEach { queue.removeAll(it) } // todos antes de parar ninguno, o empezaría el siguiente
+        chapters.forEach { runner.cancel(it.id) }
+        if (queue.failed() == 0) notices.hideFailed()
+        files.deletePartials(chapters)
     }
 
     /** Baja estos capítulos antes que los demás ([first]) o después de todos, sin cambiar el orden entre ellos. */
@@ -107,6 +110,7 @@ class DownloadRepository(
         queue.clear()
         settings.setDownloadsPaused(false)
         notices.hidePaused()
+        notices.hideFailed()
         jobs.stop()
         runner.cancelAll()
         files.deletePartials()
@@ -114,10 +118,13 @@ class DownloadRepository(
 
     /** Borra la copia local; el capítulo se seguirá pudiendo leer en línea. */
     suspend fun delete(chapters: List<ChapterEntity>) = withContext(Dispatchers.IO) {
-        chapters.filter { it.sourceId != LocalLibrary.SOURCE_ID }.forEach { chapter ->
-            cancel(chapter)
-            chapter.downloadedPath?.let { files.delete(File(it)) }
+        val own = chapters.filter { it.sourceId != LocalLibrary.SOURCE_ID }
+        cancel(own)
+        own.forEach { chapter ->
+            // Primero se olvida y luego se borra: si se corta a la mitad no queda como descargado algo que ya no está entero.
+            val path = db.chapterDao().get(chapter.id)?.downloadedPath ?: return@forEach
             db.chapterDao().setDownloadedPath(chapter.id, null)
+            files.delete(File(path))
         }
     }
 
@@ -160,15 +167,15 @@ class DownloadRepository(
         enforceCacheLimit(prefs.maxCacheMb)
     }
 
-    /** Si hay un límite de espacio en MB, elimina primero las descargas leídas más antiguas. */
+    /** Si hay un límite de espacio en MB, borra lo leído, de lo más antiguo a lo más nuevo. Lo que está por leer no se toca nunca. */
     suspend fun enforceCacheLimit(maxMb: Int) = withContext(Dispatchers.IO) {
         if (maxMb <= 0) return@withContext
         val limitBytes = maxMb * 1024L * 1024L
         var used = usedBytes()
         if (used <= limitBytes) return@withContext
         val candidates = db.chapterDao().downloaded()
-            .filter { it.sourceId != LocalLibrary.SOURCE_ID && !it.bookmarked }
-            .sortedWith(compareByDescending<ChapterEntity> { it.isRead }.thenBy { it.readAtEpochMs ?: 0L })
+            .filter { it.sourceId != LocalLibrary.SOURCE_ID && it.isRead && !it.bookmarked }
+            .sortedBy { it.readAtEpochMs ?: 0L }
         for (ch in candidates) {
             if (used <= limitBytes) break
             val file = ch.downloadedPath?.let(::File) ?: continue

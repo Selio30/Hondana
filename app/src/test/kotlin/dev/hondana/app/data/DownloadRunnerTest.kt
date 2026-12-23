@@ -42,6 +42,8 @@ class DownloadRunnerTest {
         override suspend fun retry(chapterIds: List<Long>) = items.update { l -> l.map { if (it.chapterId in chapterIds) it.copy(error = null) else it } }
         override suspend fun retryFailed() = items.update { l -> l.map { it.copy(error = null) } }
         override suspend fun remove(chapterId: Long) = items.update { l -> l.filter { it.chapterId != chapterId } }
+        override suspend fun failed() = errors.size
+        override suspend fun removeAll(chapterIds: List<Long>) = items.update { l -> l.filterNot { it.chapterId in chapterIds } }
         override suspend fun clear() { items.value = emptyList() }
         override suspend fun all() = error("no se usa")
         override suspend fun insertAll(items: List<DownloadQueueEntity>) = error("no se usa")

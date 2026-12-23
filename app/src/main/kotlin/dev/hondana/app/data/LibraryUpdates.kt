@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import android.net.ConnectivityManager
 import dev.hondana.core.model.runCatchingCancellable
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -21,6 +22,7 @@ import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.PublicationStatus
 import dev.hondana.core.model.ReadingStatus
+import java.io.IOException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -90,8 +92,10 @@ class LibraryUpdates(
         work.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
-    /** Comprobación inmediata (botón de Novedades). Espera a que termine; null si no llega a completarse. */
+    /** Comprobación inmediata (botón de Novedades). Espera a que termine; null si no llega a completarse. Sin red, falla en el acto. */
     suspend fun runNow(): Summary? {
+        // El trabajo esperaría a que volviera la red, y parecería que el botón no hace nada.
+        if (context.getSystemService(ConnectivityManager::class.java).activeNetwork == null) throw IOException("Sin conexión: no se han podido buscar capítulos nuevos")
         val request = OneTimeWorkRequestBuilder<LibraryUpdateWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .addTag(TAG)
@@ -104,24 +108,22 @@ class LibraryUpdates(
     }
 
     /** Si hay una comprobación en marcha (manual o periódica). */
-    val running: Flow<Boolean> = WorkManager.getInstance(context).getWorkInfosByTagFlow(TAG).map { infos ->
+    val running: Flow<Boolean> get() = WorkManager.getInstance(context).getWorkInfosByTagFlow(TAG).map { infos ->
         infos.any { it.state == WorkInfo.State.RUNNING }
     }
 
     suspend fun check(): Outcome = coroutineScope {
         val prefs = settings.updates.first()
         val autoDownload = settings.downloads.first().autoDownloadNew
-        val categoryLinks = if (prefs.includedCategoryIds.isNotEmpty()) {
-            db.categoryDao().allLinks().groupBy({ it.seriesId }, { it.categoryId })
-        } else emptyMap()
+        // Las que se hayan borrado no cuentan: si no queda ninguna de las elegidas, se busca en todas.
+        val included = prefs.includedCategoryIds.intersect(db.categoryDao().all().mapTo(HashSet()) { it.id })
+        val categoryLinks = if (included.isEmpty()) emptyMap() else db.categoryDao().allLinks().groupBy({ it.seriesId }, { it.categoryId })
+        val started = if (prefs.onlyStarted) db.chapterDao().startedSeries().toHashSet() else emptySet()
         val targets = db.seriesDao().library().filter { s ->
             if (s.sourceId == LocalLibrary.SOURCE_ID) return@filter false
             if (prefs.skipCompleted && s.isFinished()) return@filter false
-            if (prefs.includedCategoryIds.isNotEmpty()) {
-                val cats = categoryLinks[s.id].orEmpty()
-                if (cats.none { it in prefs.includedCategoryIds }) return@filter false
-            }
-            if (prefs.onlyStarted && s.lastReadAtEpochMs == null) return@filter false
+            if (included.isNotEmpty() && categoryLinks[s.id].orEmpty().none { it in included }) return@filter false
+            if (prefs.onlyStarted && s.id !in started) return@filter false
             true
         }
         val start = System.currentTimeMillis()
@@ -131,7 +133,8 @@ class LibraryUpdates(
                 gate.withPermit {
                     runCatchingCancellable {
                         series.refresh(s.id)
-                        val added = db.chapterDao().forSeries(s.id).filter { (it.fetchedAtEpochMs ?: 0) >= start }
+                        // Los que ya se hayan leído en la web del servidor no son noticia, ni hace falta bajarlos.
+                        val added = db.chapterDao().forSeries(s.id).filter { (it.fetchedAtEpochMs ?: 0) >= start && !it.isRead }
                         if (autoDownload && added.isNotEmpty()) downloads?.enqueue(added)
                         added
                     }

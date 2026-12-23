@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +41,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.hondana.app.ui.components.ConfirmDialog
 import dev.hondana.app.ui.components.ForgetDialog
 import dev.hondana.core.database.ChapterWithSeries
 import org.koin.compose.viewmodel.koinViewModel
@@ -135,12 +135,9 @@ fun HistoryScreen(onOpen: (seriesId: Long, chapterId: Long) -> Unit, vm: History
     }
     forgetting?.let { item -> ForgetDialog(item.seriesTitle, onForget = { vm.forget(item.chapter.seriesId) }, onDismiss = { forgetting = null }) }
     if (confirmAll) {
-        AlertDialog(
-            onDismissRequest = { confirmAll = false },
-            title = { Text(stringResource(R.string.borrar_el_historial)) },
-            text = { Text(stringResource(R.string.se_olvidan_las_fechas_de_lectura)) },
-            confirmButton = { TextButton(onClick = { vm.forgetAll(); confirmAll = false }) { Text(stringResource(R.string.borrar)) } },
-            dismissButton = { TextButton(onClick = { confirmAll = false }) { Text(stringResource(R.string.cancelar)) } },
+        ConfirmDialog(
+            stringResource(R.string.borrar_el_historial), stringResource(R.string.se_olvidan_las_fechas_de_lectura), stringResource(R.string.borrar),
+            onConfirm = { vm.forgetAll() }, onDismiss = { confirmAll = false },
         )
     }
 }
