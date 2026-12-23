@@ -31,7 +31,8 @@ object Dictionary {
     fun translateUrlFor(selection: String, language: String?): String? {
         val text = clean(selection) ?: return null
         val encoded = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
-        val src = language?.substringBefore('-')?.lowercase()?.takeIf { it.length == 2 } ?: "auto"
+        // En un libro en español lo que se quiere traducir es justo lo que no lo está.
+        val src = language?.substringBefore('-')?.lowercase()?.takeIf { it.length == 2 && it != "es" } ?: "auto"
         return "https://translate.google.com/?sl=$src&tl=es&text=$encoded&op=translate"
     }
 

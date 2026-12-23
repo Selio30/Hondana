@@ -1,12 +1,16 @@
 package dev.hondana.app.ui.reader
 
 import android.app.Application
+import android.media.AudioManager
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.readium.navigator.media.tts.TtsNavigator
 import org.readium.navigator.media.tts.TtsNavigatorFactory
 import org.readium.navigator.media.tts.android.AndroidTtsEngine
@@ -48,6 +52,8 @@ class BookSpeech(
     private val scope: CoroutineScope,
     /** Avisos para el usuario mientras lee. */
     private val onNotice: (String) -> Unit = {},
+    /** Ha leído el libro hasta el final. */
+    private val onEnd: () -> Unit = {},
 ) {
 
     private val _ui = MutableStateFlow<SpeechUi?>(null)
@@ -60,22 +66,47 @@ class BookSpeech(
     private var navigator: TtsNavigator<*, AndroidTtsPreferences, *, AndroidTtsEngine.Voice>? = null
     private var jobs: List<Job> = emptyList()
     private var timerJob: Job? = null
-    private var chapterHref: String? = null
+    private var chapter: Any? = null
+    private val starting = Mutex()
+    private var pausedByCall = false
+
+    /** En una llamada se calla, y al colgar sigue: Readium solo se para si otra app se queda con el sonido para siempre. */
+    private val calls = AudioManager.OnModeChangedListener { mode ->
+        val nav = navigator ?: return@OnModeChangedListener
+        if (mode != AudioManager.MODE_NORMAL) {
+            if (nav.playback.value.playWhenReady) { pausedByCall = true; nav.pause() }
+        } else if (pausedByCall) {
+            pausedByCall = false
+            nav.play()
+        }
+    }
+
+    /** Se va a leer desde otro sitio: se calla ya y deja de llevar la página a donde iba. */
+    fun hold() {
+        navigator?.pause()
+        jobs.forEach { it.cancel() }
+        jobs = emptyList()
+        _utterance.value = null
+    }
 
     /**
-     * Empieza a leer desde [from] (o el principio), con la voz [voice] si el móvil la tiene.
-     * Devuelve un mensaje de error si no es posible.
+     * Empieza a leer desde [from] (o el principio), con la voz [voice] si el móvil la tiene. [chapterOf] dice en qué capítulo está un
+     * punto del libro. Devuelve un mensaje de error si no es posible.
+     *
+     * Una detrás de otra: el motor tarda en arrancar, y al pedirlo dos veces hablarían dos voces y solo una se podría parar.
      */
-    suspend fun start(publication: Publication, from: Locator?, speed: Double, voice: String?): String? {
+    suspend fun start(publication: Publication, from: Locator?, speed: Double, voice: String?, chapterOf: (Locator) -> Any?): String? = starting.withLock {
+        val timer = _ui.value?.sleepTimer
         stop()
-        val factory = TtsNavigatorFactory(app, publication) ?: return "Este libro no se puede leer en voz alta"
+        val factory = TtsNavigatorFactory(app, publication) ?: return@withLock "Este libro no se puede leer en voz alta"
         val listener = object : TtsNavigator.Listener {
             override fun onStopRequested() = stop()
         }
         val nav = factory.createNavigator(listener, from, AndroidTtsPreferences(speed = speed)).getOrNull()
-            ?: return "No hay motor de voz disponible en el móvil"
+            ?: return@withLock "No se ha podido empezar a leer: o el móvil no tiene motor de voz o no queda texto en esta parte"
         navigator = nav
-        chapterHref = from?.href?.removeFragment()?.toString()
+        chapter = from?.let(chapterOf)
+        app.getSystemService(AudioManager::class.java).addOnModeChangedListener(ContextCompat.getMainExecutor(app), calls)
         SpeechService.start(app, nav.asMedia3Player())
         // También las del idioma del móvil, por si el libro dice estar en otro.
         val voices = speechVoices(nav.voices, setOf(speechLanguage(publication), Locale.getDefault().language))
@@ -84,12 +115,13 @@ class BookSpeech(
         jobs = listOf(
             scope.launch {
                 nav.location.collect { loc ->
-                    val currentHref = loc.utteranceLocator.href.removeFragment().toString()
-                    if (_ui.value?.sleepTimer == SleepTimer.END_OF_CHAPTER && chapterHref != null && currentHref != chapterHref) {
+                    // Un capítulo puede ir en varios archivos, por ejemplo si lleva una ilustración en medio.
+                    val current = chapterOf(loc.utteranceLocator)
+                    if (_ui.value?.sleepTimer == SleepTimer.END_OF_CHAPTER && chapter != null && current != chapter) {
                         nav.pause()
                         _ui.value = _ui.value?.copy(playing = false, sleepTimer = SleepTimer.OFF, sleepRemainingSec = null)
                     } else {
-                        chapterHref = currentHref
+                        chapter = current
                         _utterance.value = loc.utteranceLocator
                     }
                 }
@@ -97,15 +129,16 @@ class BookSpeech(
             scope.launch {
                 nav.playback.collect { playback ->
                     when (playback.state) {
-                        is TtsNavigator.State.Ended -> stop()
+                        is TtsNavigator.State.Ended -> { stop(); onEnd() }
                         is TtsNavigator.State.Failure -> recover()
                         else -> _ui.value = _ui.value?.copy(playing = playback.playWhenReady)
                     }
                 }
             },
         )
+        if (timer != null && timer != SleepTimer.OFF) setSleepTimer(timer) // al saltar a otra parte, el temporizador sigue puesto
         nav.play()
-        return null
+        null
     }
 
     fun setSleepTimer(timer: SleepTimer) {
@@ -122,6 +155,7 @@ class BookSpeech(
         timerJob = scope.launch {
             while (remaining > 0) {
                 delay(1_000L)
+                if (_ui.value?.playing == false) continue // en pausa no cuenta
                 remaining--
                 _ui.value = _ui.value?.copy(sleepRemainingSec = remaining)
             }
@@ -176,9 +210,11 @@ class BookSpeech(
         SpeechService.stop()
         jobs.forEach { it.cancel() }
         jobs = emptyList()
+        if (navigator != null) app.getSystemService(AudioManager::class.java).removeOnModeChangedListener(calls)
         navigator?.close()
         navigator = null
-        chapterHref = null
+        pausedByCall = false
+        chapter = null
         _ui.value = null
         _utterance.value = null
     }

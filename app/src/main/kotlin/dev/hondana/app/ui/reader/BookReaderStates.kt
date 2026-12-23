@@ -2,6 +2,12 @@
 
 package dev.hondana.app.ui.reader
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.res.pluralStringResource
 import dev.hondana.app.R
@@ -46,7 +52,7 @@ import org.readium.r2.shared.publication.Publication
 // Estados de carga, error y archivo perdido, índice y tarjeta de siguiente volumen.
 
 @Composable
-internal fun NextVolumeCard(next: String, palette: Palette, modifier: Modifier, onClick: () -> Unit) {
+internal fun NextVolumeCard(next: String, palette: Palette, modifier: Modifier, onClose: () -> Unit, onClick: () -> Unit) {
     Surface(
         color = palette.background,
         contentColor = palette.content,
@@ -62,6 +68,8 @@ internal fun NextVolumeCard(next: String, palette: Palette, modifier: Modifier, 
             }
             Spacer(Modifier.width(8.dp))
             Button(onClick = onClick) { Text(stringResource(R.string.seguir)) }
+            // Tapa las últimas líneas: hay que poder quitarla.
+            IconButton(onClick = onClose) { Icon(Icons.Default.Close, stringResource(R.string.cerrar)) }
         }
     }
 }
@@ -77,7 +85,7 @@ internal fun VolumeEndSheet(
     onDismiss: () -> Unit,
 ) {
     HondanaSheet(onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Text(stringResource(R.string.volumen_terminado), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(16.dp))

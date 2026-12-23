@@ -2,6 +2,7 @@
 
 package dev.hondana.app.ui.reader
 
+import dev.hondana.app.data.BookRepository
 import dev.hondana.core.model.runCatchingCancellable
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -28,7 +29,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.epub.EpubPreferences
+import org.readium.r2.navigator.epub.css.ColCount
 import org.readium.r2.navigator.epub.css.Color as CssColor
+import org.readium.r2.navigator.epub.css.Length
 import org.readium.r2.navigator.epub.css.RsProperties
 import org.readium.r2.navigator.preferences.ColumnCount
 import org.readium.r2.navigator.preferences.FontFamily
@@ -37,7 +40,6 @@ import org.readium.r2.navigator.preferences.Theme
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.AbsoluteUrl
-import org.readium.r2.shared.util.toUrl
 import java.io.File
 import org.readium.r2.navigator.preferences.Color as ReadiumColor
 
@@ -60,7 +62,7 @@ internal fun registerBundledFonts(config: EpubNavigatorFragment.Configuration, c
         val file = File(customFontPath)
         if (file.exists()) {
             config.addFontFamilyDeclaration(FontFamily("HondanaCustom")) {
-                addFontFace { addSource(file.toUrl(isDirectory = false)) }
+                AbsoluteUrl(BookRepository.fontUrl(file))?.let { url -> addFontFace { addSource(url) } }
             }
         }
     }
@@ -152,24 +154,32 @@ internal fun BookSettings.toEpubPreferences(landscape: Boolean = false): EpubPre
         publisherStyles = false,
         lineHeight = lineHeight,
         pageMargins = margins,
-        paragraphIndent = paragraphIndent.takeIf { it > 0.0 },
+        paragraphIndent = paragraphIndent.takeIf { it > 0.0 }, // 0: los que traiga el libro
         paragraphSpacing = paragraphSpacing.takeIf { it > 0.0 },
         textAlign = when (textAlign) {
             BookTextAlign.ORIGINAL -> null
-            BookTextAlign.START -> TextAlign.START
             BookTextAlign.JUSTIFY -> TextAlign.JUSTIFY
-            BookTextAlign.CENTER -> TextAlign.CENTER
+            BookTextAlign.START, BookTextAlign.CENTER -> TextAlign.START // Readium no centra: lo alinea igual que a la izquierda
         },
         hyphens = hyphens,
         scroll = scroll,
-        columnCount = if (twoColumnsLandscape && landscape && !scroll) ColumnCount.TWO else ColumnCount.ONE,
+        columnCount = if (twoColumns(landscape)) ColumnCount.TWO else ColumnCount.ONE,
     )
 }
 
-internal fun BookSettings.rsProperties(): RsProperties {
+internal fun BookSettings.twoColumns(landscape: Boolean) = twoColumnsLandscape && landscape && !scroll
+
+/** Lo que solo se puede decir al crear el lector: si cambia, hay que crear otro. */
+internal fun BookSettings.fixedKey(landscape: Boolean): String =
+    listOf(if (keepBookColors) theme.name else theme.isDark, customFontPath.orEmpty(), twoColumns(landscape)).joinToString("|")
+
+internal fun BookSettings.rsProperties(landscape: Boolean): RsProperties {
     val palette = theme.palette()
     val dark = theme.isDark
     return RsProperties(
+        // La hoja de estilos de Readium solo admite dos columnas en pantallas más anchas que la de un móvil en horizontal.
+        colCount = if (twoColumns(landscape)) ColCount.TWO else null,
+        colWidth = if (twoColumns(landscape)) Length.Rem(10.0) else null,
         textColor = CssColor.Int(palette.content.toArgbInt()),
         backgroundColor = CssColor.Int(palette.background.toArgbInt()),
         linkColor = CssColor.Int(if (dark) 0xFF63CAFF.toInt() else 0xFF0000EE.toInt()),
