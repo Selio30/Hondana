@@ -91,7 +91,7 @@ internal fun ReaderSettingsSheet(
             ) {
                 when (tab) {
                     0 -> ReadingModeTab(mode, settings, profile, onMode, onProfile, onChange)
-                    1 -> GeneralTab(settings, onChange)
+                    1 -> GeneralTab(mode, settings, onChange)
                     2 -> FilterTab(settings, onChange)
                 }
             }
@@ -116,8 +116,7 @@ private fun ReadingModeTab(
         onProfile { it.copy(orientation = v) }
     }
 
-    val paged = mode == ReadingMode.PAGED_RTL || mode == ReadingMode.PAGED_LTR
-    if (paged) {
+    if (mode.paged) {
         Section(stringResource(R.string.ajuste_de_pagina))
         Chips(PageScale.entries, settings.scale, { it.label() }) { v ->
             onChange { it.copy(scale = v) }
@@ -173,6 +172,7 @@ private fun ReadingModeTab(
 
 @Composable
 private fun GeneralTab(
+    mode: ReadingMode,
     settings: MangaSettings,
     onChange: ((MangaSettings) -> MangaSettings) -> Unit,
 ) {
@@ -195,7 +195,7 @@ private fun GeneralTab(
     Chips(TapLayout.entries, settings.tapLayout, { it.label() }) { v -> onChange { it.copy(tapLayout = v) } }
     if (settings.tapLayout != TapLayout.OFF) {
         Chips(TapInvert.entries, settings.tapInvert, { it.label() }) { v -> onChange { it.copy(tapInvert = v) } }
-        TapPreview(TapZones.preview(settings.tapLayout, settings.tapInvert, rtl = true, vertical = false))
+        TapPreview(TapZones.preview(settings.tapLayout, settings.tapInvert, rtl = mode.nextOnLeft, vertical = !mode.paged))
     }
 
     Section(stringResource(R.string.pantallas_e_ink))
@@ -317,6 +317,7 @@ private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange:
 internal fun ReadingMode.label() = when (this) {
     // Se dice hacia dónde va el dedo: «de derecha a izquierda» puede ser la lectura o el gesto, que van al revés.
     ReadingMode.PAGED_RTL -> "Manga: deslizar a la derecha"
+    ReadingMode.PAGED_RTL_LEFT -> "Manga: deslizar a la izquierda"
     ReadingMode.PAGED_LTR -> "Cómic: deslizar a la izquierda"
     ReadingMode.VERTICAL -> "Vertical"
     ReadingMode.WEBTOON -> "Webtoon"

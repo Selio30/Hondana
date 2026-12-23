@@ -66,4 +66,13 @@ class MappersTest {
         assertNull("deja de tener el suyo", base.copy(readingMode = ReadingMode.VERTICAL).ownReadingMode(ReadingMode.PAGED_LTR, default = ReadingMode.PAGED_LTR))
         assertNull(base.copy(genres = "Webtoon").ownReadingMode(ReadingMode.WEBTOON, default = ReadingMode.PAGED_LTR))
     }
+
+    @Test fun `manga deslizando a la izquierda solo cambia hacia dónde se avanza`() {
+        val mode = ReadingMode.PAGED_RTL_LEFT
+        assertTrue("de dos páginas va antes la derecha, como en cualquier manga", mode.paged && mode.rightToLeft)
+        assertFalse("y la siguiente espera a la derecha", mode.nextOnLeft)
+        assertEquals("tocar a la derecha también avanza", TapAction.NEXT, TapZones.actionAt(TapLayout.SIDES, TapInvert.NONE, 0.9f, 0.5f, mode.nextOnLeft, vertical = false))
+        assertEquals("en el manga de siempre, al revés", TapAction.PREV, TapZones.actionAt(TapLayout.SIDES, TapInvert.NONE, 0.9f, 0.5f, ReadingMode.PAGED_RTL.nextOnLeft, vertical = false))
+        assertFalse(ReadingMode.PAGED_LTR.rightToLeft || ReadingMode.PAGED_LTR.nextOnLeft)
+    }
 }

@@ -2,6 +2,7 @@ package dev.hondana.app.ui.reader
 
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
+import dev.hondana.core.model.ReadingMode
 import dev.hondana.core.model.runCatchingCancellable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -85,7 +86,7 @@ internal fun PagedReader(
     spreads: List<List<Spreads.Part>>,
     look: PageLook,
     settings: MangaSettings,
-    rtl: Boolean,
+    mode: ReadingMode,
     single: Boolean,
     autoSample: Boolean,
     onSample: (Color) -> Unit,
@@ -97,7 +98,7 @@ internal fun PagedReader(
 ) {
     HorizontalPager(
         state = pager,
-        reverseLayout = rtl,
+        reverseLayout = mode.nextOnLeft,
         beyondViewportPageCount = 2,
         key = { i -> spreads.getOrNull(i)?.joinToString("+") { state.items.getOrNull(it.item)?.key().orEmpty() + it.half.name } ?: "s$i" },
         modifier = Modifier.fillMaxSize(),
@@ -118,13 +119,13 @@ internal fun PagedReader(
             onTurn = onTurn,
             onToggleMenu = onToggleMenu,
             onLongPress = { pos, size ->
-                val ordered = if (rtl) pages.reversed() else pages
+                val ordered = if (mode.rightToLeft) pages.reversed() else pages
                 val page = if (ordered.size == 2 && pos.x >= size.width / 2f) ordered[1] else ordered.firstOrNull()
                 page?.let { onLongPress(it.first) }
             },
         ) {
             if (pages.size == 2) {
-                val ordered = (if (rtl) pages.reversed() else pages).map { it.first }
+                val ordered = (if (mode.rightToLeft) pages.reversed() else pages).map { it.first }
                 Row(Modifier.fillMaxSize()) {
                     ordered.forEachIndexed { i, page ->
                         PageImage(
@@ -149,7 +150,7 @@ internal fun PagedReader(
                             PageImage(page, look, ContentScale.FillWidth, Modifier.fillMaxWidth(), half = half, autoSample = sampleHere, onSample = onSample, onSize = report)
                         }
                     else ->
-                        Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState(if (rtl) Int.MAX_VALUE else 0))) {
+                        Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState(if (mode.rightToLeft) Int.MAX_VALUE else 0))) {
                             PageImage(page, look, ContentScale.FillHeight, Modifier.fillMaxHeight(), half = half, autoSample = sampleHere, onSample = onSample, onSize = report)
                         }
                 }

@@ -105,10 +105,9 @@ fun ReaderScreen(
     val context = LocalContext.current
     val actionScope = rememberCoroutineScope()
     var menuPage by remember { mutableStateOf<ReaderItem.Page?>(null) }
-    val rtl = state.mode == ReadingMode.PAGED_RTL
-    val isVertical = state.mode == ReadingMode.VERTICAL || state.mode == ReadingMode.WEBTOON
+    val isVertical = !state.mode.paged
     fun actionAt(pos: Offset, size: IntSize, vertical: Boolean): TapAction =
-        TapZones.actionAt(settings.tapLayout, settings.tapInvert, pos.x / size.width.coerceAtLeast(1), pos.y / size.height.coerceAtLeast(1), rtl, vertical)
+        TapZones.actionAt(settings.tapLayout, settings.tapInvert, pos.x / size.width.coerceAtLeast(1), pos.y / size.height.coerceAtLeast(1), state.mode.nextOnLeft, vertical)
 
     val relinkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(vm::relinkLocalFile)
@@ -221,14 +220,14 @@ fun ReaderScreen(
                         val double = settings.doublePage == DoublePage.ALWAYS || (settings.doublePage == DoublePage.LANDSCAPE && landscape)
                         val wide = remember { mutableStateMapOf<String, Boolean>() }
                         val wideKeys = wide.filterValues { it }.keys.toSet()
-                        val spreads = remember(state.items, double, settings.coverAlone, settings.widePages, rtl, wideKeys) {
+                        val spreads = remember(state.items, double, settings.coverAlone, settings.widePages, state.mode.rightToLeft, wideKeys) {
                             val slots = state.items.map { item ->
                                 when (item) {
                                     is ReaderItem.Page -> Spreads.Slot(item.chapterId, item.index, item.key() in wideKeys)
                                     is ReaderItem.Transition -> Spreads.Slot(item.chapterId, null)
                                 }
                             }
-                            if (double) Spreads.build(slots, settings.coverAlone) else Spreads.single(slots, settings.widePages, rtl)
+                            if (double) Spreads.build(slots, settings.coverAlone) else Spreads.single(slots, settings.widePages, state.mode.rightToLeft)
                         }
                         val latestIndex = rememberUpdatedState(state.currentIndex)
                         val pager = rememberPagerState(initialPage = Spreads.indexOf(spreads, state.startIndex)) { spreads.size }
@@ -253,7 +252,7 @@ fun ReaderScreen(
                             spreads = spreads,
                             look = look,
                             settings = settings,
-                            rtl = rtl,
+                            mode = state.mode,
                             single = !double,
                             autoSample = settings.background == ReaderBackground.AUTO,
                             onSample = { sampledBg = it },
@@ -320,7 +319,7 @@ fun ReaderScreen(
             AnimatedVisibility(showUi && state.items.isNotEmpty(), enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
                 BottomOverlay(
                     state = state,
-                    rtl = rtl,
+                    nextOnLeft = state.mode.nextOnLeft,
                     onOpenChapter = onOpenChapter,
                     onMode = vm::setMode,
                     onOrientation = { ori -> vm.setSeriesProfile { it.copy(orientation = ori) } },

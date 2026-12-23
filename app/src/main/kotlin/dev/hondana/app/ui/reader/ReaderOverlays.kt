@@ -166,7 +166,7 @@ internal fun MangaTopBar(
 @Composable
 internal fun BottomOverlay(
     state: ReaderUi,
-    rtl: Boolean,
+    nextOnLeft: Boolean,
     onOpenChapter: (Long) -> Unit,
     onMode: (ReadingMode) -> Unit,
     onOrientation: (ReaderOrientation) -> Unit,
@@ -190,8 +190,8 @@ internal fun BottomOverlay(
         ) {
             Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
-                    onClick = { (if (rtl) next else prev)?.let { onOpenChapter(it.id) } },
-                    enabled = (if (rtl) next else prev) != null,
+                    onClick = { (if (nextOnLeft) next else prev)?.let { onOpenChapter(it.id) } },
+                    enabled = (if (nextOnLeft) next else prev) != null,
                 ) { Icon(Icons.Default.SkipPrevious, stringResource(R.string.anterior)) }
                 if (!range.isEmpty() && range.last > range.first) {
                     var dragging by remember { mutableStateOf<Float?>(null) }
@@ -199,7 +199,7 @@ internal fun BottomOverlay(
                     val pageNum = (current as? ReaderItem.Page)?.let { it.index + 1 } ?: (range.last - range.first + 1)
                     val totalNum = (current as? ReaderItem.Page)?.total ?: (range.last - range.first + 1)
                     Text("$pageNum", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 4.dp))
-                    CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                    CompositionLocalProvider(LocalLayoutDirection provides if (nextOnLeft) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                         Slider(
                             value = dragging ?: pos,
                             onValueChange = { dragging = it },
@@ -216,8 +216,8 @@ internal fun BottomOverlay(
                     Spacer(Modifier.weight(1f))
                 }
                 IconButton(
-                    onClick = { (if (rtl) prev else next)?.let { onOpenChapter(it.id) } },
-                    enabled = (if (rtl) prev else next) != null,
+                    onClick = { (if (nextOnLeft) prev else next)?.let { onOpenChapter(it.id) } },
+                    enabled = (if (nextOnLeft) prev else next) != null,
                 ) { Icon(Icons.Default.SkipNext, stringResource(R.string.siguiente)) }
             }
         }

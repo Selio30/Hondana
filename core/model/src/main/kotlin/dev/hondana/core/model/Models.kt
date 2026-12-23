@@ -6,8 +6,19 @@ enum class SourceType { KAVITA, SUWAYOMI, LOCAL }
 /** Cómo se lee el contenido: imágenes (manga/manhwa) o texto reflowable (novela ligera). */
 enum class MediaKind { MANGA, LIGHT_NOVEL }
 
-/** Modo del lector de imágenes. */
-enum class ReadingMode { PAGED_RTL, PAGED_LTR, VERTICAL, WEBTOON }
+/** Modo del lector de imágenes. [PAGED_RTL_LEFT] es manga, como [PAGED_RTL], pero se avanza deslizando a la izquierda. */
+enum class ReadingMode {
+    PAGED_RTL, PAGED_RTL_LEFT, PAGED_LTR, VERTICAL, WEBTOON;
+
+    /** Página a página, sin desplazarse. */
+    val paged: Boolean get() = this != VERTICAL && this != WEBTOON
+
+    /** Se lee de derecha a izquierda: de dos páginas juntas va antes la de la derecha. */
+    val rightToLeft: Boolean get() = this == PAGED_RTL || this == PAGED_RTL_LEFT
+
+    /** La página siguiente queda a la izquierda: se llega deslizando a la derecha o tocando a la izquierda. */
+    val nextOnLeft: Boolean get() = this == PAGED_RTL
+}
 
 /** Identifica de forma única un elemento remoto: fuente + id dentro de esa fuente. */
 data class RemoteKey(val sourceId: String, val remoteId: String)
