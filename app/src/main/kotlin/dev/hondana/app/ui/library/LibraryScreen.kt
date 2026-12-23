@@ -346,6 +346,7 @@ fun LibraryScreen(
                             visible = page == pagerState.settledPage,
                             onOpenSeries = { id -> if (selecting) toggleSelect(id) else onOpenSeries(id) },
                             onLongClickSeries = toggleSelect,
+                            onForget = vm::forget,
                             onContinue = { sId ->
                                 scope.launch {
                                     val chapter = vm.chapterToContinue(sId)
@@ -372,6 +373,7 @@ fun LibraryScreen(
                         showCategoryChips = state.categories.isNotEmpty() && !prefs.categoryTabs,
                         onOpenSeries = { id -> if (selecting) toggleSelect(id) else onOpenSeries(id) },
                         onLongClickSeries = toggleSelect,
+                        onForget = vm::forget,
                         onContinue = { sId ->
                             scope.launch {
                                 val chapter = vm.chapterToContinue(sId)

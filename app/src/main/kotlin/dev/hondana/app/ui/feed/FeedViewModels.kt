@@ -36,7 +36,7 @@ class HistoryViewModel(private val db: HondanaDatabase) : ViewModel() {
     val state: StateFlow<List<ChapterWithSeries>?> =
         db.chapterDao().observeHistory().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun forget(seriesId: Long) = viewModelScope.launch { db.chapterDao().clearHistory(seriesId) }
+    fun forget(seriesId: Long) = viewModelScope.launch { db.chapterDao().forget(seriesId) }
 
     fun forgetAll() = viewModelScope.launch { db.chapterDao().clearAllHistory() }
 }

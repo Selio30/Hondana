@@ -1,7 +1,7 @@
 package dev.hondana.app.ui.library
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +24,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import dev.hondana.app.R
 import dev.hondana.app.ui.components.Cover
 import dev.hondana.app.ui.components.CoverBackdrop
+import dev.hondana.app.ui.components.ForgetDialog
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.database.SeriesWithUnread
 import dev.hondana.core.database.cover
@@ -45,24 +50,30 @@ import androidx.compose.ui.graphics.luminance
 internal val SeriesWithUnread.readFraction: Float?
     get() = (chapterCount - unreadCount).takeIf { chapterCount > 0 && it > 0 }?.let { it / chapterCount.toFloat() }
 
-/** «Seguir leyendo»: lo último, en grande y con lo que queda; lo anterior, en una fila. */
+/** «Seguir leyendo»: lo último, en grande y con lo que queda; lo anterior, en una fila. Manteniendo pulsada una serie se quita. */
 @Composable
-internal fun ContinueReading(series: List<SeriesEntity>, progress: Map<Long, SeriesWithUnread>, onContinue: (Long) -> Unit) {
+internal fun ContinueReading(series: List<SeriesEntity>, progress: Map<Long, SeriesWithUnread>, onContinue: (Long) -> Unit, onForget: (Long) -> Unit) {
     val latest = series.first()
+    var forgetting by remember { mutableStateOf<SeriesEntity?>(null) }
+    forgetting?.let { ForgetDialog(it.title, onForget = { onForget(it.id) }, onDismiss = { forgetting = null }) }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Hero(latest, progress[latest.id]) { onContinue(latest.id) }
+        Hero(latest, progress[latest.id], onForget = { forgetting = latest }) { onContinue(latest.id) }
         if (series.size > 1) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 4.dp)) {
-                items(series.drop(1), key = { it.id }) { s -> Small(s, progress[s.id]?.readFraction) { onContinue(s.id) } }
+                items(series.drop(1), key = { it.id }) { s -> Small(s, progress[s.id]?.readFraction, onForget = { forgetting = s }) { onContinue(s.id) } }
             }
         }
     }
 }
 
 @Composable
-private fun Hero(series: SeriesEntity, progress: SeriesWithUnread?, onClick: () -> Unit) {
+private fun Hero(series: SeriesEntity, progress: SeriesWithUnread?, onForget: () -> Unit, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(28.dp)).background(scheme.surfaceContainerHigh).clickable(onClickLabel = stringResource(R.string.seguir_leyendo_x, series.title), onClick = onClick)) {
+    val tap = Modifier.combinedClickable(
+        onClickLabel = stringResource(R.string.seguir_leyendo_x, series.title), onLongClickLabel = stringResource(R.string.quitar_del_historial),
+        onLongClick = onForget, onClick = onClick,
+    )
+    Box(Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(28.dp)).background(scheme.surfaceContainerHigh).then(tap)) {
         CoverBackdrop(series.cover, Modifier.matchParentSize())
         // Oscurece (o aclara) hacia la derecha para que el texto se lea con cualquier portada.
         Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(scheme.surfaceContainerHigh.copy(alpha = 0.35f), scheme.surfaceContainerHigh.copy(alpha = 0.9f)))))
@@ -87,7 +98,10 @@ private fun Hero(series: SeriesEntity, progress: SeriesWithUnread?, onClick: () 
 }
 
 @Composable
-private fun Small(series: SeriesEntity, fraction: Float?, onClick: () -> Unit) = Column(Modifier.width(88.dp).clip(TILE_SHAPE).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun Small(series: SeriesEntity, fraction: Float?, onForget: () -> Unit, onClick: () -> Unit) = Column(
+    Modifier.width(88.dp).clip(TILE_SHAPE).combinedClickable(onLongClickLabel = stringResource(R.string.quitar_del_historial), onLongClick = onForget, onClick = onClick),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+) {
     Box {
         Cover(series.cover, series.title, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
         CoverProgress(fraction, Modifier.align(Alignment.BottomCenter))

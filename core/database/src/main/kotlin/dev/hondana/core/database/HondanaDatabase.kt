@@ -376,7 +376,14 @@ abstract class ChapterDao {
     )
     abstract suspend fun updateProgress(id: Long, page: Int, completed: Boolean, at: Long)
 
-    @Query("UPDATE chapter SET isRead = :read, lastPageRead = CASE WHEN :read THEN COALESCE(pageCount, lastPageRead) ELSE 0 END WHERE id IN (:ids)")
+    /** Lo que se marca como no leído queda sin empezar del todo: ni página, ni posición, ni fecha. */
+    @Query(
+        """
+        UPDATE chapter SET isRead = :read, lastPageRead = CASE WHEN :read THEN COALESCE(pageCount, lastPageRead) ELSE 0 END,
+            locator = CASE WHEN :read THEN locator END, readAtEpochMs = CASE WHEN :read THEN readAtEpochMs END
+        WHERE id IN (:ids)
+        """,
+    )
     abstract suspend fun setRead(ids: List<Long>, read: Boolean)
 
     @Query("UPDATE chapter SET bookmarked = :bookmarked WHERE id IN (:ids)")
@@ -416,8 +423,23 @@ abstract class ChapterDao {
     )
     abstract fun observeHistory(limit: Int = 300): Flow<List<ChapterWithSeries>>
 
-    @Query("UPDATE chapter SET readAtEpochMs = NULL WHERE seriesId = :seriesId")
-    abstract suspend fun clearHistory(seriesId: Long)
+    /** Quita una serie del historial, de «Seguir leyendo» y de las estadísticas. Lo leído sigue leído. */
+    @Transaction
+    open suspend fun forget(seriesId: Long) {
+        clearHistory(seriesId)
+        clearLastRead(seriesId)
+        deleteReadingTime(seriesId)
+    }
+
+    /** También la posición guardada de lo que no está empezado: hasta la 0.9.1 no se quitaba al marcarlo como no leído. */
+    @Query("UPDATE chapter SET readAtEpochMs = NULL, locator = CASE WHEN isRead OR lastPageRead > 0 THEN locator END WHERE seriesId = :seriesId")
+    protected abstract suspend fun clearHistory(seriesId: Long)
+
+    @Query("UPDATE series SET lastReadAtEpochMs = NULL WHERE id = :seriesId")
+    protected abstract suspend fun clearLastRead(seriesId: Long)
+
+    @Query("DELETE FROM reading_log WHERE seriesId = :seriesId")
+    protected abstract suspend fun deleteReadingTime(seriesId: Long)
 
     @Query("UPDATE chapter SET readAtEpochMs = NULL")
     abstract suspend fun clearAllHistory()
