@@ -19,12 +19,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +43,7 @@ import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingStatus
 import java.util.Locale
 import dev.hondana.app.data.Genres
+import dev.hondana.app.ui.components.HondanaSheet
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.DoneAll
@@ -72,7 +71,7 @@ import kotlin.math.roundToInt
 // Hoja de opciones (filtros, orden, vista) y exploración por autores, formatos y géneros.
 
 /** Orden, filtros, vista, columnas y distintivos de la biblioteca. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LibraryOptionsSheet(
     prefs: LibraryPrefs,
@@ -83,7 +82,7 @@ internal fun LibraryOptionsSheet(
     onDismiss: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HondanaSheet(onDismiss) {
         PrimaryTabRow(tab, containerColor = Color.Transparent) {
             listOf(R.string.filtros, R.string.orden, R.string.vista).forEachIndexed { i, label ->
                 Tab(tab == i, { tab = i }, text = { Text(stringResource(label), maxLines = 1) })

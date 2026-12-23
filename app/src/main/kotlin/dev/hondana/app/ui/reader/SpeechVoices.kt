@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.hondana.app.R
+import dev.hondana.app.ui.components.HondanaSheet
 import org.readium.navigator.media.tts.android.AndroidTtsEngine
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Publication
@@ -77,10 +76,9 @@ internal fun speechVoices(available: Collection<AndroidTtsEngine.Voice>, languag
         )
 
 /** Elegir la voz de la lectura. Al tocar una se repite con ella la frase actual, para compararlas de oído. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun VoiceSheet(speech: SpeechUi, onSelect: (String?) -> Unit, onMore: () -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HondanaSheet(onDismiss) {
         LazyColumn(Modifier.navigationBarsPadding()) {
             item {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {

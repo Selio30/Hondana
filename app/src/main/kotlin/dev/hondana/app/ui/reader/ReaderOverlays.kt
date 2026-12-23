@@ -36,14 +36,12 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -67,16 +65,16 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.hondana.app.data.ReaderOrientation
+import dev.hondana.app.ui.components.HondanaSheet
 import dev.hondana.core.model.ReadingMode
 
 // Capas sobre el lector de manga: barras, menú de página y navegador rápido.
 
 internal enum class PageAction { SAVE, SHARE, COPY, COVER }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PageMenu(page: ReaderItem.Page, onDismiss: () -> Unit, onAction: (PageAction) -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HondanaSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp)) {
             Text(stringResource(R.string.pagina, page.index + 1), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             listOf(

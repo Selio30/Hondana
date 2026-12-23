@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalReadiumApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalReadiumApi::class, ExperimentalLayoutApi::class)
 
 package dev.hondana.app.ui.reader
 
@@ -28,8 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +50,7 @@ import dev.hondana.app.data.BookSettings
 import dev.hondana.app.data.Quotes
 import dev.hondana.app.data.TapAction
 import dev.hondana.app.data.TapZones
+import dev.hondana.app.ui.components.HondanaSheet
 import dev.hondana.core.database.AnnotationEntity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -287,7 +286,7 @@ fun BookReaderScreen(
             }
         }
         BookSheet.Settings -> if (!state.settings.floatingSettings) {
-            ModalBottomSheet(onDismissRequest = { sheet = null }) {
+            HondanaSheet({ sheet = null }) {
                 BookSettingsContent(
                     settings = state.settings,
                     onImportFont = { fontPicker.launch(arrayOf("font/*", "application/octet-stream")) },

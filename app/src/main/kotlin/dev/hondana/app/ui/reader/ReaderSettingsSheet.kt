@@ -22,10 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -58,10 +56,11 @@ import dev.hondana.app.data.TintMode
 import dev.hondana.app.data.VerticalNavPosition
 import dev.hondana.app.data.WidePages
 import dev.hondana.app.data.ZoomStart
+import dev.hondana.app.ui.components.HondanaSheet
 import dev.hondana.core.model.ReadingMode
 
 /** Panel de ajustes del lector de manga organizado en 3 pestañas (estilo Mihon). */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReaderSettingsSheet(
     mode: ReadingMode,
@@ -75,7 +74,7 @@ internal fun ReaderSettingsSheet(
     var tab by remember { mutableIntStateOf(0) }
     val tabs = listOf(stringResource(R.string.modo_de_lectura), stringResource(R.string.general), stringResource(R.string.filtro_de_color))
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HondanaSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             PrimaryTabRow(selectedTabIndex = tab) {
                 tabs.forEachIndexed { i, title ->

@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package dev.hondana.app.ui.series
 
 import dev.hondana.app.R
@@ -26,11 +24,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -75,7 +71,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.hondana.app.ui.components.OptionGroup
@@ -87,6 +82,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.aspectRatio
 import dev.hondana.app.ui.components.Cover
+import dev.hondana.app.ui.components.HondanaSheet
 import dev.hondana.app.ui.components.SMALL_COVER_SHAPE
 
 /** Color y dibujo de cada estado, para reconocerlo de un vistazo. */
@@ -176,7 +172,7 @@ private fun progressLabel(link: TrackLinkEntity, latestChapter: Int?): String? =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TrackSheet(link: TrackLinkEntity, name: String, latestChapter: Int?, ui: TrackUi, vm: SeriesViewModel, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    HondanaSheet(onDismiss, skipHalf = true) {
         TrackDetails(link, name, latestChapter, ui, vm, onDismiss)
     }
 }
@@ -299,7 +295,7 @@ fun TrackStatus.label() = when (this) {
 @Composable
 fun TrackSearchSheet(ui: TrackUi, onSearch: (String) -> Unit, onSelect: (TrackSearchResult) -> Unit, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf(ui.query) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HondanaSheet(onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             Text(stringResource(R.string.buscar_en, ui.available.firstOrNull { it.first == ui.selected }?.second ?: ui.selected), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(8.dp))
