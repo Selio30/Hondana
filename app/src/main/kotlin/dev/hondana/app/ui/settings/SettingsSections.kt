@@ -51,7 +51,7 @@ import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.SdStorage
-import androidx.compose.material.icons.filled.SettingsBackupRestore
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwipeLeft
 import androidx.compose.material.icons.filled.SwipeRight
 import androidx.compose.material.icons.filled.SyncAlt
@@ -106,9 +106,11 @@ import dev.hondana.app.ui.components.RowIcon
 import dev.hondana.app.ui.components.SliderRow
 import dev.hondana.app.ui.components.SwitchRow
 import dev.hondana.app.ui.components.TrackerBadge
+import dev.hondana.app.ui.reader.label
 import dev.hondana.app.ui.theme.schemeFor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import dev.hondana.core.model.ReadingMode
 
 @Composable
 internal fun AppearanceSection(state: SettingsState, vm: SettingsViewModel) {
@@ -279,6 +281,11 @@ internal fun intervals(never: Int) = listOf(
 @Composable
 internal fun ReaderSection(state: SettingsState, vm: SettingsViewModel) {
     OptionGroup(stringResource(R.string.manga_comic)) {
+        row {
+            ChoiceRow(stringResource(R.string.sentido_de_lectura), Icons.Default.SwapHoriz, ReadingMode.entries.map { it to it.label() }, state.manga.defaultMode) { v ->
+                vm.setManga { it.copy(defaultMode = v) }
+            }
+        }
         row { SwitchRow(stringResource(R.string.recortar_bordes_blancos_o_negros), null, Icons.Default.Crop, state.manga.cropBorders) { v -> vm.setManga { it.copy(cropBorders = v) } } }
         row { SwitchRow(stringResource(R.string.modo_e_ink), stringResource(R.string.sin_animaciones_y_con_fondo_blanco), Icons.Default.Contrast, state.manga.eink) { v -> vm.setManga { it.copy(eink = v) } } }
     }

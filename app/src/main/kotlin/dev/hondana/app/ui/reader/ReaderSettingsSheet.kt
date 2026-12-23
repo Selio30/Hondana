@@ -315,8 +315,8 @@ private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange:
 }
 
 internal fun ReadingMode.label() = when (this) {
-    ReadingMode.PAGED_RTL -> "Manga (RTL)"
-    ReadingMode.PAGED_LTR -> "Cómic (LTR)"
+    ReadingMode.PAGED_RTL -> "Manga: de derecha a izquierda"
+    ReadingMode.PAGED_LTR -> "Cómic: de izquierda a derecha"
     ReadingMode.VERTICAL -> "Vertical"
     ReadingMode.WEBTOON -> "Webtoon"
 }

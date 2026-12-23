@@ -50,6 +50,9 @@ class MappersTest {
     @Test fun `modo de lectura por defecto`() {
         val base = SeriesEntity(sourceId = "s", remoteId = "1", title = "T", kind = MediaKind.MANGA, coverUrl = null)
         assertEquals(ReadingMode.PAGED_RTL, base.effectiveReadingMode())
+        assertEquals("el elegido en Ajustes", ReadingMode.PAGED_LTR, base.effectiveReadingMode(default = ReadingMode.PAGED_LTR))
+        assertEquals("un webtoon no se pasa por páginas", ReadingMode.WEBTOON, base.copy(genres = "Webtoon").effectiveReadingMode(default = ReadingMode.PAGED_LTR))
+        assertEquals("manda el de la serie", ReadingMode.VERTICAL, base.copy(readingMode = ReadingMode.VERTICAL).effectiveReadingMode(default = ReadingMode.PAGED_LTR))
         assertEquals(ReadingMode.WEBTOON, base.copy(genres = "Action, Manhwa").effectiveReadingMode())
         assertEquals(ReadingMode.VERTICAL, base.copy(kind = MediaKind.LIGHT_NOVEL).effectiveReadingMode())
         assertEquals(ReadingMode.PAGED_LTR, base.copy(readingMode = ReadingMode.PAGED_LTR).effectiveReadingMode())
