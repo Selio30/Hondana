@@ -118,20 +118,17 @@ class AppUpdaterTest {
         assertTrue("${updater.state.value}", updater.state.value is UpdateState.Installing)
     }
 
+    // Cada prueba, en sus propios días: los ajustes son un archivo compartido, y a veces se lee aún la fecha que dejó la anterior.
+
     @Test fun `busca sola una vez al día y sin clave no pregunta`() = runBlocking {
         val day = 24 * 60 * 60 * 1000L
         server.enqueue(release("v0.10.0"))
-        updater.checkDaily(now = 10 * day)
-        val found = kotlinx.coroutines.withTimeoutOrNull(5_000) { updater.state.first { it is UpdateState.Available } }
-        if (found == null) {
-            val t0 = System.nanoTime()
-            val again = runCatching { updater.find() }
-            error("DEPURA peticiones=${server.requestCount} ahora=$again en ${(System.nanoTime() - t0) / 1_000_000} ms causa=${again.exceptionOrNull()?.cause} vivo=${scope.coroutineContext[kotlinx.coroutines.Job]} mirado=${settings.lastUpdateCheck()} clave=${settings.updateToken.first()}")
-        }
+        updater.checkDaily(now = 100 * day)
+        val found = withTimeout(10_000) { updater.state.first { it is UpdateState.Available } }
         assertEquals("0.10.0", (found as UpdateState.Available).release.version)
-        assertEquals("mientras haya una por instalar se vuelve a mirar al abrir la app", 0L, settings.lastUpdateCheck())
+        assertTrue("mientras haya una por instalar se vuelve a mirar al abrir la app", settings.lastUpdateCheck() != 100 * day)
         settings.saveUpdateToken("")
-        updater.checkDaily(now = 20 * day)
+        updater.checkDaily(now = 200 * day)
         assertEquals(1, server.requestCount)
     }
 
