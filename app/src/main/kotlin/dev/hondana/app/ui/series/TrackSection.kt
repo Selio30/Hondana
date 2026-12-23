@@ -1,7 +1,16 @@
 package dev.hondana.app.ui.series
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
+import dev.hondana.app.data.TrackProgress
 import dev.hondana.core.model.runCatchingCancellable
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
@@ -182,6 +191,9 @@ fun TrackSheet(link: TrackLinkEntity, name: String, latestChapter: Int?, ui: Tra
 internal fun TrackDetails(link: TrackLinkEntity, name: String, latestChapter: Int?, ui: TrackUi, vm: SeriesViewModel, onUnlinked: () -> Unit) {
     val context = LocalContext.current
     var confirmUnlink by remember { mutableStateOf(false) }
+    val series by vm.state.collectAsStateWithLifecycle()
+    val byVolumes = remember(series.chapters) { TrackProgress.byVolumes(series.chapters) }
+    var editing by remember { mutableStateOf<Int?>(null) } // el texto de lo que se corrige: capítulos o volúmenes
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             TrackerBadge(link.tracker, 48.dp)
@@ -197,8 +209,8 @@ internal fun TrackDetails(link: TrackLinkEntity, name: String, latestChapter: In
             else FilledTonalIconButton(onClick = vm::syncTrack) { Icon(Icons.Default.Sync, stringResource(R.string.sincronizar)) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Figure(stringResource(R.string.capitulos_leidos), "${link.chaptersRead}", total(link, latestChapter), Modifier.weight(1f))
-            Figure(stringResource(R.string.volumenes_leidos), "${link.volumesRead}", link.totalVolumes?.takeIf { it > 0 }, Modifier.weight(1f))
+            Figure(stringResource(R.string.capitulos_leidos), "${link.chaptersRead}", total(link, latestChapter), Modifier.weight(1f), !ui.busy) { editing = R.string.capitulos_leidos }
+            Figure(stringResource(R.string.volumenes_leidos), "${link.volumesRead}", link.totalVolumes?.takeIf { it > 0 }, Modifier.weight(1f), !ui.busy) { editing = R.string.volumenes_leidos }
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.estado), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -237,6 +249,17 @@ internal fun TrackDetails(link: TrackLinkEntity, name: String, latestChapter: In
             }
         }
     }
+    editing?.let { what ->
+        val volumes = what == R.string.volumenes_leidos
+        ProgressDialog(
+            title = stringResource(what),
+            value = if (volumes) link.volumesRead else link.chaptersRead,
+            max = if (volumes) link.totalVolumes else link.totalChapters,
+            // En un manga lo leído se marca por capítulos; en una novela, por volúmenes.
+            inApp = volumes == byVolumes,
+            onDismiss = { editing = null },
+        ) { value, inApp -> if (volumes) vm.setTrackProgress(volumes = value, inApp = inApp) else vm.setTrackProgress(chapters = value, inApp = inApp) }
+    }
     if (confirmUnlink) {
         AlertDialog(
             onDismissRequest = { confirmUnlink = false },
@@ -249,9 +272,9 @@ internal fun TrackDetails(link: TrackLinkEntity, name: String, latestChapter: In
     }
 }
 
-/** Un número grande con lo que cuenta debajo. */
+/** Un número grande con lo que cuenta debajo. Al tocarlo se corrige. */
 @Composable
-private fun Figure(label: String, value: String, total: Int?, modifier: Modifier) = Surface(modifier, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+private fun Figure(label: String, value: String, total: Int?, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) = Surface(onClick, modifier, enabled, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
     Column(Modifier.padding(16.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(value, style = MaterialTheme.typography.headlineMedium)
@@ -260,6 +283,42 @@ private fun Figure(label: String, value: String, total: Int?, modifier: Modifier
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+/** Corregir por dónde se va, escribiéndolo o de uno en uno. [inApp]: se puede ajustar a la vez lo leído en Hondana. */
+@Composable
+internal fun ProgressDialog(title: String, value: Int, max: Int?, inApp: Boolean, onDismiss: () -> Unit, onSave: (Int, Boolean) -> Unit) {
+    var text by remember { mutableStateOf("$value") }
+    var adjust by remember { mutableStateOf(inApp) }
+    val limit = max?.takeIf { it > 0 } ?: MAX_PROGRESS
+    val number = text.toIntOrNull()?.takeIf { it in 0..limit }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { text = "${number!! - 1}" }, enabled = number != null && number > 0) { Icon(Icons.Default.Remove, stringResource(R.string.uno_menos)) }
+                    OutlinedTextField(
+                        text, { new -> text = new.filter(Char::isDigit).take(5) }, Modifier.weight(1f), singleLine = true, isError = number == null,
+                        textStyle = MaterialTheme.typography.headlineSmall.copy(textAlign = TextAlign.Center),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                    IconButton(onClick = { text = "${number!! + 1}" }, enabled = number != null && number < limit) { Icon(Icons.Default.Add, stringResource(R.string.uno_mas)) }
+                }
+                if (inApp) {
+                    Row(Modifier.toggleable(adjust, role = Role.Checkbox) { adjust = it }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(adjust, null, Modifier.padding(end = 12.dp))
+                        Text(stringResource(R.string.ajustar_lo_leido_en_hondana), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(number!!, inApp && adjust); onDismiss() }, enabled = number != null) { Text(stringResource(R.string.guardar)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancelar)) } },
+    )
+}
+
+private const val MAX_PROGRESS = 99_999
 
 /** La nota se envía al soltar, no en cada paso. */
 @Composable

@@ -60,4 +60,24 @@ class TrackProgressTest {
         val chapters = listOf(ch(0f, read = true), ch(-1f, read = true), ch(100001f, read = true), ch(5f, read = true))
         assertEquals(TrackProgress.Read(chapters = 5, volumes = 0), TrackProgress.from(chapters))
     }
+
+    @Test fun `llevar lo leído justo hasta un capítulo, con sus partes y el prólogo`() {
+        val chapters = listOf(ch(0f, read = false), ch(1f, read = true), ch(2f, read = false), ch(3.1f, read = false), ch(3.2f, read = true), ch(4f, read = true), ch(5f, read = false))
+        val changes = TrackProgress.changes(chapters, upTo = 3)
+        assertEquals(listOf(0f, 2f, 3.1f), changes.missing.map { it.number })
+        assertEquals(listOf(4f), changes.extra.map { it.number })
+    }
+
+    @Test fun `llevarlo a cero lo deja sin empezar`() {
+        val changes = TrackProgress.changes(listOf(ch(0f, read = false), ch(1f, read = true), ch(2f, read = true)), upTo = 0)
+        assertEquals(emptyList<Float>(), changes.missing.map { it.number })
+        assertEquals(listOf(1f, 2f), changes.extra.map { it.number })
+    }
+
+    @Test fun `en una novela se cuentan volúmenes, y los extras no se tocan`() {
+        val chapters = listOf(ch(-100000f, volume = 1f, read = true), ch(-100000f, volume = 2f, read = true), ch(-100000f, volume = 3f, read = true), ch(-100000f, volume = 100000f, read = true))
+        assertEquals(true, TrackProgress.byVolumes(chapters))
+        assertEquals(listOf(3f), TrackProgress.changes(chapters, upTo = 2).extra.map { it.volume })
+        assertEquals(false, TrackProgress.byVolumes(listOf(ch(1f, volume = 1f, read = true))))
+    }
 }

@@ -8,6 +8,7 @@ import dev.hondana.tracker.api.TrackSearchResult
 import dev.hondana.tracker.api.TrackStatus
 import dev.hondana.tracker.api.Tracker
 import dev.hondana.tracker.api.advancedBy
+import dev.hondana.tracker.api.at
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 import kotlinx.coroutines.flow.map
@@ -89,6 +90,17 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
             startDate = entry.startDate ?: today().takeIf { status == TrackStatus.READING },
             finishDate = entry.finishDate ?: today().takeIf { status == TrackStatus.COMPLETED },
         )
+    }
+
+    /**
+     * Corrige por dónde se va, también hacia atrás, en todos los trackers en los que esté la serie. Lo que sea null no cambia.
+     * Falla si falla alguno.
+     */
+    suspend fun setProgress(seriesId: Long, chapters: Int?, volumes: Int?) {
+        val errors = loggedIn().mapNotNull { id ->
+            runCatchingCancellable { edit(id, seriesId) { it.at(chapters ?: it.chaptersRead, volumes ?: it.volumesRead, today()) } }.exceptionOrNull()
+        }
+        errors.firstOrNull()?.let { throw it }
     }
 
     suspend fun setScore(tracker: String, seriesId: Long, score: Int) = edit(tracker, seriesId) { it.copy(score = score.coerceIn(0, 10)) }

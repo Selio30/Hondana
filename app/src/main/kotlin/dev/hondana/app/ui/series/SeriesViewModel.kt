@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.series
 
+import dev.hondana.app.data.TrackProgress
 import dev.hondana.core.model.runCatchingCancellable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -272,6 +273,15 @@ class SeriesViewModel(
     fun setTrackStatus(value: TrackStatus) = trackAction(null) { tracks.setStatus(trackerId, seriesId, value) }
 
     fun setTrackScore(value: Int) = trackAction(null) { tracks.setScore(trackerId, seriesId, value) }
+
+    /** Corrige por dónde se va. [inApp]: también en Hondana; si no, al acabar otro capítulo se volvería a enviar lo de antes. */
+    fun setTrackProgress(chapters: Int? = null, volumes: Int? = null, inApp: Boolean = false) = trackAction("Progreso corregido") {
+        tracks.setProgress(seriesId, chapters, volumes)
+        if (!inApp) return@trackAction
+        val changes = TrackProgress.changes(state.value.chapters, upTo = chapters ?: volumes ?: return@trackAction)
+        if (changes.missing.isNotEmpty()) repo.setRead(changes.missing, true)
+        if (changes.extra.isNotEmpty()) repo.setRead(changes.extra, false)
+    }
 
     fun clearTrackMessage() = _track.update { it.copy(message = null) }
 
