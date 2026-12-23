@@ -97,6 +97,7 @@ class BookSpeech(
      */
     suspend fun start(publication: Publication, from: Locator?, speed: Double, voice: String?, chapterOf: (Locator) -> Any?): String? = starting.withLock {
         val timer = _ui.value?.sleepTimer
+        val left = _ui.value?.sleepRemainingSec
         stop()
         val factory = TtsNavigatorFactory(app, publication) ?: return@withLock "Este libro no se puede leer en voz alta"
         val listener = object : TtsNavigator.Listener {
@@ -136,12 +137,12 @@ class BookSpeech(
                 }
             },
         )
-        if (timer != null && timer != SleepTimer.OFF) setSleepTimer(timer) // al saltar a otra parte, el temporizador sigue puesto
+        if (timer != null && timer != SleepTimer.OFF) setSleepTimer(timer, left) // al saltar a otra parte, el temporizador sigue por donde iba
         nav.play()
         null
     }
 
-    fun setSleepTimer(timer: SleepTimer) {
+    fun setSleepTimer(timer: SleepTimer, seconds: Int? = null) {
         timerJob?.cancel()
         timerJob = null
         val cur = _ui.value ?: return
@@ -150,7 +151,7 @@ class BookSpeech(
             _ui.value = cur.copy(sleepTimer = timer, sleepRemainingSec = null)
             return
         }
-        var remaining = minutes * 60
+        var remaining = seconds ?: (minutes * 60)
         _ui.value = cur.copy(sleepTimer = timer, sleepRemainingSec = remaining)
         timerJob = scope.launch {
             while (remaining > 0) {

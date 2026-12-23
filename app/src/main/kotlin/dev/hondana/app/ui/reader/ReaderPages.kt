@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.luminance
 import coil3.compose.AsyncImage
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
+import dev.hondana.app.data.PdfPageFetcher
 import dev.hondana.core.model.ReadingMode
 import dev.hondana.core.model.runCatchingCancellable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -274,7 +275,7 @@ internal fun PageImage(
                 }
             },
         )
-        if (sharp) {
+        if (sharp && !item.ref.url.startsWith(PdfPageFetcher.SCHEME)) { // las de un PDF ya se dibujan más grandes que la pantalla
             // Encima, y solo se ve cuando ya ha cargado: mientras tanto sigue la otra.
             AsyncImage(
                 remember(model) { request(full = true) }, contentDescription = null, contentScale = scale, alignment = alignment, colorFilter = look.filter,
