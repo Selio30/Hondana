@@ -11,8 +11,12 @@ import dev.hondana.core.model.ChapterFormat
 import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingMode
 import dev.hondana.core.model.withoutHtml
+import java.io.InputStream
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.readium.r2.shared.publication.services.cover
 import java.io.File
@@ -33,27 +37,68 @@ class LocalLibrary(
 ) {
     private val root = File(context.filesDir, "local")
 
+    /** Lo importado: su serie y si es nuevo. */
+    data class Imported(val seriesId: Long, val isNew: Boolean)
+
+    /** De uno en uno: el mismo archivo abierto dos veces seguidas entraría dos veces. */
+    private val importing = Mutex()
+
     /**
-     * Importa un archivo elegido por el usuario. Devuelve el id de la serie. Si el archivo dice a qué
-     * serie pertenece (ComicInfo.xml, metadatos del EPUB) o viene de una carpeta con nombre de serie
-     * ([seriesHint]), se añade como capítulo/volumen a la serie local con ese título.
+     * Importa un archivo elegido por el usuario. Si el archivo dice a qué serie pertenece (ComicInfo.xml,
+     * metadatos del EPUB) o viene de una carpeta con nombre de serie ([seriesHint]), se añade como
+     * capítulo/volumen a la serie local con ese título. Uno que ya estaba no se añade otra vez: además de poder
+     * abrirse dos veces, Android repite el último que se abrió con la app cuando esta se actualiza.
      */
-    suspend fun import(uri: Uri, seriesHint: String? = null): Long = withContext(Dispatchers.IO) {
+    suspend fun import(uri: Uri, seriesHint: String? = null): Imported = importing.withLock { withContext(Dispatchers.IO) { importNew(uri, seriesHint) } }
+
+    private suspend fun importNew(uri: Uri, seriesHint: String?): Imported {
         val name = displayName(uri) ?: "Archivo"
         val type = typeOf(name, context.contentResolver.getType(uri))
             ?: throw IOException("Formato no compatible: solo EPUB, CBZ y PDF")
+        val mark = mark(uri)
+        seriesWith(mark)?.let { return Imported(it, isNew = false) }
         val id = UUID.randomUUID().toString()
         val dir = File(root, id).apply { mkdirs() }
         try {
-            when (type) {
+            File(dir, MARK).writeText(mark)
+            val series = when (type) {
                 Type.EPUB -> importEpub(uri, name, id, dir, seriesHint)
                 Type.CBZ -> importCbz(uri, name, id, dir, seriesHint)
                 Type.PDF -> importPdf(uri, name, id, dir, seriesHint)
             }
+            return Imported(series, isNew = true)
         } catch (e: Throwable) {
             dir.deleteRecursively()
             throw e
         }
+    }
+
+    /** La serie en la que ya está ese archivo, si se conserva su copia. */
+    private suspend fun seriesWith(mark: String): Long? =
+        db.seriesDao().allForSource(SOURCE_ID).flatMap { db.chapterDao().forSeries(it.id) }.firstOrNull { chapter ->
+            val content = chapter.downloadedPath?.let(::File)?.takeIf { it.exists() } ?: return@firstOrNull false
+            val saved = File(content.parentFile, MARK)
+            when {
+                saved.exists() -> saved.readText() == mark
+                // Importado antes de que se apuntara: de un EPUB o un PDF queda el propio archivo.
+                else -> content.isFile && content.length() == mark.substringBefore(' ').toLong() && content.inputStream().use(::mark) == mark
+            }
+        }?.seriesId
+
+    /** Tamaño y huella de un archivo: lo reconocen aunque se llame de otra forma o venga de otro sitio. */
+    private fun mark(uri: Uri): String = context.contentResolver.openInputStream(uri)?.use(::mark) ?: throw IOException("No se pudo abrir el archivo")
+
+    private fun mark(input: InputStream): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(1 shl 16)
+        var size = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            digest.update(buffer, 0, read)
+            size += read
+        }
+        return "$size ${digest.digest().toHexString()}"
     }
 
     private suspend fun importPdf(uri: Uri, name: String, id: String, dir: File, seriesHint: String?): Long {
@@ -81,6 +126,7 @@ class LocalLibrary(
         val id = UUID.randomUUID().toString()
         val dir = File(root, id).apply { mkdirs() }
         try {
+            File(dir, MARK).writeText(mark(uri))
             val target = when (chapter.format) {
                 ChapterFormat.EPUB -> File(dir, "book.epub").also { copy(uri, it) }
                 ChapterFormat.PDF -> File(dir, "book.pdf").also { copy(uri, it) }
@@ -260,6 +306,9 @@ class LocalLibrary(
 
     companion object {
         const val SOURCE_ID = "local"
+
+        /** Dentro de la carpeta de cada archivo importado, su tamaño y su huella. */
+        private const val MARK = "origen.txt"
 
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "avif")
 

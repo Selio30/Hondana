@@ -58,7 +58,7 @@ class LocalFolder(private val context: Context, private val local: LocalLibrary)
             nowSeen += key
             if (key in seen) continue
             runCatchingCancellable { local.import(file.uri, seriesHint = file.parentName) }
-                .onSuccess { imported++ }
+                .onSuccess { if (it.isNew) imported++ }
                 .onFailure { failed += file.name }
             // Uno a uno, por si se corta a la mitad: si no, la próxima vez se importarían otra vez los ya importados. También los
             // fallidos, para no reintentarlos en cada escaneo (sí si cambian de tamaño).

@@ -256,7 +256,7 @@ class MainActivity : FragmentActivity() {
             // "Abrir con Hondana": se añade a la biblioteca, aunque mientras tanto se gire el móvil.
             appScope.launch {
                 messages.show("Importando…")
-                messages.show(runCatchingCancellable { local.import(uri) }.fold({ "Añadido a la biblioteca" }, { it.userMessage("No se pudo importar") }))
+                messages.show(runCatchingCancellable { local.import(uri) }.fold({ if (it.isNew) "Añadido a la biblioteca" else "Ya estaba en la biblioteca" }, { it.userMessage("No se pudo importar") }))
             }
             return
         }

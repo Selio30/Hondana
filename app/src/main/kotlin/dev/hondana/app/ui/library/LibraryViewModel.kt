@@ -195,9 +195,10 @@ class LibraryViewModel(
         }
     }
 
-    fun refresh() = viewModelScope.launch {
+    /** [quiet]: se vuelve a probar sin que se note, con el aviso de que algo falla puesto hasta que conteste. */
+    fun refresh(quiet: Boolean = false) = viewModelScope.launch {
         val noSources = sources.awaitSources().isEmpty()
-        status.value = Triple(!noSources, noSources, emptyList())
+        if (!quiet) status.value = Triple(!noSources, noSources, emptyList())
         if (noSources) return@launch
         var errors = library.refresh()
         // Un fallo puntual (red aún despertando, app recién actualizada) se reintenta una vez antes de mostrarlo.
@@ -271,19 +272,32 @@ class LibraryViewModel(
      */
     fun import(uris: List<android.net.Uri>): Deferred<Long?> = appScope.async {
         messages.show("Importando…")
-        val ids = ArrayList<Long>()
+        val done = ArrayList<LocalLibrary.Imported>()
         val errors = ArrayList<String>()
         for (uri in uris) {
-            runCatchingCancellable { local.import(uri) }.onSuccess(ids::add).onFailure { errors += it.userMessage("No se pudo importar") }
+            runCatchingCancellable { local.import(uri) }.onSuccess(done::add).onFailure { errors += it.userMessage("No se pudo importar") }
         }
-        val message = when {
-            errors.isEmpty() && ids.size == 1 -> "Añadido a la biblioteca"
-            errors.isEmpty() -> "${ids.size} archivos añadidos a la biblioteca"
-            ids.isEmpty() -> errors.first()
-            else -> "${ids.size} añadidos; ${errors.size} no se pudieron importar: ${errors.first()}"
-        }
+        val new = done.count { it.isNew }
+        val repeated = done.size - new
+        val message = listOfNotNull(
+            when {
+                new == 1 -> "Añadido a la biblioteca"
+                new > 1 -> "$new archivos añadidos a la biblioteca"
+                else -> null
+            },
+            when {
+                repeated == 1 && done.size == 1 -> "Ya estaba en la biblioteca"
+                repeated > 0 -> "$repeated ya estaban"
+                else -> null
+            },
+            when {
+                errors.size == 1 && uris.size == 1 -> errors.first()
+                errors.isNotEmpty() -> "${errors.size} no se pudieron importar: ${errors.first()}"
+                else -> null
+            },
+        ).joinToString("; ")
         messages.show(message)
-        ids.singleOrNull()
+        done.singleOrNull()?.seriesId
     }
 
     /** Capítulo por el que continuar una serie de "Seguir leyendo", contando con lo que se haya leído en la web del servidor. */
