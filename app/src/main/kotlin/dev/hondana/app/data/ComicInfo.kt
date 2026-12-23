@@ -45,7 +45,8 @@ data class ComicInfo(
 
         /** Número de capítulo a partir del nombre del archivo ("Cap 12.5", "c012", "Vol.2 Ch.7"). */
         fun numberFromName(name: String): Float? {
-            val base = name.substringBeforeLast('.')
+            // El año entre paréntesis no es el número: «Serie v03 (2019)».
+            val base = name.substringBeforeLast('.').replace(Regex("\\(\\d{4}\\)"), "")
             Regex("(?i)(?:ch(?:apter)?|cap(?:[ií]tulo)?|c)\\.?\\s*(\\d+(?:[.,]\\d+)?)").find(base)?.let {
                 return it.groupValues[1].replace(',', '.').toFloatOrNull()
             }

@@ -48,6 +48,8 @@ class LocalFolder(private val context: Context, private val local: LocalLibrary)
         val tree = folder.first() ?: return Result(0, emptyList())
         val seen = store.data.first()[SEEN].orEmpty()
         val files = withContext(Dispatchers.IO) { list(tree) }
+        // Vacía de repente: es más fácil que la tarjeta no esté puesta que haberlo borrado todo. Olvidarlo lo importaría otra vez al volver.
+        if (files.isEmpty()) return Result(0, emptyList())
         var imported = 0
         val failed = ArrayList<String>()
         val nowSeen = HashSet<String>()
@@ -58,8 +60,10 @@ class LocalFolder(private val context: Context, private val local: LocalLibrary)
             runCatchingCancellable { local.import(file.uri, seriesHint = file.parentName) }
                 .onSuccess { imported++ }
                 .onFailure { failed += file.name }
+            // Uno a uno, por si se corta a la mitad: si no, la próxima vez se importarían otra vez los ya importados. También los
+            // fallidos, para no reintentarlos en cada escaneo (sí si cambian de tamaño).
+            store.edit { it[SEEN] = it[SEEN].orEmpty() + key }
         }
-        // Se recuerdan también los fallidos: no se reintentan en cada escaneo (sí si cambian de tamaño).
         store.edit { it[SEEN] = nowSeen }
         Result(imported, failed)
     }

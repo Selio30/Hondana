@@ -57,13 +57,17 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
     }
 
     internal suspend fun snapshot(): BackupFile {
-        val series = db.seriesDao().all().filter { it.inLibrary }
         val chapters = db.chapterDao().all().groupBy { it.seriesId }
         val categories = db.categoryDao().all()
         val links = db.categoryDao().allLinks().groupBy({ it.seriesId }, { it.categoryId })
         val annotations = db.annotationDao().all().groupBy { it.chapterId }
         val tracks = db.trackLinkDao().all().groupBy { it.seriesId }
         val logs = db.readingLogDao().all()
+        // También las que ya no están en la biblioteca (las de Suwayomi, al ocultarlas) si guardan algo tuyo.
+        val withLogs = logs.mapTo(HashSet()) { it.seriesId }
+        val series = db.seriesDao().all().filter { s ->
+            s.inLibrary || s.id in withLogs || s.id in tracks || chapters[s.id].orEmpty().any { it.isRead || it.lastPageRead > 0 || it.bookmarked || it.id in annotations }
+        }
         val categoryName = categories.associate { it.id to it.name }
         val seriesKey = series.associate { it.id to "${it.sourceId}/${it.remoteId}" }
         return BackupFile(
@@ -76,7 +80,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                     sourceId = s.sourceId, remoteId = s.remoteId, title = s.title, kind = s.kind.name, coverUrl = s.coverUrl?.let(::withoutKey),
                     readingStatus = s.readingStatus?.name, favorite = s.favorite, readingMode = s.readingMode?.name,
                     addedAtEpochMs = s.addedAtEpochMs, lastReadAtEpochMs = s.lastReadAtEpochMs,
-                    notes = s.notes, readerProfile = s.readerProfile, chapterPrefs = s.chapterPrefs, adult = s.adult,
+                    notes = s.notes, readerProfile = s.readerProfile, chapterPrefs = s.chapterPrefs, adult = s.adult, inLibrary = s.inLibrary,
                     categories = links[s.id].orEmpty().mapNotNull(categoryName::get),
                     chapters = seriesChapters.map { c ->
                         BChapter(c.remoteId, c.title, c.number, c.volume, c.isRead, c.lastPageRead, c.readAtEpochMs, c.locator, c.format.name, c.pageCount, c.bookmarked)
@@ -97,11 +101,12 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                 updates = JSON.encodeToString(UpdatePrefs.serializer(), settings.updates.first()),
                 app = JSON.encodeToString(AppPrefs.serializer(), settings.app.first()),
                 downloads = JSON.encodeToString(DownloadPrefs.serializer(), settings.downloads.first()),
+                updatesCategories = settings.updates.first().includedCategoryIds.mapNotNull(categoryName::get),
             ),
         )
     }
 
-    /** Fusiona la copia con lo que hay: no borra nada; lo leído en cualquiera de los dos queda leído. */
+    /** Fusiona la copia con lo que hay: no borra nada; lo leído en cualquiera de los dos queda leído, y lo que hayas elegido después manda. */
     internal suspend fun apply(file: BackupFile): Report {
         var seriesCount = 0
         var chapterCount = 0
@@ -124,10 +129,10 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                 val seriesId = if (existing != null) {
                     db.seriesDao().update(
                         existing.copy(
-                            inLibrary = true,
-                            readingStatus = enumOrNull<ReadingStatus>(b.readingStatus) ?: existing.readingStatus,
+                            inLibrary = existing.inLibrary || b.inLibrary,
+                            readingStatus = existing.readingStatus ?: enumOrNull<ReadingStatus>(b.readingStatus),
                             favorite = existing.favorite || b.favorite,
-                            readingMode = enumOrNull<ReadingMode>(b.readingMode) ?: existing.readingMode,
+                            readingMode = existing.readingMode ?: enumOrNull<ReadingMode>(b.readingMode),
                             lastReadAtEpochMs = maxOfNullable(existing.lastReadAtEpochMs, b.lastReadAtEpochMs),
                             addedAtEpochMs = existing.addedAtEpochMs ?: b.addedAtEpochMs,
                             notes = existing.notes ?: b.notes,
@@ -144,7 +149,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                             readingStatus = enumOrNull<ReadingStatus>(b.readingStatus), favorite = b.favorite,
                             readingMode = enumOrNull<ReadingMode>(b.readingMode), addedAtEpochMs = b.addedAtEpochMs,
                             lastReadAtEpochMs = b.lastReadAtEpochMs, notes = b.notes,
-                            readerProfile = b.readerProfile, chapterPrefs = b.chapterPrefs, adult = b.adult,
+                            readerProfile = b.readerProfile, chapterPrefs = b.chapterPrefs, adult = b.adult, inLibrary = b.inLibrary,
                         ),
                     )
                 }
@@ -200,7 +205,12 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
             runCatchingCancellable { settings.saveBook(JSON.decodeFromString(BookSettings.serializer(), s.book)) }
             runCatchingCancellable { settings.saveManga(JSON.decodeFromString(MangaSettings.serializer(), s.manga)) }
             runCatchingCancellable { settings.saveLibrary(JSON.decodeFromString(LibraryPrefs.serializer(), s.library)) }
-            runCatchingCancellable { settings.saveUpdates(JSON.decodeFromString(UpdatePrefs.serializer(), s.updates)) }
+            runCatchingCancellable {
+                // Las categorías, por su nombre: al restaurar tienen otro número, y con uno que no es el suyo no se buscaría nada.
+                val names = s.updatesCategories.orEmpty().mapTo(HashSet()) { it.lowercase() }
+                val ids = db.categoryDao().all().filter { it.name.lowercase() in names }.mapTo(HashSet()) { it.id }
+                settings.saveUpdates(JSON.decodeFromString(UpdatePrefs.serializer(), s.updates).copy(includedCategoryIds = ids))
+            }
             s.app?.let { runCatchingCancellable { settings.saveApp(JSON.decodeFromString(AppPrefs.serializer(), it)) } }
             s.downloads?.let { runCatchingCancellable { settings.saveDownloads(JSON.decodeFromString(DownloadPrefs.serializer(), it)) } }
         }
@@ -259,6 +269,7 @@ data class BSeries(
     val readerProfile: String? = null,
     val chapterPrefs: String? = null,
     val adult: Boolean? = null,
+    val inLibrary: Boolean = true,
     val categories: List<String> = emptyList(),
     val chapters: List<BChapter> = emptyList(),
     val annotations: List<BAnnotation> = emptyList(),
@@ -315,4 +326,6 @@ data class BSettings(
     val updates: String,
     val app: String? = null,
     val downloads: String? = null,
+    /** Nombres de [UpdatePrefs.includedCategoryIds]. */
+    val updatesCategories: List<String>? = null,
 )

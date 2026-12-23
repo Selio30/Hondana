@@ -10,6 +10,7 @@ import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.ChapterFormat
 import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingMode
+import dev.hondana.core.model.withoutHtml
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -130,7 +131,7 @@ class LocalLibrary(
             publication.cover()?.let { bitmap -> coverFile.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
             title = publication.metadata.title?.takeIf { it.isNotBlank() } ?: titleFrom(name)
             authors = publication.metadata.authors.joinToString(", ") { it.name }
-            summary = publication.metadata.description
+            summary = publication.metadata.description?.withoutHtml()?.ifEmpty { null }
             val collection = publication.metadata.belongsToSeries.firstOrNull()
             group = collection?.name?.takeIf { it.isNotBlank() } ?: seriesHint
             position = collection?.position?.toFloat() ?: if (group != null) ComicInfo.numberFromName(name) else null
