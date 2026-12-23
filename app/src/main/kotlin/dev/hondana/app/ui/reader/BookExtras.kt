@@ -1,11 +1,13 @@
 package dev.hondana.app.ui.reader
 
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import dev.hondana.app.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.hondana.app.ui.components.focusOnShow
 import dev.hondana.core.model.runCatchingCancellable
 import android.content.Intent
 import android.content.IntentFilter
@@ -324,6 +326,7 @@ internal fun NotesSheet(
                         }
                     },
                     modifier = Modifier.clickable { onOpen(a) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
             }
         }
@@ -331,7 +334,14 @@ internal fun NotesSheet(
 }
 
 @Composable
-internal fun AnnotationDialog(annotation: AnnotationEntity, onDismiss: () -> Unit, onSave: (AnnotationEntity) -> Unit, onDelete: () -> Unit) {
+internal fun AnnotationDialog(
+    annotation: AnnotationEntity,
+    onDismiss: () -> Unit,
+    onSave: (AnnotationEntity) -> Unit,
+    onDelete: () -> Unit,
+    /** Se ha abierto para escribir la nota. */
+    writing: Boolean = false,
+) {
     var note by rememberSaveable(annotation.id) { mutableStateOf(annotation.note.orEmpty()) }
     var color by rememberSaveable(annotation.id) { mutableIntStateOf(annotation.color ?: HIGHLIGHT_COLORS[0]) }
     AlertDialog(
@@ -349,7 +359,7 @@ internal fun AnnotationDialog(annotation: AnnotationEntity, onDismiss: () -> Uni
                         )
                     }
                 }
-                OutlinedTextField(note, { note = it }, label = { Text(stringResource(R.string.nota)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp))
+                OutlinedTextField(note, { note = it }, label = { Text(stringResource(R.string.nota)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp).focusOnShow(writing))
             }
         },
         confirmButton = { TextButton(onClick = { onSave(annotation.copy(note = note.trim().ifEmpty { null }, color = color)) }) { Text(stringResource(R.string.guardar)) } },
@@ -365,8 +375,8 @@ internal fun AnnotationDialog(annotation: AnnotationEntity, onDismiss: () -> Uni
 @Composable
 internal fun SearchSheet(search: SearchUi, onQuery: (String) -> Unit, onDismiss: () -> Unit, onOpen: (Locator) -> Unit) {
     var query by remember { mutableStateOf(search.query) }
-    val keyboard = LocalSoftwareKeyboardController.current
     HondanaSheet(onDismiss) {
+        val keyboard = LocalSoftwareKeyboardController.current // el de la hoja: el de fuera no manda sobre su teclado
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             OutlinedTextField(
                 value = query,
@@ -375,8 +385,8 @@ internal fun SearchSheet(search: SearchUi, onQuery: (String) -> Unit, onDismiss:
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onQuery(query) }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); onQuery(query) }), // taparía los resultados
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusOnShow(query.isBlank()),
             )
             if (search.running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
             val info = when {
@@ -391,6 +401,7 @@ internal fun SearchSheet(search: SearchUi, onQuery: (String) -> Unit, onDismiss:
                         overlineContent = { locator.title?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
                         headlineContent = { Text(snippet(locator), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) },
                         modifier = Modifier.clickable { keyboard?.hide(); onOpen(locator) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
                 }
             }
@@ -398,11 +409,17 @@ internal fun SearchSheet(search: SearchUi, onQuery: (String) -> Unit, onDismiss:
     }
 }
 
-private fun snippet(locator: Locator): AnnotatedString = buildAnnotatedString {
-    append(locator.text.before?.takeLast(60)?.trimStart().orEmpty())
+/** Lo encontrado con lo que lo rodea, sin cortar palabras por la mitad. */
+internal fun snippet(locator: Locator): AnnotatedString = buildAnnotatedString {
+    val before = locator.text.before.orEmpty()
+    val after = locator.text.after.orEmpty()
+    append(if (before.length <= SNIPPET_BEFORE) before.trimStart() else "…" + before.takeLast(SNIPPET_BEFORE).substringAfter(' ', ""))
     withStyle(SpanStyle(fontWeight = FontWeight.Bold, background = Color(0x66FFEB3B))) { append(locator.text.highlight.orEmpty()) }
-    append(locator.text.after?.take(80).orEmpty())
+    append(if (after.length <= SNIPPET_AFTER) after.trimEnd() else after.take(SNIPPET_AFTER).substringBeforeLast(' ', "") + "…")
 }
+
+private const val SNIPPET_BEFORE = 60
+private const val SNIPPET_AFTER = 80
 
 @Composable
 internal fun FootnoteDialog(html: String, onDismiss: () -> Unit) {

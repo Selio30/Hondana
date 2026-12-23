@@ -8,7 +8,9 @@ import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.SeriesEntity
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -121,9 +123,12 @@ class BookReaderViewModelTest {
         val vm = open(novel())
         vm.see(vm.at(10, 0.5))
         assertEquals("aún quedan páginas", false, vm.state.value.finished)
-        vm.onPage(page = 2, pages = 4)
+        val last = vm.at(10, 0.0).href
+        vm.onPage(vm.at(9, 0.0).href, page = 0, pages = 1)
+        assertEquals("lo que se sabe es aún del archivo anterior, que solo tenía una página", null, vm.onLastPage())
+        vm.onPage(last, page = 2, pages = 4)
         assertEquals(false, vm.onLastPage())
-        vm.onPage(page = 3, pages = 4)
+        vm.onPage(last, page = 3, pages = 4)
         assertEquals(true, vm.onLastPage())
         vm.onReachedEnd()
         app.settle()
@@ -135,7 +140,7 @@ class BookReaderViewModelTest {
     @Test fun `un marcador vale para su página y no para la siguiente`() {
         val vm = open(novel())
         vm.annotations.launchIn(scope)
-        vm.onPage(page = 3, pages = 10)
+        vm.onPage(vm.at(5, 0.0).href, page = 3, pages = 10)
         // Las tres páginas están en la misma posición del libro: solo cambia el avance dentro del capítulo.
         fun page(n: Int) = vm.at(5, n / 10.0).run { copy(locations = locations.copy(totalProgression = 0.4)) }
         vm.see(page(3))
@@ -163,5 +168,43 @@ class BookReaderViewModelTest {
         vm.retry(redownload = true)
         app.waitFor("el libro") { vm.state.value.publication != null }
         assertEquals(false, broken.exists())
+    }
+
+    @Test fun `el sitio se guarda con las primeras palabras de la página, para encontrarlo con otra letra`() {
+        val series = novel()
+        val vm = open(series)
+        fun saved() = Locator.fromJSON(JSONObject(volume(series).locator!!))!!
+        vm.see(vm.at(3, 0.5))
+        vm.onPlace(vm.at(3, 0.5).copy(text = Locator.Text(before = "ayer. ", highlight = "Las huellas llegaban")))
+        assertEquals("Las huellas llegaban", vm.readingPlace?.text?.highlight)
+        vm.toggleBookmark(vm.at(3, 0.5))
+        app.settle()
+        val id = volume(series).id
+        assertEquals("Las huellas llegaban", app.run { app.db.annotationDao().observeForChapter(id).first() }.single().text)
+        vm.see(vm.at(3, 0.6))
+        assertEquals("en otra página ya no valen", null, vm.readingPlace?.text?.highlight)
+        assertEquals("pero se recuerdan, por si solo se ha girado el móvil", "Las huellas llegaban", vm.lastPlace?.text?.highlight)
+        vm.onPlace(vm.at(3, 0.6).copy(text = Locator.Text(highlight = "y allí se acababan")))
+        vm.see(vm.at(3, 0.6))
+        vm.stayHere()
+        app.settle()
+        assertEquals("y allí se acababan", saved().text.highlight)
+    }
+
+    @Test fun `lo que contesta la página se entiende`() {
+        val found = FirstWords.parse("""{"before":"ayer. ","highlight":"Las \"huellas\"","after":""}""")
+        assertEquals(FirstWords.Found(Locator.Text(before = "ayer. ", highlight = "Las \"huellas\"", after = "")), found)
+        assertEquals(FirstWords.None, FirstWords.parse("null"))
+        assertEquals(FirstWords.Moving, FirstWords.parse("\"moving\""))
+        assertEquals(null, FirstWords.parse(""))
+    }
+
+    @Test fun `lo encontrado al buscar no corta palabras por la mitad`() {
+        val vm = open(novel())
+        fun found(before: String, after: String) = snippet(vm.at(1).copy(text = Locator.Text(before = before, highlight = "faro", after = after))).text
+        assertEquals("La luz del faro se apagó.", found("  La luz del ", " se apagó.  "))
+        val words = "palabra ".repeat(20)
+        val long = found(words, " $words")
+        assertEquals("…" + "palabra ".repeat(7) + "faro" + " palabra".repeat(9) + "…", long)
     }
 }

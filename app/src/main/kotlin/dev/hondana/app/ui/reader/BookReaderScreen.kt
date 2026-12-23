@@ -28,11 +28,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +55,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.fragment.compose.AndroidFragment
+import androidx.fragment.compose.FragmentState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hondana.app.data.Quotes
 import dev.hondana.app.data.TapAction
@@ -78,10 +81,6 @@ import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.services.locateProgression
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.Url
-import dev.hondana.core.model.runCatchingCancellable
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.async
-import kotlinx.coroutines.withTimeoutOrNull
 import org.readium.r2.shared.publication.Locator
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -155,8 +154,9 @@ fun BookReaderScreen(
     LaunchedEffect(autoSpeak, state.publication, navigator) {
         val nav = navigator
         if (autoSpeak && !autoSpoken && state.publication != null && nav != null) {
-            delay(VISIBLE_WAIT_MS) // que le dé tiempo a colocarse donde se dejó
-            val from = nav.visibleLocator(scope)
+            delay(JUMP_SETTLE_MS) // que le dé tiempo a colocarse donde se dejó
+            // Por la frase en la que se quedó, no por el principio de la página.
+            val from = state.initialLocator?.takeIf { !it.text.highlight.isNullOrBlank() } ?: nav.visibleLocator(scope)
             autoSpoken = true
             vm.startSpeech(from)
         }
@@ -218,6 +218,7 @@ fun BookReaderScreen(
             )
         }
 
+        if (showUi) SideButtonsBackdrop(MaterialTheme.colorScheme.surfaceContainer)
         // Lo que flota (la voz, «Volver») va encima de las barras o, sin ellas, del pie.
         val density = LocalDensity.current
         var barHeight by remember { mutableStateOf(0.dp) }
@@ -386,23 +387,11 @@ fun BookReaderScreen(
             },
             onSave = { vm.updateAnnotation(it); newNoteId = null; editingId = null },
             onDelete = { vm.deleteAnnotation(annotation.id); editingId = null },
+            writing = annotation.id == newNoteId,
         )
     }
     deleting?.let { quote -> DeleteQuoteDialog(quote.note.orEmpty(), onDelete = { vm.deleteAnnotation(quote.id) }, onDismiss = { deleting = null }) }
     footnote?.let { FootnoteDialog(it) { footnote = null } }
-}
-
-/**
- * Lo primero que se ve en pantalla. Recién abierto el libro, la página puede no contestar nunca y Readium no deja
- * cancelar esa espera: se pregunta aparte, con un límite, y se repite. null = no se sabe.
- */
-private suspend fun EpubNavigatorFragment.visibleLocator(scope: CoroutineScope): Locator? {
-    repeat(VISIBLE_ATTEMPTS) {
-        val answer = scope.async { runCatchingCancellable { firstVisibleElementLocator() }.getOrNull() }
-        withTimeoutOrNull(VISIBLE_WAIT_MS) { answer.await() }?.let { return it }
-        delay(VISIBLE_WAIT_MS / 2)
-    }
-    return null
 }
 
 /** Lo que se hace al tocar o deslizar el texto, para las partes de la pantalla que quedan por encima. */
@@ -418,8 +407,8 @@ private const val JUMP_SETTLE_MS = 700L
 /** Lo que tarda el libro en volver a repartirse en páginas al cambiar la letra. */
 private const val REPAGINATE_MS = 500L
 
-private const val VISIBLE_ATTEMPTS = 4
-private const val VISIBLE_WAIT_MS = 400L
+/** Lo que tarda en quedarse quieta una página al pasarla. */
+private const val PAGE_SETTLE_MS = 300L
 
 internal enum class BookSheet { Toc, Settings, Notes, Search, Illustrations, Voice }
 
@@ -433,6 +422,9 @@ internal val SPEECH_TINT = 0xFFFFC107.toInt()
 
 /** Hueco que el texto deja abajo para [ReadingFooter]. */
 private val FOOTER_HEIGHT = 40.dp
+
+/** Lo menos que se separa el texto del borde de la pantalla, por arriba y por abajo. */
+private val PAGE_EDGE = 16.dp
 
 @Composable
 internal fun BookNavigator(
@@ -461,7 +453,7 @@ internal fun BookNavigator(
     val configKey = state.settings.fixedKey(landscape)
     val fragments = remember(factory, configKey) {
         factory.createFragmentFactory(
-            initialLocator = vm.currentLocator.value ?: state.initialLocator,
+            initialLocator = vm.readingPlace ?: state.initialLocator,
             initialPreferences = state.settings.toEpubPreferences(landscape),
             listener = object : EpubNavigatorFragment.Listener {
                 override fun onExternalLinkActivated(url: AbsoluteUrl) = openExternal(context, url)
@@ -477,7 +469,7 @@ internal fun BookNavigator(
                 }
             },
             paginationListener = object : EpubNavigatorFragment.PaginationListener {
-                override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: Locator) = vm.onPage(pageIndex, totalPages)
+                override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: Locator) = vm.onPage(locator.href, pageIndex, totalPages)
             },
             configuration = EpubNavigatorFragment.Configuration().apply {
                 shouldApplyInsetsPadding = false // el recorte de la pantalla lo deja la pantalla de Compose
@@ -528,7 +520,12 @@ internal fun BookNavigator(
         scope.launch {
             if (nav.evaluateJavascript(scrollScript(forward)) == "true") return@launch
             when {
-                !forward -> nav.goBackward(animated = false)
+                !forward && vm.onFirstResource() -> Unit
+                !forward -> {
+                    nav.goBackward(animated = false)
+                    // Readium deja el archivo anterior unas veces por el final y otras por arriba.
+                    repeat(3) { delay(TO_END_MS); nav.evaluateJavascript(TO_END_SCRIPT) }
+                }
                 vm.onLastResource() -> vm.onReachedEnd()
                 else -> nav.goForward(animated = false)
             }
@@ -580,11 +577,14 @@ internal fun BookNavigator(
     // El hueco del texto no depende de si se ven las barras o el pie: si cambiara al abrir el menú, el
     // libro se volvería a paginar y el texto saltaría unas líneas.
     val footer = if (state.settings.showFooter) FOOTER_HEIGHT else 0.dp
+    // Con el móvil en horizontal no hay cámara arriba, y sin este margen la primera línea tocaría el borde.
+    val edges = WindowInsets.displayCutout.only(WindowInsetsSides.Vertical).union(WindowInsets(top = PAGE_EDGE, bottom = if (state.settings.showFooter) 0.dp else PAGE_EDGE))
     key(configKey) {
         AndroidFragment<EpubNavigatorFragment>(
-            Modifier.fillMaxSize()
-                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Vertical))
-                .padding(bottom = footer),
+            Modifier.fillMaxSize().windowInsetsPadding(edges).padding(bottom = footer),
+            // Sin guardar su estado: Android lo guarda aparte en vertical y en horizontal, y al girar volvería a la página que se veía la
+            // última vez que se tuvo así. Por dónde se va lo sabe el ViewModel.
+            fragmentState = remember { FragmentState() },
         ) { fragment ->
             if (navigator !== fragment) {
                 navigator?.removeInputListener(tapListener)
@@ -631,21 +631,37 @@ internal fun BookNavigator(
     // Al cambiar la letra o los márgenes el libro se reparte en otras páginas, y Readium se queda en la que caiga: se vuelve a lo que se
     // estaba leyendo. Moviendo un deslizador llegan muchos cambios seguidos: cuenta el sitio de antes del primero.
     var layout by remember(navigator) { mutableStateOf<EpubPreferences?>(null) }
-    var reading by remember(navigator) { mutableStateOf<Locator?>(null) }
+    var anchor by remember(navigator) { mutableStateOf<Locator?>(null) }
     val preferences = state.settings.toEpubPreferences(landscape)
     LaunchedEffect(navigator, preferences) {
         val nav = navigator ?: return@LaunchedEffect
         val before = layout
         layout = preferences
-        if (before == null || before.sameLayout(preferences)) {
+        // Con un sitio al que volver a medias hay que terminar, aunque este cambio sea solo de color.
+        if (before == null || anchor == null && before.sameLayout(preferences)) {
             nav.submitPreferences(preferences)
             return@LaunchedEffect
         }
-        if (reading == null) reading = nav.visibleLocator(scope)
+        if (anchor == null) anchor = vm.readingPlace?.takeIf { it.text.highlight != null } ?: nav.readingPlace(null, before.scroll == true, scope)
         nav.submitPreferences(preferences)
         delay(REPAGINATE_MS)
-        reading?.let { nav.go(it, animated = false) }
-        reading = null
+        anchor?.let { nav.go(it, animated = false) }
+        delay(PAGE_SETTLE_MS)
+        nav.readingPlace(kept = anchor, state.settings.scroll, scope)?.let(vm::onPlace)
+        anchor = null
+    }
+    LaunchedEffect(navigator, state.settings.scroll) {
+        val nav = navigator ?: return@LaunchedEffect
+        var turned = vm.lastPlace
+        nav.currentLocator.collectLatest {
+            delay(PAGE_SETTLE_MS)
+            if (anchor != null) return@collectLatest
+            val place = nav.readingPlace(kept = turned ?: vm.readingPlace, state.settings.scroll, scope) ?: return@collectLatest
+            if (anchor == null) {
+                vm.onPlace(place)
+                turned = null
+            }
+        }
     }
     // Hacia abajo no hay última página que pasar: se acaba al llegar al final del último archivo.
     LaunchedEffect(navigator, state.settings.scroll) {
@@ -673,6 +689,9 @@ private fun scrollScript(forward: Boolean) = """
         return true;
     })();
 """.trimIndent()
+
+private const val TO_END_SCRIPT = "document.scrollingElement.scrollTop = document.scrollingElement.scrollHeight;"
+private const val TO_END_MS = 80L
 
 private const val AT_BOTTOM_SCRIPT =
     "(function() { var page = document.scrollingElement; return page.scrollTop >= page.scrollHeight - window.innerHeight - 4; })();"

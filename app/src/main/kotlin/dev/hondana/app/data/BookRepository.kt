@@ -134,8 +134,9 @@ class BookRepository(
     private class OwnFonts(private val dir: File) : Container<Resource> {
         override val entries: Set<Url> = emptySet()
 
+        /** Readium la pide por su dirección completa, porque no está en el índice del libro. */
         override fun get(url: Url): Resource? =
-            url.path?.takeIf { it.startsWith(FONTS) }?.let { File(dir, it.removePrefix(FONTS)) }?.takeIf { it.isFile && it.parentFile == dir }?.let(::FileResource)
+            url.path?.removePrefix("/")?.takeIf { it.startsWith(FONTS) }?.let { File(dir, it.removePrefix(FONTS)) }?.takeIf { it.isFile && it.parentFile == dir }?.let(::FileResource)
 
         override fun close() = Unit
     }
