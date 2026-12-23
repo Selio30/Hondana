@@ -19,11 +19,9 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.IndeterminateCheckBox
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -40,10 +38,11 @@ import dev.hondana.app.data.ChapterDisplay
 import dev.hondana.app.data.ChapterPrefs
 import dev.hondana.app.data.ChapterSort
 import dev.hondana.app.data.TriFilter
+import dev.hondana.app.ui.components.HondanaSheet
 import dev.hondana.core.database.SeriesEntity
 
 /** Hoja de filtros, orden y vista de capítulos (por serie o guardar como predeterminado). */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChapterSettingsSheet(
     prefs: ChapterPrefs,
@@ -52,7 +51,7 @@ fun ChapterSettingsSheet(
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HondanaSheet(onDismiss) {
         Column(
             Modifier
                 .fillMaxWidth()

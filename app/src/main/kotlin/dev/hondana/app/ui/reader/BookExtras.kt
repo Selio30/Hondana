@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package dev.hondana.app.ui.reader
 
 import dev.hondana.app.R
@@ -56,13 +54,11 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -100,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.hondana.app.data.Quotes
 import dev.hondana.app.data.userMessage
+import dev.hondana.app.ui.components.HondanaSheet
 import dev.hondana.core.database.AnnotationEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -291,14 +288,14 @@ internal fun NotesSheet(
     onEdit: (AnnotationEntity) -> Unit,
     onDelete: (AnnotationEntity) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HondanaSheet(onDismiss) {
         if (annotations.isEmpty()) {
             Text(
                 stringResource(R.string.sin_marcadores_ni_citas_marca_la),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(24.dp).navigationBarsPadding(),
             )
-            return@ModalBottomSheet
+            return@HondanaSheet
         }
         LazyColumn(Modifier.navigationBarsPadding()) {
             items(annotations.sortedBy { it.toLocator()?.locations?.totalProgression ?: 0.0 }, key = { it.id }) { a ->
@@ -367,7 +364,7 @@ internal fun AnnotationDialog(annotation: AnnotationEntity, onDismiss: () -> Uni
 internal fun SearchSheet(search: SearchUi, onQuery: (String) -> Unit, onDismiss: () -> Unit, onOpen: (Locator) -> Unit) {
     var query by remember { mutableStateOf(search.query) }
     val keyboard = LocalSoftwareKeyboardController.current
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HondanaSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             OutlinedTextField(
                 value = query,

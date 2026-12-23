@@ -1,10 +1,11 @@
-@file:OptIn(ExperimentalReadiumApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalReadiumApi::class, ExperimentalLayoutApi::class)
 
 package dev.hondana.app.ui.reader
 
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.res.pluralStringResource
 import dev.hondana.app.R
+import dev.hondana.app.ui.components.HondanaSheet
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,9 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -68,7 +67,6 @@ internal fun NextVolumeCard(next: String, palette: Palette, modifier: Modifier, 
 }
 
 /** Resumen al terminar un volumen: progreso en la serie, tiempo, citas, trackers y qué hacer ahora. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun VolumeEndSheet(
     title: String,
@@ -78,7 +76,7 @@ internal fun VolumeEndSheet(
     onSeries: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HondanaSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Text(stringResource(R.string.volumen_terminado), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -149,7 +147,7 @@ internal fun TocSheet(publication: Publication, current: String?, onDismiss: () 
     val entries = remember(publication) {
         publication.tableOfContents.flattenWithDepth().ifEmpty { publication.readingOrder.map { it to 0 } }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HondanaSheet(onDismiss) {
         Text(stringResource(R.string.indice), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             items(entries) { (link, depth) ->
