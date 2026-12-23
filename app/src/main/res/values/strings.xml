@@ -59,7 +59,6 @@
     <string name="cancelar_seleccion">Cancelar selección</string>
     <string name="seleccionar_todo">Seleccionar todo</string>
     <string name="invertir_seleccion">Invertir selección</string>
-    <string name="buscar_titulo_autor_o_genero">Buscar título, autor o género</string>
     <string name="biblioteca">Biblioteca</string>
     <string name="buscar">Buscar</string>
     <string name="mezclar">Mezclar</string>
@@ -181,19 +180,12 @@
     <string name="categorias_a_comprobar_ninguna_todas">Categorías a comprobar (ninguna = todas)</string>
     <string name="el_resto_de_opciones_orientacion_fondo">El resto de opciones (orientación, fondo, doble página, fuentes, márgenes, pie de página y diccionario) están disponibles en vivo desde el panel de ajustes de cada lector.</string>
     <string name="guardar_y_probar_conexion">Guardar y probar conexión</string>
-    <string name="anade_mal_clientid_a_local_properties">Añade mal.clientId=… a local.properties y recompila para activar MAL.</string>
-    <string name="cerrar_sesion_de_mal">Cerrar sesión de MAL</string>
-    <string name="conectar_con_myanimelist">Conectar con MyAnimeList</string>
-    <string name="descargas_simultaneas">Descargas simultáneas: %1$s</string>
-    <string name="conservar_ultimos_capitulos_leidos_por_serie">Conservar últimos capítulos leídos por serie: %1$s</string>
     <string name="borrar_todo">Borrar todo</string>
     <string name="limpiar_cache_de_imagenes_y_libros">Limpiar caché de imágenes y libros</string>
     <string name="los_epub_cbz_y_pdf_que">Los EPUB, CBZ y PDF que pongas en ella se añaden solos. Una subcarpeta por serie agrupa sus capítulos; los CBZ con ComicInfo.xml usan sus datos.</string>
     <string name="buscar_ahora">Buscar ahora</string>
     <string name="quitar">Quitar</string>
     <string name="biblioteca_progreso_estados_categorias_citas_notas">Biblioteca, progreso, estados, categorías, citas, notas, marcadores, vínculos con MAL, estadísticas y ajustes. No incluye claves ni contraseñas.</string>
-    <string name="carpeta">Carpeta: %1$s</string>
-    <string name="conservar_ultimas_copias">Conservar últimas copias: %1$s</string>
     <string name="ultima_copia">Última copia: %1$s</string>
     <string name="volver_a_pedirlo_tras">Volver a pedirlo tras</string>
     <string name="ultimos_14_dias">Últimos 14 días</string>
@@ -364,12 +356,10 @@
     <string name="empezar">Empezar</string>
     <string name="anadir">Añadir</string>
     <string name="categ_2">%1$s categ.</string>
-    <string name="mal">MAL ★%1$s</string>
     <string name="editar">Editar</string>
     <string name="notas">Notas</string>
     <string name="contraer">Contraer</string>
     <string name="expandir">Expandir</string>
-    <string name="sin_nota">Sin nota</string>
     <string name="vol_2">%1$s vol.</string>
     <string name="cap">%1$s cap.</string>
     <string name="sistema">Sistema</string>
@@ -399,18 +389,12 @@
     <string name="t_2_gb">2 GB</string>
     <string name="t_5_gb">5 GB</string>
     <string name="elegir_carpeta">Elegir carpeta</string>
-    <string name="cambiar">Cambiar</string>
     <string name="t_1_min">1 min</string>
     <string name="t_5_min">5 min</string>
     <string name="t_30_min">30 min</string>
     <string name="serie_quitada">Serie quitada</string>
-    <string name="vincular_con">Vincular con %1$s</string>
-    <string name="ver_en">Ver en %1$s</string>
     <string name="buscar_en">Buscar en %1$s</string>
     <string name="anilist">AniList</string>
-    <string name="conectar_con_anilist">Conectar con AniList</string>
-    <string name="cerrar_sesion_de_anilist">Cerrar sesión de AniList</string>
-    <string name="anade_anilist_clientid_a_local_properties">Añade anilist.clientId=… a local.properties y recompila para activar AniList (redirección: hondana://anilist-auth).</string>
     <string name="volumenes_leidos_de">Llevas %1$d de %2$d volúmenes de la serie</string>
     <string name="tiempo_en_la_serie">%1$s leyendo esta serie</string>
     <string name="progreso_se_envia_a">El progreso se envía a %1$s</string>
