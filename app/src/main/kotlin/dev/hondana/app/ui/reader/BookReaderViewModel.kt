@@ -603,8 +603,8 @@ class BookReaderViewModel(
     }
 
     override fun onCleared() {
+        val last = speech.utterance.value ?: locator.value // con la pantalla apagada la página se queda atrás
         speech.stop()
-        val last = locator.value
         val publication = _state.value.publication
         appScope.launch {
             if (last != null) save(last)
