@@ -3,6 +3,7 @@ package dev.hondana.app.ui.settings
 import android.content.ContentResolver
 import android.content.Intent
 import dev.hondana.app.data.Backups
+import dev.hondana.app.data.Caches
 import dev.hondana.app.data.DownloadMover
 import dev.hondana.app.data.HondanaFolder
 import dev.hondana.core.model.runCatchingCancellable
@@ -85,6 +86,7 @@ class SettingsViewModel(
     private val backups: Backups,
     private val folder: HondanaFolder,
     private val mover: DownloadMover,
+    private val caches: Caches,
     private val localFolder: LocalFolder,
     private val db: HondanaDatabase,
     private val contentResolver: ContentResolver,
@@ -243,12 +245,9 @@ class SettingsViewModel(
         refreshDownloadsSize()
     }
 
-    fun clearCache(context: android.content.Context) = viewModelScope.launch {
-        runCatchingCancellable {
-            java.io.File(context.cacheDir, "books").deleteRecursively()
-            java.io.File(context.cacheDir, "image_cache").deleteRecursively()
-        }
-        _state.update { it.copy(status = "Caché limpiada") }
+    fun clearCache() = viewModelScope.launch {
+        val status = runCatchingCancellable { caches.clear() }.fold({ "Caché limpiada: ${formatBytes(it)}" }, { "No se pudo limpiar la caché: ${it.userMessage()}" })
+        _state.update { it.copy(status = status) }
     }
 
     fun refreshDownloadsSize() = viewModelScope.launch {

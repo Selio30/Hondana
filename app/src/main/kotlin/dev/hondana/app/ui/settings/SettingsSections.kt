@@ -414,7 +414,6 @@ private fun AccountRow(id: String, name: String, available: Boolean, loggedIn: B
 
 @Composable
 internal fun DownloadsSection(state: SettingsState, vm: SettingsViewModel) {
-    val context = LocalContext.current
     val d = state.downloads
     val no = stringResource(R.string.no)
     OptionGroup(stringResource(R.string.descargas)) {
@@ -457,7 +456,7 @@ internal fun DownloadsSection(state: SettingsState, vm: SettingsViewModel) {
                 trailing = { TextButton(onClick = vm::deleteAllDownloads, enabled = (state.downloadsBytes ?: 0) > 0) { Text(stringResource(R.string.borrar_todo)) } },
             )
         }
-        row { ActionRow(stringResource(R.string.limpiar_cache_de_imagenes_y_libros), icon = { RowIcon(Icons.Default.CleaningServices) }, arrow = false) { vm.clearCache(context) } }
+        row { ActionRow(stringResource(R.string.limpiar_cache_de_imagenes_y_libros), icon = { RowIcon(Icons.Default.CleaningServices) }, arrow = false) { vm.clearCache() } }
     }
 }
 

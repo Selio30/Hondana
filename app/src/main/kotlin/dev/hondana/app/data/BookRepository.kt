@@ -86,6 +86,9 @@ class BookRepository(
         }
     }
 
+    /** Borra los libros abiertos sin descargarlos. Devuelve lo que ocupaban. */
+    fun clearCache(): Long = dir.listFiles().orEmpty().sumOf { file -> file.length().takeIf { file.delete() } ?: 0L }
+
     /** Borra la copia local (p. ej. si estaba corrupta) para volver a descargarla. */
     fun evict(chapter: ChapterEntity) {
         cachedFile(chapter).delete()
