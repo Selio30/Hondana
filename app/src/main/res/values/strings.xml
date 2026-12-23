@@ -234,12 +234,9 @@
     <string name="portada_sola">Portada sola</string>
     <string name="la_primera_pagina_de_cada_capitulo">La primera página de cada capítulo no se empareja</string>
     <string name="paginas_apaisadas_en_una_pagina">Páginas apaisadas (en una página)</string>
-    <string name="posicion_inicial_del_zoom">Posición inicial del zoom</string>
     <string name="desplazar_con_zoom_al_tocar">Desplazar con zoom al tocar</string>
     <string name="recorre_la_pagina_antes_de_pasar">Recorre la página antes de pasar a la siguiente</string>
     <string name="webtoon_vertical">Webtoon / Vertical</string>
-    <string name="bloquear_zoom_reducido">Bloquear zoom reducido</string>
-    <string name="impide_alejar_mas_de_1_en">Impide alejar más de 1× en webtoon</string>
     <string name="navegador_vertical_rapido">Navegador vertical rápido</string>
     <string name="quita_los_margenes_blancos_o_negros">Quita los márgenes blancos o negros</string>
     <string name="fondo_del_lector">Fondo del lector</string>
@@ -657,4 +654,5 @@
     <string name="ajustar_lo_leido_en_hondana">Marcar también en Hondana lo leído justo hasta ahí</string>
     <string name="sentido_de_lectura">Sentido de lectura</string>
     <string name="sentido_de_lectura_detalle">Hacia dónde deslizas para pasar página. Si ves dos a la vez, en manga va antes la de la derecha y en cómic la de la izquierda. Una serie puede tener otro: se elige mientras se lee.</string>
+    <string name="por_donde_empieza_la_pagina">Por dónde empieza la página</string>
 </resources>

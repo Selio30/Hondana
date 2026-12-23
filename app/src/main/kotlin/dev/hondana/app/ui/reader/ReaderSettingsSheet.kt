@@ -120,6 +120,10 @@ private fun ReadingModeTab(
             onChange { it.copy(scale = v) }
             onProfile { it.copy(scale = v) }
         }
+        if (settings.scale == PageScale.FIT_HEIGHT) {
+            Section(stringResource(R.string.por_donde_empieza_la_pagina))
+            Chips(ZoomStart.entries, settings.zoomStart, { it.label() }) { v -> onChange { it.copy(zoomStart = v) } }
+        }
         Section(stringResource(R.string.doble_pagina))
         Chips(DoublePage.entries, settings.doublePage, { it.label() }) { v ->
             onChange { it.copy(doublePage = v) }
@@ -132,8 +136,6 @@ private fun ReadingModeTab(
         }
         Section(stringResource(R.string.paginas_apaisadas_en_una_pagina))
         Chips(WidePages.entries, settings.widePages, { it.label() }) { v -> onChange { it.copy(widePages = v) } }
-        Section(stringResource(R.string.posicion_inicial_del_zoom))
-        Chips(ZoomStart.entries, settings.zoomStart, { it.label() }) { v -> onChange { it.copy(zoomStart = v) } }
         Toggle(stringResource(R.string.desplazar_con_zoom_al_tocar), stringResource(R.string.recorre_la_pagina_antes_de_pasar), settings.navigatePan) { v ->
             onChange { it.copy(navigatePan = v) }
         }
@@ -146,9 +148,6 @@ private fun ReadingModeTab(
             valueRange = 0f..25f,
             steps = 4,
         )
-        Toggle(stringResource(R.string.bloquear_zoom_reducido), stringResource(R.string.impide_alejar_mas_de_1_en), settings.webtoonDisableZoomOut) { v ->
-            onChange { it.copy(webtoonDisableZoomOut = v) }
-        }
         Section(stringResource(R.string.navegador_vertical_rapido))
         Chips(VerticalNavPosition.entries, settings.verticalNavigator, { it.label() }) { v ->
             onChange { it.copy(verticalNavigator = v) }
@@ -384,7 +383,7 @@ private fun AnimSpeed.label() = when (this) {
 }
 
 private fun ZoomStart.label() = when (this) {
-    ZoomStart.AUTO -> "Auto"
+    ZoomStart.AUTO -> "Por donde se lee"
     ZoomStart.LEFT -> "Izquierda"
     ZoomStart.RIGHT -> "Derecha"
     ZoomStart.CENTER -> "Centro"
