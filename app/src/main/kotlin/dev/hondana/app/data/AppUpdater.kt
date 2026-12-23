@@ -54,6 +54,8 @@ class AppUpdater(
     private val scope: CoroutineScope,
     private val endpoint: String = "https://api.github.com/repos/${BuildConfig.GITHUB_REPO}",
     private val installed: String = BuildConfig.VERSION_NAME,
+    /** Lo que se hace con la versión nueva ya descargada: una copia de seguridad. */
+    private val beforeInstall: suspend () -> Unit = {},
 ) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -80,6 +82,7 @@ class AppUpdater(
     fun install(release: AppRelease) = run {
         val apk = download(release) { _state.value = UpdateState.Downloading(release, it) }
         _state.value = UpdateState.Installing(release)
+        runCatchingCancellable { beforeInstall() } // si no se puede, no es motivo para quedarse sin actualizar
         withContext(Dispatchers.IO) { commit(apk) }
     }
 

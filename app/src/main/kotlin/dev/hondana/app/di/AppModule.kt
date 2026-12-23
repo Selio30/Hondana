@@ -133,7 +133,7 @@ val appModule = module {
     single<Catalog> { AniListCatalog(get()) }
     single { LibraryLinker(get(), get(), get(), load = get<SeriesRepository>()::refresh) }
     single { SharedText(get(), get()) }
-    single { AppUpdater(androidContext(), get(), get(), get()) }
+    single { AppUpdater(androidContext(), get(), get(), get(), beforeInstall = { get<Backups>().saveAutomatic() }) }
 
     viewModelOf(::LibraryViewModel)
     viewModelOf(::FinderViewModel)

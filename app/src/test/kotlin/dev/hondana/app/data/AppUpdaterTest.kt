@@ -6,8 +6,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -96,6 +98,21 @@ class AppUpdaterTest {
         } catch (e: IOException) {
             assertTrue(e.message!!.contains("dañada"))
         }
+    }
+
+    @Test fun `antes de instalar hace una copia de seguridad, y si no puede instala igual`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var copies = 0
+        val updater = AppUpdater(context, OkHttpClient(), settings, scope, server.url("/repo").toString().trimEnd('/'), installed = "0.9.1") {
+            copies++
+            throw IOException("sin sitio")
+        }
+        server.enqueue(MockResponse().setBody(Buffer().write(apk)))
+        updater.install(AppRelease("0.10.0", "", apk.size.toLong(), 7, sha))
+        withTimeout(10_000) { while (context.packageManager.packageInstaller.allSessions.isEmpty() && updater.state.value !is UpdateState.Failed) delay(10) }
+        assertEquals(1, copies)
+        assertEquals("se la ha pasado a Android", 1, context.packageManager.packageInstaller.allSessions.size)
+        assertTrue("${updater.state.value}", updater.state.value is UpdateState.Installing)
     }
 
     @Test fun `busca sola una vez al día y sin clave no pregunta`() = runBlocking {
