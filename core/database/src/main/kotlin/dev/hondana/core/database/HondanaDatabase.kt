@@ -218,13 +218,20 @@ abstract class SeriesDao {
         """
         SELECT s.*, COUNT(*) AS news FROM chapter c JOIN series s ON s.id = c.seriesId
         WHERE c.fetchedAtEpochMs IS NOT NULL AND c.isRead = 0 AND s.inLibrary = 1
-        GROUP BY s.id ORDER BY MAX(c.fetchedAtEpochMs) DESC LIMIT :limit
+        GROUP BY s.id ORDER BY MAX(c.fetchedAtEpochMs) DESC
         """,
     )
-    abstract fun observeNews(limit: Int): Flow<List<SeriesNews>>
+    abstract fun observeNews(): Flow<List<SeriesNews>>
 
-    @Query("SELECT * FROM series WHERE lastReadAtEpochMs IS NOT NULL AND inLibrary = 1 ORDER BY lastReadAtEpochMs DESC LIMIT :limit")
-    abstract fun observeContinueReading(limit: Int = 15): Flow<List<SeriesEntity>>
+    /** Lo último que se ha leído, si le queda algo por leer. Una serie terminada vuelve a salir cuando llega un capítulo nuevo. */
+    @Query(
+        """
+        SELECT * FROM series s WHERE lastReadAtEpochMs IS NOT NULL AND inLibrary = 1
+        AND (EXISTS (SELECT 1 FROM chapter WHERE seriesId = s.id AND isRead = 0) OR NOT EXISTS (SELECT 1 FROM chapter WHERE seriesId = s.id))
+        ORDER BY lastReadAtEpochMs DESC
+        """,
+    )
+    abstract fun observeContinueReading(): Flow<List<SeriesEntity>>
 
     @Query("SELECT * FROM series WHERE id = :id")
     abstract fun observe(id: Long): Flow<SeriesEntity?>
@@ -291,6 +298,9 @@ abstract class SeriesDao {
 
     @Query("SELECT * FROM series")
     abstract suspend fun all(): List<SeriesEntity>
+
+    @Query("SELECT * FROM series")
+    abstract fun observeAll(): Flow<List<SeriesEntity>>
 
     /** Mete o saca de la biblioteca sin tocar el resto de datos (progreso, categorías…). */
     @Query("UPDATE series SET inLibrary = :inLibrary WHERE id IN (:ids)")

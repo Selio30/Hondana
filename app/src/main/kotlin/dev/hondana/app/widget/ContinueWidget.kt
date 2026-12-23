@@ -23,7 +23,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import dev.hondana.app.MainActivity
 import dev.hondana.app.R
-import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.app.data.LibraryRepository
 import dev.hondana.core.database.cover
 import dev.hondana.core.model.runCatchingCancellable
 import kotlinx.coroutines.flow.first
@@ -209,12 +209,11 @@ internal class WidgetViews(
 /** Carga las series y sus portadas (con la autenticación de cada servidor) y actualiza los widgets. */
 class ContinueWidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
 
-    private val db: HondanaDatabase by inject()
+    private val library: LibraryRepository by inject()
 
     override suspend fun doWork(): Result {
-        val dao = db.seriesDao()
-        val reading = items(dao.observeContinueReading(limit = ContinueWidget.MAX_SERIES).first().map { it to 0 })
-        val news = items(dao.observeNews(limit = ContinueWidget.MAX_SERIES).first().map { it.series to it.news })
+        val reading = items(library.observeContinueReading(ContinueWidget.MAX_SERIES).first().map { it to 0 })
+        val news = items(library.observeNews(ContinueWidget.MAX_SERIES).first().map { it.series to it.news })
         update(ContinueWidget.PROVIDERS, reading, R.string.widget_continue_title, R.string.widget_continue_empty, preview = reading)
         // Sin novedades, el selector enseña cómo quedaría con lo que se está leyendo.
         val sample = reading.mapIndexed { i, item -> WidgetItem(item.seriesId, item.title, item.cover, news = i % 3 + 1) }

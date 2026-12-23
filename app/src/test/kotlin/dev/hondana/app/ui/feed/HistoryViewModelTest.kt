@@ -3,6 +3,9 @@ package dev.hondana.app.ui.feed
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.hondana.app.data.HiddenSeries
+import dev.hondana.app.data.PlainCipher
+import dev.hondana.app.data.SettingsRepository
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
@@ -55,7 +58,7 @@ class HistoryViewModelTest {
     @Test fun `ultimo capitulo de cada serie, del mas reciente al mas antiguo, y olvidar`() = runTest {
         val frieren = addSeries("Frieren", listOf(1_000, 5_000))
         addSeries("Mashle", listOf(3_000))
-        val vm = HistoryViewModel(db)
+        val vm = HistoryViewModel(db, HiddenSeries(db, SettingsRepository(ApplicationProvider.getApplicationContext(), PlainCipher())))
         val collector = backgroundScope.launch { vm.state.collect {} }
 
         val history = vm.state.filterNotNull().first { it.size == 2 }

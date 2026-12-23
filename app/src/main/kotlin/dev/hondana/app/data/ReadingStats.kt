@@ -61,7 +61,8 @@ data class StatsSummary(
 
 object ReadingStats {
 
-    fun summarize(logs: List<ReadingLogEntity>, today: LocalDate, days: Int = 14, top: Int = 5): StatsSummary {
+    /** [hidden]: series que cuentan en el total pero no se nombran. */
+    fun summarize(logs: List<ReadingLogEntity>, today: LocalDate, days: Int = 14, top: Int = 5, hidden: Set<Long> = emptySet()): StatsSummary {
         val byDay = logs.groupBy { it.day }.mapValues { (_, l) -> l.sumOf { it.durationMs } }.filterValues { it > 0 }
         val activeDays = byDay.keys.sorted()
         var longest = 0
@@ -85,7 +86,7 @@ object ReadingStats {
             currentStreak = current,
             longestStreak = longest,
             recent = (days - 1 downTo 0).map { back -> today.minusDays(back.toLong()).let { it to (byDay[it.toEpochDay()] ?: 0L) } },
-            topSeries = logs.groupBy { it.seriesId }.mapValues { (_, l) -> l.sumOf { it.durationMs } }
+            topSeries = logs.filterNot { it.seriesId in hidden }.groupBy { it.seriesId }.mapValues { (_, l) -> l.sumOf { it.durationMs } }
                 .entries.sortedByDescending { it.value }.take(top).map { it.key to it.value },
             averagePerDayMs = if (byDay.isEmpty()) 0 else total / byDay.size,
         )

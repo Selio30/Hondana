@@ -2,6 +2,7 @@ package dev.hondana.app.ui.feed
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.hondana.app.data.HiddenSeries
 import dev.hondana.app.data.LibraryUpdates
 import dev.hondana.core.database.ChapterWithSeries
 import dev.hondana.core.database.HondanaDatabase
@@ -15,10 +16,10 @@ import kotlinx.coroutines.launch
 data class UpdatesUi(val chapters: List<ChapterWithSeries> = emptyList(), val checking: Boolean = false, val loaded: Boolean = false)
 
 /** Pestaña Novedades: capítulos aparecidos al refrescar, del más reciente al más antiguo. */
-class UpdatesViewModel(private val db: HondanaDatabase, private val updates: LibraryUpdates) : ViewModel() {
+class UpdatesViewModel(db: HondanaDatabase, private val updates: LibraryUpdates, hidden: HiddenSeries) : ViewModel() {
 
-    val state: StateFlow<UpdatesUi> = combine(db.chapterDao().observeUpdates(), updates.running) { chapters, running ->
-        UpdatesUi(chapters, running, loaded = true)
+    val state: StateFlow<UpdatesUi> = combine(db.chapterDao().observeUpdates(), hidden.ids, updates.running) { chapters, hidden, running ->
+        UpdatesUi(chapters.filterNot { it.chapter.seriesId in hidden }, running, loaded = true)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UpdatesUi())
 
     private val _message = MutableStateFlow<String?>(null)
@@ -31,10 +32,11 @@ class UpdatesViewModel(private val db: HondanaDatabase, private val updates: Lib
 }
 
 /** Pestaña Historial: el último capítulo leído de cada serie. */
-class HistoryViewModel(private val db: HondanaDatabase) : ViewModel() {
+class HistoryViewModel(private val db: HondanaDatabase, hidden: HiddenSeries) : ViewModel() {
 
     val state: StateFlow<List<ChapterWithSeries>?> =
-        db.chapterDao().observeHistory().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        combine(db.chapterDao().observeHistory(), hidden.ids) { chapters, hidden -> chapters.filterNot { it.chapter.seriesId in hidden } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun forget(seriesId: Long) = viewModelScope.launch { db.chapterDao().forget(seriesId) }
 

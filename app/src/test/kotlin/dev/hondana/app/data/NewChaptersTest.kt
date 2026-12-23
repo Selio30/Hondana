@@ -88,6 +88,6 @@ class NewChaptersTest {
                 chapter(3, 1, read = true, fetchedAt = 40), chapter(4, 1, fetchedAt = null),
             ),
         )
-        assertEquals(listOf("Reciente" to 2, "Vieja" to 1), db.seriesDao().observeNews(limit = 12).first().map { it.series.title to it.news })
+        assertEquals(listOf("Reciente" to 2, "Vieja" to 1), db.seriesDao().observeNews().first().map { it.series.title to it.news })
     }
 }
