@@ -150,7 +150,7 @@ data class ChapterWithSeries(
 data class SyncQueueEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val chapterId: Long,
-    /** "server" o id de tracker ("mal"). */
+    /** "server" o id de tracker ("mal", "anilist"). */
     val target: String,
     val page: Int,
     val completed: Boolean,
@@ -407,6 +407,14 @@ abstract class ChapterDao {
     @Query("UPDATE chapter SET downloadedPath = :path WHERE id = :id")
     abstract suspend fun setDownloadedPath(id: Long, path: String?)
 
+    /** El capítulo que tiene sus páginas en [path], sin contar [except]. */
+    @Query("SELECT id FROM chapter WHERE downloadedPath = :path AND id != :except LIMIT 1")
+    abstract suspend fun ownerOf(path: String, except: Long): Long?
+
+    /** Series de las que se ha leído algo, aquí o en la web del servidor. */
+    @Query("SELECT DISTINCT seriesId FROM chapter WHERE isRead OR lastPageRead > 0")
+    abstract suspend fun startedSeries(): List<Long>
+
     /** Cambia de sitio un capítulo descargado, salvo que lo hayan borrado o movido mientras tanto (devuelve 0). */
     @Query("UPDATE chapter SET downloadedPath = :to WHERE id = :id AND downloadedPath = :from")
     abstract suspend fun moveDownload(id: Long, from: String, to: String?): Int
@@ -478,23 +486,42 @@ abstract class ChapterDao {
         merge: (local: ChapterEntity, remote: ChapterEntity) -> ChapterEntity,
     ) {
         val existing = forSeries(seriesId).associateBy { it.remoteId }
+        val remoteIds = remote.mapTo(HashSet()) { it.remoteId }
+        val recreated = recreated(existing.values.filter { it.remoteId !in remoteIds }, remote.filter { it.remoteId !in existing })
         val toInsert = mutableListOf<ChapterEntity>()
         val toUpdate = mutableListOf<ChapterEntity>()
         // Solo son "novedades" los capítulos que aparecen en una serie que ya tenía capítulos.
         val fetchedAt = if (existing.isEmpty()) null else System.currentTimeMillis()
         for (r in remote) {
-            val local = existing[r.remoteId]
+            val local = existing[r.remoteId] ?: recreated[r.remoteId]
             if (local == null) {
                 toInsert += r.copy(id = 0, seriesId = seriesId, fetchedAtEpochMs = fetchedAt)
             } else {
                 toUpdate += merge(local, r).copy(fetchedAtEpochMs = local.fetchedAtEpochMs)
             }
         }
-        val remoteIds = remote.mapTo(HashSet()) { it.remoteId }
-        val gone = existing.values.filter { it.remoteId !in remoteIds && it.downloadedPath == null }.map { it.id }
+        // Lo que el servidor ha quitado se quita, menos lo que sigue en el móvil y lo que tiene citas o marcadores: no se podrían recuperar.
+        val kept = recreated.values.mapTo(HashSet()) { it.id } + withAnnotations(seriesId)
+        val gone = existing.values.filter { it.remoteId !in remoteIds && it.downloadedPath == null && it.id !in kept }.map { it.id }
         if (gone.isNotEmpty()) deleteAll(gone)
         if (toInsert.isNotEmpty()) insertAll(toInsert)
         if (toUpdate.isNotEmpty()) updateAll(toUpdate)
+    }
+
+    @Query("SELECT DISTINCT a.chapterId FROM annotation a JOIN chapter c ON c.id = a.chapterId WHERE c.seriesId = :seriesId")
+    protected abstract suspend fun withAnnotations(seriesId: Long): List<Long>
+
+    /**
+     * Los que en el servidor son otros, pero en realidad son los mismos: al sustituir un archivo, Kavita borra el capítulo y crea uno
+     * nuevo. Se reconocen por el tomo y el número, si no hay duda, y así conservan sus citas y lo leído.
+     */
+    private fun recreated(gone: List<ChapterEntity>, new: List<ChapterEntity>): Map<String, ChapterEntity> {
+        fun place(c: ChapterEntity) = Triple(c.volume, c.number, c.format)
+        val before = gone.groupBy(::place)
+        return new.groupBy(::place).mapNotNull { (place, chapters) ->
+            val old = before[place]?.singleOrNull() ?: return@mapNotNull null
+            chapters.singleOrNull()?.let { it.remoteId to old }
+        }.toMap()
     }
 }
 
@@ -502,9 +529,6 @@ abstract class ChapterDao {
 interface SyncQueueDao {
     @Query("SELECT * FROM sync_queue ORDER BY createdAtEpochMs LIMIT :limit")
     suspend fun pending(limit: Int = 50): List<SyncQueueEntity>
-
-    @Query("SELECT COUNT(*) FROM sync_queue")
-    fun observeCount(): Flow<Int>
 
     /** Un único cambio pendiente por capítulo y destino: el último sustituye al anterior. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -527,6 +551,9 @@ interface TrackLinkDao {
 
     @Query("SELECT * FROM track_link WHERE seriesId = :seriesId AND tracker = :tracker")
     suspend fun get(seriesId: Long, tracker: String): TrackLinkEntity?
+
+    @Query("SELECT * FROM track_link WHERE seriesId = :seriesId")
+    suspend fun forSeries(seriesId: Long): List<TrackLinkEntity>
 
     @Query("DELETE FROM track_link WHERE seriesId = :seriesId AND tracker = :tracker")
     suspend fun delete(seriesId: Long, tracker: String)
@@ -551,6 +578,13 @@ interface CategoryDao {
 
     @Update
     suspend fun update(category: CategoryEntity)
+
+    /** Borra la categoría. Las series que tuviera dentro no se tocan. */
+    @Transaction
+    suspend fun remove(id: Long) {
+        clearCategory(id)
+        delete(id)
+    }
 
     @Query("DELETE FROM category WHERE id = :id")
     suspend fun delete(id: Long)
@@ -631,8 +665,15 @@ interface DownloadQueueDao {
     @Query("UPDATE download_queue SET error = NULL WHERE error IS NOT NULL")
     suspend fun retryFailed()
 
+    @Query("SELECT COUNT(*) FROM download_queue WHERE error IS NOT NULL")
+    suspend fun failed(): Int
+
     @Query("DELETE FROM download_queue WHERE chapterId = :chapterId")
     suspend fun remove(chapterId: Long)
+
+    /** Como mucho 999 cada vez, por el límite de SQLite. */
+    @Query("DELETE FROM download_queue WHERE chapterId IN (:chapterIds)")
+    suspend fun removeAll(chapterIds: List<Long>)
 
     @Query("DELETE FROM download_queue")
     suspend fun clear()

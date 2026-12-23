@@ -28,7 +28,7 @@ class ReadingClock(private val idleMs: Long = 5 * 60_000L) {
     }
 
     fun pause(now: Long) {
-        activity(now)
+        if (last != null) activity(now)
         last = null
     }
 

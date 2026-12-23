@@ -38,18 +38,31 @@ data class TrackEntry(
     val totalVolumes: Int?,
     val startDate: String? = null,
     val finishDate: String? = null,
+    /** Nota tal como la guarda el servicio, si es más fina que [score] (AniList: de 0 a 100). */
+    val exactScore: Int? = null,
+    /** Se está releyendo: los capítulos leídos son los de esta vuelta, y no se tocan solos. */
+    val rereading: Boolean = false,
 )
 
 enum class TrackStatus { READING, COMPLETED, ON_HOLD, DROPPED, PLAN_TO_READ, NOT_IN_LIST }
 
+/** Aún no se ha empezado: si se lee algo ahora, la fecha de inicio es la de hoy. */
+private val TrackEntry.unread
+    get() = status == TrackStatus.PLAN_TO_READ || status == TrackStatus.NOT_IN_LIST || chaptersRead == 0 && volumesRead == 0
+
 /**
  * Regla de sincronización: el tracker solo avanza.
  * Devuelve la entrada a enviar, o null si no hay nada que actualizar.
+ *
+ * [linking]: se acaba de vincular, así que lo leído puede ser de hace años. No se sabe cuándo se empezó ni cuándo se acabó: mejor sin
+ * fecha que con la de hoy.
  */
-fun TrackEntry.advancedBy(chaptersRead: Int, volumesRead: Int, today: String): TrackEntry? {
+fun TrackEntry.advancedBy(chaptersRead: Int, volumesRead: Int, today: String, linking: Boolean = false): TrackEntry? {
+    if (rereading) return null
     val newChapters = maxOf(this.chaptersRead, chaptersRead)
     val newVolumes = maxOf(this.volumesRead, volumesRead)
     if (newChapters == this.chaptersRead && newVolumes == this.volumesRead) return null
+    val undated = linking && (newChapters > 1 || newVolumes > 1)
 
     val finished = (totalChapters != null && totalChapters > 0 && newChapters >= totalChapters) ||
         (totalVolumes != null && totalVolumes > 0 && newVolumes >= totalVolumes)
@@ -64,24 +77,32 @@ fun TrackEntry.advancedBy(chaptersRead: Int, volumesRead: Int, today: String): T
         chaptersRead = newChapters,
         volumesRead = newVolumes,
         status = newStatus,
-        startDate = startDate ?: today,
-        finishDate = if (newStatus == TrackStatus.COMPLETED) finishDate ?: today else finishDate,
+        startDate = startDate ?: today.takeIf { unread && !undated },
+        finishDate = if (newStatus == TrackStatus.COMPLETED) finishDate ?: today.takeUnless { undated } else finishDate,
     )
 }
+
+/** La entrada con otro estado, elegido a mano. Solo se le pone la fecha de hoy si de verdad empieza o termina ahora. */
+fun TrackEntry.with(status: TrackStatus, today: String): TrackEntry = copy(
+    status = status,
+    startDate = startDate ?: today.takeIf { status == TrackStatus.READING && unread },
+    finishDate = finishDate ?: today.takeIf { status == TrackStatus.COMPLETED },
+    rereading = false,
+)
 
 /**
  * La entrada con el progreso que se le diga, aunque sea menor. Si estaba completada y ya no llega al final, vuelve a «leyendo»;
  * si estaba pendiente y ya se ha empezado, también.
  */
 fun TrackEntry.at(chaptersRead: Int, volumesRead: Int, today: String): TrackEntry {
-    val started = chaptersRead > 0 || volumesRead > 0
+    val begun = chaptersRead > 0 || volumesRead > 0
     val short = if ((totalChapters ?: 0) > 0) chaptersRead < totalChapters!! else volumesRead < (totalVolumes ?: 0)
-    val reading = status == TrackStatus.COMPLETED && short || status == TrackStatus.PLAN_TO_READ && started
+    val reading = status == TrackStatus.COMPLETED && short || status == TrackStatus.PLAN_TO_READ && begun
     return copy(
         chaptersRead = chaptersRead,
         volumesRead = volumesRead,
         status = if (reading) TrackStatus.READING else status,
-        startDate = startDate ?: today.takeIf { started },
+        startDate = startDate ?: today.takeIf { unread && begun && chaptersRead <= 1 && volumesRead <= 1 },
         finishDate = finishDate.takeUnless { reading },
     )
 }

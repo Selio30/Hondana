@@ -48,6 +48,10 @@ class BookProgressTest {
         assertEquals(Resume.ServerResource(4), BookProgress.resume(localIndex = null, serverIndex = 4, isRead = false))
     }
 
+    @Test fun `un volumen ya leido que se relee sigue por donde se relee`() {
+        assertEquals(Resume.Local, BookProgress.resume(localIndex = 2, serverIndex = 19, isRead = true))
+    }
+
     @Test fun `un volumen nuevo o ya leido sin posicion se abre desde el principio`() {
         assertEquals(Resume.Start, BookProgress.resume(localIndex = null, serverIndex = 0, isRead = false))
         assertEquals(Resume.Start, BookProgress.resume(localIndex = null, serverIndex = 30, isRead = true))

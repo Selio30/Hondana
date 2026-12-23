@@ -1,8 +1,10 @@
 package dev.hondana.app.di
 
 import android.content.ContentResolver
+import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import dev.hondana.app.BuildConfig
+import dev.hondana.app.data.AppMessages
 import dev.hondana.app.data.BookRepository
 import dev.hondana.app.data.Caches
 import dev.hondana.app.data.DataStoreMalTokenStore
@@ -12,9 +14,11 @@ import dev.hondana.app.data.HiddenSeries
 import dev.hondana.app.data.LibraryUpdates
 import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.LocalFolder
+import dev.hondana.app.data.ProgressSync
 import dev.hondana.app.data.ReadingTracker
 import dev.hondana.app.data.Backups
 import dev.hondana.app.data.Backup
+import dev.hondana.app.data.SyncJobs
 import dev.hondana.app.ui.feed.HistoryViewModel
 import dev.hondana.app.ui.feed.QuotesViewModel
 import dev.hondana.app.ui.stats.StatsViewModel
@@ -85,7 +89,9 @@ val appModule = module {
     single { SourceManager(get(), get()) }
     /** Ámbito de aplicación para trabajo que debe sobrevivir a una pantalla (p. ej. guardar progreso al salir). */
     single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
-    single { SyncScheduler(androidContext()) }
+    single { AppMessages() }
+    single<SyncScheduler> { SyncJobs(androidContext()) }
+    single { ProgressSync(get(), get(), get()) }
     single { VolumeCovers(get(), get()) }
     single { ProgressRepository(get(), get(), get(), get()) }
     single { LibraryRepository(get(), get(), get(), get()) }
@@ -127,10 +133,10 @@ val appModule = module {
     single<MalTokenStore> { DataStoreMalTokenStore(androidContext(), get()) }
     single { MalOAuth(BuildConfig.MAL_CLIENT_ID, MAL_REDIRECT_URI, get()) }
     single { MalTracker(get(), get(), get()) }
-    single { MalLoginCoordinator(get(), get()) }
+    single { MalLoginCoordinator(get(), get(), get()) }
     single<AniListTokenStore> { DataStoreAniListTokenStore(androidContext(), get()) }
     single { AniListTracker(get(), get()) }
-    single { AniListLoginCoordinator(get()) }
+    single { AniListLoginCoordinator(get(), get()) }
     single { TrackRepository(get(), listOf(get<MalTracker>(), get<AniListTracker>())) }
     single<Catalog> { AniListCatalog(get()) }
     single { LibraryLinker(get(), get(), get(), load = get<SeriesRepository>()::refresh) }
@@ -146,12 +152,13 @@ val appModule = module {
     viewModelOf(::QuotesViewModel)
     viewModelOf(::StatsViewModel)
     // Parámetros de ruta explícitos: varios String no se pueden resolver por tipo.
-    viewModel { (seriesId: Long) -> SeriesViewModel(seriesId, get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { (seriesId: Long) -> SeriesViewModel(seriesId, get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { (seriesId: Long, chapterId: Long) ->
-        ReaderViewModel(seriesId, chapterId, get(), get(), get(), get(), get(), get(), get(), get(), get())
+        // Guarda por qué capítulo se va, por si Android cierra la app mientras no se ve.
+        ReaderViewModel(seriesId, chapterId, getOrNull() ?: SavedStateHandle(), get(), get(), get(), get(), get(), get(), get(), get(), get())
     }
     viewModel { (seriesId: Long, chapterId: Long, annotationId: Long) ->
-        BookReaderViewModel(seriesId, chapterId, annotationId, get(), get(), get(), get(), get(), get(), get(), androidApplication())
+        BookReaderViewModel(seriesId, chapterId, annotationId, get(), get(), get(), get(), get(), get(), get(), get(), androidApplication())
     }
     viewModelOf(::SettingsViewModel)
 }

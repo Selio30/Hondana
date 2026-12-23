@@ -31,12 +31,15 @@ class DataStoreAniListTokenStore(private val context: Context, private val ciphe
  * `hondana://anilist-auth#access_token=…&token_type=Bearer&expires_in=…`.
  * Solo se acepta la redirección si el login se inició desde la app.
  */
-class AniListLoginCoordinator(private val tracker: AniListTracker) {
+class AniListLoginCoordinator(private val tracker: AniListTracker, private val progress: ProgressRepository) {
 
     private var pending = false
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
+
+    /** Ya se ha enseñado: si no, saldría otra vez cada vez que se abriera Ajustes, y uno igual al anterior no se notaría. */
+    fun messageShown() { _message.value = null }
 
     val configured: Boolean get() = BuildConfig.ANILIST_CLIENT_ID.isNotBlank()
 
@@ -55,7 +58,7 @@ class AniListLoginCoordinator(private val tracker: AniListTracker) {
         _message.value = if (token == null) {
             "AniList no devolvió el token de acceso"
         } else {
-            runCatchingCancellable { tracker.completeLogin(token) }
+            runCatchingCancellable { tracker.completeLogin(token); progress.resume() }
                 .fold({ "Sesión de AniList iniciada" }, { "Error al iniciar sesión en AniList: ${it.userMessage()}" })
         }
     }

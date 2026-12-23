@@ -36,12 +36,15 @@ class DataStoreMalTokenStore(private val context: Context, private val cipher: S
 }
 
 /** Guarda el verifier PKCE entre que se abre el navegador y vuelve la redirección. */
-class MalLoginCoordinator(private val oauth: MalOAuth, private val tracker: MalTracker) {
+class MalLoginCoordinator(private val oauth: MalOAuth, private val tracker: MalTracker, private val progress: ProgressRepository) {
 
     private var pending: MalOAuth.AuthRequest? = null
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
+
+    /** Ya se ha enseñado: si no, saldría otra vez cada vez que se abriera Ajustes, y uno igual al anterior no se notaría. */
+    fun messageShown() { _message.value = null }
 
     fun start(): String {
         val request = oauth.createAuthRequest()
@@ -55,7 +58,7 @@ class MalLoginCoordinator(private val oauth: MalOAuth, private val tracker: MalT
             _message.value = "Login de MyAnimeList inválido (state no coincide). Inténtalo de nuevo."
             return
         }
-        _message.value = runCatchingCancellable { tracker.completeLogin(code, request.codeVerifier) }
+        _message.value = runCatchingCancellable { tracker.completeLogin(code, request.codeVerifier); progress.resume() }
             .fold({ "Sesión de MyAnimeList iniciada" }, { "Error al iniciar sesión en MAL: ${it.userMessage()}" })
         pending = null
     }

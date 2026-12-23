@@ -3,6 +3,7 @@ package dev.hondana.tracker.mal
 import dev.hondana.tracker.api.TrackEntry
 import dev.hondana.tracker.api.TrackStatus
 import dev.hondana.tracker.api.advancedBy
+import dev.hondana.tracker.api.at
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -134,5 +135,33 @@ class MalTrackerTest {
         assertTrue("$error", error is java.io.IOException)
         assertEquals("refresh", store.tokens?.refreshToken)
         assertEquals(emptyList<Throwable>(), escaped)
+    }
+
+    @Test fun `una serie ya empezada no recibe la fecha de hoy como la de inicio`() {
+        val started = base.copy(status = TrackStatus.READING, chaptersRead = 31)
+        assertNull(started.advancedBy(chaptersRead = 32, volumesRead = 0, today = "2026-12-21")!!.startDate)
+        assertNull(started.at(chaptersRead = 20, volumesRead = 0, today = "2026-12-21").startDate)
+        assertNull("al vincular algo que ya se había leído", base.copy(chaptersRead = 0).advancedBy(50, 5, "2026-12-21", linking = true)!!.run { startDate ?: finishDate })
+        assertEquals("2026-12-21", base.copy(chaptersRead = 0).advancedBy(1, 0, "2026-12-21", linking = true)!!.startDate)
+    }
+
+    @Test fun `una relectura no se toca sola`() {
+        assertNull(base.copy(chaptersRead = 3, rereading = true).advancedBy(50, 5, "2026-12-21"))
+    }
+
+    @Test fun `reabrir una completada quita la fecha de fin, y buscar incluye las de adultos`() = runTest {
+        val server = MockWebServer().apply { start() }
+        server.enqueue(MockResponse().setBody("""{"status":"reading","num_chapters_read":20,"num_volumes_read":2,"score":8}"""))
+        server.enqueue(MockResponse().setBody("""{"data":[]}"""))
+        val http = OkHttpClient()
+        val tracker = MalTracker(MalOAuth("id", "hondana://mal-auth", http), Store(MalTokens("access", "refresh", Long.MAX_VALUE)), http, server.url("/v2/").toString())
+        val completed = base.copy(status = TrackStatus.COMPLETED, chaptersRead = 50, startDate = "2024-05", finishDate = "2026-01-01")
+        tracker.update(completed.at(chaptersRead = 20, volumesRead = 2, today = "2026-12-21"), force = true)
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body, body.contains("finish_date=&") || body.endsWith("finish_date="))
+        assertTrue("una fecha a medias no se puede devolver: se deja como está", "start_date" !in body)
+        tracker.search("x")
+        assertTrue(server.takeRequest().path!!.contains("nsfw=true"))
+        server.shutdown()
     }
 }

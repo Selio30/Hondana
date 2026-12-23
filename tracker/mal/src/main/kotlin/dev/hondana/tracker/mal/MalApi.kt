@@ -16,6 +16,8 @@ internal interface MalApi {
     @GET("manga")
     suspend fun search(
         @Query("q") query: String,
+        /** Sin esto, MyAnimeList calla las obras para adultos. */
+        @Query("nsfw") nsfw: Boolean = true,
         @Query("limit") limit: Int = 20,
         @Query("fields") fields: String = SEARCH_FIELDS,
     ): MalPagedDto
@@ -73,4 +75,5 @@ internal data class MalListStatusDto(
     val score: Int = 0,
     @SerialName("start_date") val startDate: String? = null,
     @SerialName("finish_date") val finishDate: String? = null,
+    @SerialName("is_rereading") val rereading: Boolean = false,
 )
