@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.hondana.app.ui.components.ForgetDialog
 import dev.hondana.core.database.ChapterWithSeries
 import org.koin.compose.viewmodel.koinViewModel
 import java.time.Instant
@@ -103,6 +104,7 @@ fun UpdatesScreen(onOpen: (seriesId: Long, chapterId: Long) -> Unit, vm: Updates
 fun HistoryScreen(onOpen: (seriesId: Long, chapterId: Long) -> Unit, vm: HistoryViewModel = koinViewModel()) {
     val history by vm.state.collectAsStateWithLifecycle()
     var confirmAll by remember { mutableStateOf(false) }
+    var forgetting by remember { mutableStateOf<ChapterWithSeries?>(null) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -126,11 +128,12 @@ fun HistoryScreen(onOpen: (seriesId: Long, chapterId: Long) -> Unit, vm: History
                 timeOf = { it.chapter.readAtEpochMs },
                 onOpen = onOpen,
                 trailing = { item ->
-                    IconButton(onClick = { vm.forget(item.chapter.seriesId) }) { Icon(Icons.Default.Close, stringResource(R.string.quitar_del_historial), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    IconButton(onClick = { forgetting = item }) { Icon(Icons.Default.Close, stringResource(R.string.quitar_del_historial), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 },
             )
         }
     }
+    forgetting?.let { item -> ForgetDialog(item.seriesTitle, onForget = { vm.forget(item.chapter.seriesId) }, onDismiss = { forgetting = null }) }
     if (confirmAll) {
         AlertDialog(
             onDismissRequest = { confirmAll = false },

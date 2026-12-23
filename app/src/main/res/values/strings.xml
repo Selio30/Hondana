@@ -641,4 +641,6 @@
         <item quantity="many">No se pudieron descargar %d capítulos</item>
         <item quantity="other">No se pudieron descargar %d capítulos</item>
     </plurals>
+    <string name="quitar_x_del_historial">¿Quitar «%1$s» del historial?</string>
+    <string name="quitar_del_historial_detalle">Deja de salir en «Seguir leyendo» y se borra su tiempo de lectura de Estadísticas. Los capítulos leídos no cambian.</string>
 </resources>

@@ -88,6 +88,7 @@ internal fun LibraryGrid(
     onOpenSeries: (Long) -> Unit,
     onLongClickSeries: (Long) -> Unit,
     onContinue: (Long) -> Unit,
+    onForget: (Long) -> Unit,
     onCategory: (Long?) -> Unit,
     onFilterKind: (MediaKind?) -> Unit,
     onFilterSource: (String?) -> Unit,
@@ -131,7 +132,7 @@ internal fun LibraryGrid(
         }
         if (prefs.showContinue && state.continueReading.isNotEmpty() && state.query.isBlank() && catId == null && state.genre == null) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                ContinueReading(state.continueReading, progress, onContinue)
+                ContinueReading(state.continueReading, progress, onContinue, onForget)
             }
         }
         // Chips rápidos de tipo y servidor (resuelve duplicados Kavita vs Suwayomi)

@@ -174,6 +174,8 @@ class LibraryViewModel(
         db.seriesDao().setFavorite(seriesId, !current)
     }
 
+    fun forget(seriesId: Long) = viewModelScope.launch { db.chapterDao().forget(seriesId) }
+
     fun setReadingStatus(seriesId: Long, status: ReadingStatus?) = viewModelScope.launch {
         db.seriesDao().setReadingStatus(seriesId, status)
     }

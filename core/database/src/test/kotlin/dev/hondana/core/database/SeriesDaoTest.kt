@@ -121,4 +121,44 @@ class SeriesDaoTest {
         assertEquals(listOf(k), dao.observeContinueReading().first().map { it.id })
         assertEquals(listOf(k), dao.observeLibrary().first().map { it.series.id })
     }
+
+    private suspend fun chapter(series: Long, remoteId: String, isRead: Boolean, page: Int, locator: String?): Long {
+        db.chapterDao().insertAll(
+            listOf(
+                ChapterEntity(
+                    seriesId = series, sourceId = "kavita", remoteId = remoteId, title = remoteId, number = 1f, volume = null, pageCount = 40,
+                    isRead = isRead, lastPageRead = page, readAtEpochMs = 5_000, locator = locator,
+                ),
+            ),
+        )
+        return db.chapterDao().forSeries(series).first { it.remoteId == remoteId }.id
+    }
+
+    @Test fun `olvidar una serie la quita del historial, de seguir leyendo y de las estadísticas, pero no lo leído`() = runTest {
+        val id = dao.insert(series("kavita", "1", "Shimoneta"))
+        val other = dao.insert(series("kavita", "2", "Mashle"))
+        val read = chapter(id, "vol. 1", isRead = true, page = 40, locator = "fin")
+        val started = chapter(id, "vol. 2", isRead = false, page = 14, locator = "a medias")
+        val untouched = chapter(id, "vol. 3", isRead = false, page = 0, locator = "resto de antes")
+        listOf(id, other).forEach { dao.touchRead(it, 5_000); db.readingLogDao().upsert(ReadingLogEntity(1, it, 60_000, 9)) }
+
+        db.chapterDao().forget(id)
+
+        assertEquals(listOf(other), dao.observeContinueReading().first().map { it.id })
+        assertEquals(listOf(other), db.readingLogDao().all().map { it.seriesId })
+        val after = db.chapterDao().forSeries(id).associateBy { it.id }
+        assertTrue(after.values.all { it.readAtEpochMs == null })
+        assertEquals(listOf(true, false, false), listOf(read, started, untouched).map { after.getValue(it).isRead })
+        assertEquals(listOf("fin", "a medias", null), listOf(read, started, untouched).map { after.getValue(it).locator })
+    }
+
+    @Test fun `marcar como no leído deja el capítulo sin empezar`() = runTest {
+        val id = dao.insert(series("kavita", "1", "No Game No Life"))
+        val volume = chapter(id, "vol. 1", isRead = false, page = 14, locator = "a medias")
+        db.chapterDao().setRead(listOf(volume), true)
+        assertEquals("al marcarlo como leído no se pierde por dónde iba", "a medias", db.chapterDao().get(volume)!!.locator)
+        db.chapterDao().setRead(listOf(volume), false)
+        val after = db.chapterDao().get(volume)!!
+        assertEquals(listOf(false, 0, null, null), listOf(after.isRead, after.lastPageRead, after.locator, after.readAtEpochMs))
+    }
 }
