@@ -128,6 +128,13 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         context.settingsStore.edit { it[DOWNLOADS_PAUSED] = paused }
     }
 
+    /** Ya se ha explicado para qué es la carpeta «Hondana». Si se dijo que no, se puede activar en Ajustes. */
+    val folderAsked: Flow<Boolean> = context.settingsStore.data.map { it[FOLDER_ASKED] == true }
+
+    suspend fun setFolderAsked() {
+        context.settingsStore.edit { it[FOLDER_ASKED] = true }
+    }
+
     /** Apunta que se ha pedido permiso para los avisos. Devuelve false si ya se había pedido antes. */
     suspend fun claimNotificationRequest(): Boolean {
         var first = false
@@ -232,6 +239,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         val DOWNLOADS = stringPreferencesKey("download_prefs")
         val DOWNLOADS_PAUSED = booleanPreferencesKey("downloads_paused")
         val NOTIFICATIONS_ASKED = booleanPreferencesKey("notifications_asked")
+        val FOLDER_ASKED = booleanPreferencesKey("folder_asked")
         val AUTO_BACKUP = stringPreferencesKey("auto_backup_prefs")
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }

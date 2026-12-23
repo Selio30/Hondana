@@ -1,7 +1,6 @@
 package dev.hondana.app.ui.settings
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
@@ -27,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.BrightnessAuto
@@ -45,7 +43,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Link
@@ -92,7 +89,6 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import dev.hondana.app.R
 import dev.hondana.app.data.AppPalette
-import dev.hondana.app.data.Backup
 import dev.hondana.app.data.SuwayomiVisibility
 import dev.hondana.app.data.SwipeAction
 import dev.hondana.app.data.ThemeMode
@@ -111,9 +107,6 @@ import dev.hondana.app.ui.components.SliderRow
 import dev.hondana.app.ui.components.SwitchRow
 import dev.hondana.app.ui.components.TrackerBadge
 import dev.hondana.app.ui.theme.schemeFor
-import dev.hondana.core.model.runCatchingCancellable
-import java.text.DateFormat
-import java.util.Date
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -278,7 +271,7 @@ internal fun LibrarySection(state: SettingsState, vm: SettingsViewModel) {
 }
 
 @Composable
-private fun intervals(never: Int) = listOf(
+internal fun intervals(never: Int) = listOf(
     0 to stringResource(never), 6 to stringResource(R.string.t_6_h), 12 to stringResource(R.string.t_12_h),
     24 to stringResource(R.string.diario), 48 to stringResource(R.string.t_48_h), 168 to stringResource(R.string.semanal),
 )
@@ -301,7 +294,7 @@ internal fun ReaderSection(state: SettingsState, vm: SettingsViewModel) {
 }
 
 @Composable
-private fun Hint(text: String) =
+internal fun Hint(text: String) =
     Text(text, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -446,6 +439,7 @@ internal fun DownloadsSection(state: SettingsState, vm: SettingsViewModel) {
             ChoiceRow(stringResource(R.string.limite_de_espacio), Icons.Default.SdStorage, limits, d.maxCacheMb) { mb -> vm.setDownloads { it.copy(maxCacheMb = mb) } }
         }
     }
+    DownloadsFolder(state)
     OptionGroup(stringResource(R.string.espacio)) {
         row {
             OptionRow(
@@ -456,59 +450,6 @@ internal fun DownloadsSection(state: SettingsState, vm: SettingsViewModel) {
             )
         }
         row { ActionRow(stringResource(R.string.limpiar_cache_de_imagenes_y_libros), icon = { RowIcon(Icons.Default.CleaningServices) }, arrow = false) { vm.clearCache(context) } }
-    }
-}
-
-@Composable
-internal fun DataSection(state: SettingsState, vm: SettingsViewModel) {
-    val context = LocalContext.current
-    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::setFolder) }
-    OptionGroup(stringResource(R.string.carpeta_del_movil)) {
-        row {
-            ActionRow(
-                title = if (state.folder == null) stringResource(R.string.elegir_carpeta) else stringResource(R.string.vigilando, state.folder),
-                subtitle = stringResource(R.string.los_epub_cbz_y_pdf_que),
-                icon = { RowIcon(Icons.Default.Folder) },
-                enabled = !state.busy,
-            ) { pickFolder.launch(null) }
-        }
-        if (state.folder != null) {
-            row {
-                Row(Modifier.padding(horizontal = 8.dp)) {
-                    TextButton(onClick = vm::scanFolder, enabled = !state.busy) { Text(stringResource(R.string.buscar_ahora)) }
-                    TextButton(onClick = { vm.setFolder(null) }, enabled = !state.busy) { Text(stringResource(R.string.quitar)) }
-                }
-            }
-        }
-    }
-    val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> uri?.let(vm::exportBackup) }
-    val restoreBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::restoreBackup) }
-    OptionGroup(stringResource(R.string.copia_de_seguridad_manual)) {
-        row { ActionRow(stringResource(R.string.crear_copia), stringResource(R.string.biblioteca_progreso_estados_categorias_citas_notas), icon = { RowIcon(Icons.Default.Backup) }, enabled = !state.busy) { exportBackup.launch(Backup.fileName()) } }
-        row { ActionRow(stringResource(R.string.restaurar), icon = { RowIcon(Icons.Default.SettingsBackupRestore) }, enabled = !state.busy) { restoreBackup.launch(arrayOf("*/*")) } }
-    }
-    val ab = state.autoBackup
-    val pickBackupFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            runCatchingCancellable { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
-            vm.setAutoBackup { it.copy(folderUri = uri.toString()) }
-        }
-    }
-    OptionGroup(stringResource(R.string.copias_automaticas_programadas)) {
-        row { ChoiceRow(stringResource(R.string.cada_cuanto), Icons.Default.Timer, intervals(R.string.no), ab.intervalHours) { h -> vm.setAutoBackup { it.copy(intervalHours = h) } } }
-        if (ab.intervalHours > 0) {
-            row {
-                ActionRow(
-                    title = if (ab.folderUri == null) stringResource(R.string.elegir_carpeta_de_copias) else stringResource(R.string.cambiar_carpeta),
-                    subtitle = state.autoBackupFolderName,
-                    icon = { RowIcon(Icons.Default.Folder) },
-                ) { pickBackupFolder.launch(null) }
-            }
-            row { ChoiceRow(stringResource(R.string.copias_que_se_guardan), Icons.Default.History, listOf(2, 5, 10, 20).map { it to "$it" }, ab.maxBackups) { n -> vm.setAutoBackup { it.copy(maxBackups = n) } } }
-        }
-    }
-    ab.lastBackupEpochMs?.takeIf { ab.intervalHours > 0 }?.let { ts ->
-        Hint(stringResource(R.string.ultima_copia, DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(ts))))
     }
 }
 

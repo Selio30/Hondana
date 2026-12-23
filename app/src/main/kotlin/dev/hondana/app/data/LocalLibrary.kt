@@ -210,7 +210,7 @@ class LocalLibrary(
         val seriesId = existing?.id ?: db.seriesDao().insert(
             SeriesEntity(
                 sourceId = SOURCE_ID, remoteId = id, title = group?.trim() ?: title, kind = kind,
-                coverUrl = cover?.toURI()?.toString(), summary = summary, authors = authors,
+                coverUrl = cover?.imageUrl(), summary = summary, authors = authors,
                 genres = genres.joinToString(", "), readingMode = readingMode,
                 addedAtEpochMs = System.currentTimeMillis(),
             ),

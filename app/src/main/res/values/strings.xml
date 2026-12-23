@@ -189,12 +189,9 @@
     <string name="borrar_todo">Borrar todo</string>
     <string name="limpiar_cache_de_imagenes_y_libros">Limpiar caché de imágenes y libros</string>
     <string name="los_epub_cbz_y_pdf_que">Los EPUB, CBZ y PDF que pongas en ella se añaden solos. Una subcarpeta por serie agrupa sus capítulos; los CBZ con ComicInfo.xml usan sus datos.</string>
-    <string name="vigilando">Vigilando: %1$s</string>
     <string name="buscar_ahora">Buscar ahora</string>
     <string name="quitar">Quitar</string>
     <string name="biblioteca_progreso_estados_categorias_citas_notas">Biblioteca, progreso, estados, categorías, citas, notas, marcadores, vínculos con MAL, estadísticas y ajustes. No incluye claves ni contraseñas.</string>
-    <string name="crear_copia">Crear copia</string>
-    <string name="restaurar">Restaurar</string>
     <string name="carpeta">Carpeta: %1$s</string>
     <string name="conservar_ultimas_copias">Conservar últimas copias: %1$s</string>
     <string name="ultima_copia">Última copia: %1$s</string>
@@ -304,9 +301,6 @@
     <string name="borrar_lo_ya_leido">Borrar lo ya leído</string>
     <string name="libera_espacio_tras_leer_cada_capitulo">Libera espacio tras leer cada capítulo</string>
     <string name="borrar_tambien_capitulos_con_marcador">Borrar también capítulos con marcador</string>
-    <string name="carpeta_del_movil">Carpeta del móvil</string>
-    <string name="copia_de_seguridad_manual">Copia de seguridad manual</string>
-    <string name="copias_automaticas_programadas">Copias automáticas programadas</string>
     <string name="pedir_huella_o_pin_al_abrir">Pedir huella o PIN al abrir</string>
     <string name="usa_el_desbloqueo_del_movil_huella">Usa el desbloqueo del móvil (huella, cara o PIN)</string>
     <string name="ocultar_en_apps_recientes_y_bloquear">Ocultar en apps recientes y bloquear capturas</string>
@@ -409,8 +403,6 @@
     <string name="t_5_gb">5 GB</string>
     <string name="elegir_carpeta">Elegir carpeta</string>
     <string name="cambiar">Cambiar</string>
-    <string name="elegir_carpeta_de_copias">Elegir carpeta de copias</string>
-    <string name="cambiar_carpeta">Cambiar carpeta</string>
     <string name="t_1_min">1 min</string>
     <string name="t_5_min">5 min</string>
     <string name="t_30_min">30 min</string>
@@ -643,4 +635,21 @@
     </plurals>
     <string name="quitar_x_del_historial">¿Quitar «%1$s» del historial?</string>
     <string name="quitar_del_historial_detalle">Deja de salir en «Seguir leyendo» y se borra su tiempo de lectura de Estadísticas. Los capítulos leídos no cambian.</string>
+    <string name="copias_de_seguridad">Copias de seguridad</string>
+    <string name="crear_copia_ahora">Crear copia ahora</string>
+    <string name="restaurar_una_copia">Restaurar una copia</string>
+    <string name="copias_automaticas">Copias automáticas</string>
+    <string name="carpeta_de_las_copias">Carpeta de las copias</string>
+    <string name="volver_a_x">Volver a %1$s</string>
+    <string name="importar_libros_de_una_carpeta">Importar libros de una carpeta</string>
+    <string name="donde_se_guardan">Dónde se guardan</string>
+    <string name="carpeta_hondana_ventajas">Se ven desde el explorador de archivos y no se pierden al desinstalar la app.</string>
+    <string name="usar_la_carpeta_hondana">Usar la carpeta «Hondana»</string>
+    <string name="android_pide_acceso_a_todos_los_archivos">Android pide dar «Acceso a todos los archivos». Se hace una sola vez.</string>
+    <string name="pasando_las_descargas">Pasando a la carpeta «Hondana» lo que ya tenías: %1$d de %2$d. Puedes seguir leyendo.</string>
+    <string name="falta_espacio_para_pasar_las_descargas">No hay sitio para pasar tus descargas a la carpeta «Hondana»: faltan %1$s.</string>
+    <string name="carpeta_hondana">Carpeta «Hondana»</string>
+    <string name="carpeta_hondana_explicacion">Tus descargas y tus copias de seguridad se guardan en la carpeta «Hondana» del móvil. Se ven desde el explorador de archivos y no se pierden al desinstalar la app.\n\nPara escribir ahí, Android pide dar «Acceso a todos los archivos».</string>
+    <string name="carpeta_hondana_lista">Listo: lo que descargues y las copias de seguridad irán a la carpeta «Hondana».</string>
+    <string name="ahora_no">Ahora no</string>
 </resources>

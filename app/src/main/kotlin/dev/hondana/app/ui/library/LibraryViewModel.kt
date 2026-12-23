@@ -9,6 +9,7 @@ import dev.hondana.app.data.LibraryFilter
 import dev.hondana.app.data.LibraryPrefs
 import dev.hondana.app.data.LibraryRepository
 import dev.hondana.app.data.LocalLibrary
+import dev.hondana.app.data.sourceLabel
 import dev.hondana.app.data.SeriesRepository
 import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.SourceManager
@@ -252,13 +253,6 @@ class LibraryViewModel(
     suspend fun chapterToContinue(seriesId: Long): ChapterEntity? = db.chapterDao().forSeries(seriesId).nextToRead()
 
     companion object {
-        fun sourceLabel(sourceId: String): String = when (sourceId) {
-            LocalLibrary.SOURCE_ID -> "Local"
-            "kavita" -> "Kavita"
-            "suwayomi" -> "Suwayomi"
-            else -> sourceId.replaceFirstChar { it.uppercase() }
-        }
-
         fun sourceShort(sourceId: String): String = when (sourceId) {
             LocalLibrary.SOURCE_ID -> "L"
             "kavita" -> "K"

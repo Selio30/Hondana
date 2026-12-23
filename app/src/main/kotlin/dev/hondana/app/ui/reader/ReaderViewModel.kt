@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.reader
 
+import dev.hondana.app.data.imageUrl
 import dev.hondana.core.model.runCatchingCancellable
 import android.graphics.Bitmap
 import android.net.Uri
@@ -204,7 +205,7 @@ class ReaderViewModel(
         // Descargado: se lee del móvil, sin red ni servidor.
         val localPages = chapter.downloadedPath?.let { DownloadRepository.localPages(File(it)) }.orEmpty()
         if (localPages.isNotEmpty()) {
-            return localPages.mapIndexed { i, file -> ReaderItem.Page(chapter.id, i, localPages.size, PageRef(i, file.toURI().toString())) }
+            return localPages.mapIndexed { i, file -> ReaderItem.Page(chapter.id, i, localPages.size, PageRef(i, file.imageUrl())) }
         }
         val source = sources.await(series.sourceId) ?: error("Fuente ${series.sourceId} no configurada")
         val refs = source.getPages(chapter.toModel(series))

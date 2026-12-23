@@ -397,6 +397,10 @@ abstract class ChapterDao {
     @Query("UPDATE chapter SET downloadedPath = :path WHERE id = :id")
     abstract suspend fun setDownloadedPath(id: Long, path: String?)
 
+    /** Cambia de sitio un capítulo descargado, salvo que lo hayan borrado o movido mientras tanto (devuelve 0). */
+    @Query("UPDATE chapter SET downloadedPath = :to WHERE id = :id AND downloadedPath = :from")
+    abstract suspend fun moveDownload(id: Long, from: String, to: String?): Int
+
     @Query("SELECT * FROM chapter WHERE downloadedPath IS NOT NULL")
     abstract suspend fun downloaded(): List<ChapterEntity>
 

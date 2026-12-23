@@ -84,3 +84,11 @@ class SourceManager(settings: SettingsRepository, private val http: OkHttpClient
         private const val SETTINGS_TIMEOUT_MS = 3_000L
     }
 }
+
+/** Nombre de un servidor para enseñarlo. */
+fun sourceLabel(sourceId: String): String = when (sourceId) {
+    LocalLibrary.SOURCE_ID -> "Local"
+    "kavita" -> "Kavita"
+    "suwayomi" -> "Suwayomi"
+    else -> sourceId.replaceFirstChar { it.uppercase() }
+}

@@ -54,6 +54,7 @@ import dev.hondana.app.data.LibraryDisplay
 import dev.hondana.app.data.LibraryFilter
 import dev.hondana.app.data.LibraryPrefs
 import dev.hondana.app.data.LocalLibrary
+import dev.hondana.app.data.sourceLabel
 import dev.hondana.app.ui.label
 import dev.hondana.core.database.SeriesWithUnread
 import dev.hondana.core.database.cover
@@ -223,7 +224,7 @@ internal fun SeriesTile(
                 val detail = listOfNotNull(
                     s.authors.takeIf { it.isNotBlank() },
                     if (s.kind == MediaKind.MANGA) stringResource(R.string.manga) else stringResource(R.string.novela),
-                    LibraryViewModel.sourceLabel(s.sourceId),
+                    sourceLabel(s.sourceId),
                     s.readingStatus?.label(),
                 ).joinToString(" · ")
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)

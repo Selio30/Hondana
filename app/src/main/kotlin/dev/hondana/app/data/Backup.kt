@@ -16,6 +16,7 @@ import dev.hondana.core.model.ChapterFormat
 import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingMode
 import dev.hondana.core.model.ReadingStatus
+import java.io.OutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -34,11 +35,10 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
 
     data class Report(val series: Int, val chapters: Int, val skippedLocal: Int)
 
-    suspend fun export(target: Uri): Int = withContext(Dispatchers.IO) {
+    /** Escribe la copia. Devuelve cuántas series lleva. */
+    suspend fun export(out: OutputStream): Int = withContext(Dispatchers.IO) {
         val file = snapshot()
-        context.contentResolver.openOutputStream(target)?.use { out ->
-            GZIPOutputStream(out).use { it.write(JSON.encodeToString(BackupFile.serializer(), file).toByteArray()) }
-        } ?: throw IOException("No se pudo escribir la copia")
+        GZIPOutputStream(out).use { it.write(JSON.encodeToString(BackupFile.serializer(), file).toByteArray()) }
         file.series.size
     }
 
@@ -210,8 +210,6 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
     companion object {
         const val VERSION = 2
         val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-
-        fun fileName(now: java.time.LocalDate = java.time.LocalDate.now()) = "hondana-$now.hondana"
 
         /** Las copias no llevan claves: quita la API key de una dirección (las copias antiguas la incluían). */
         fun withoutKey(url: String): String =
