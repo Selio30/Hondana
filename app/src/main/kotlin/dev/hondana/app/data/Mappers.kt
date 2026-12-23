@@ -84,6 +84,10 @@ fun SeriesEntity.effectiveReadingMode(default: ReadingMode = ReadingMode.PAGED_R
     else -> default
 }
 
+/** Lo que se guarda al elegir [mode] en una serie: nada si es el que ya le tocaba, para que siga lo que se cambie en Ajustes. */
+fun SeriesEntity.ownReadingMode(mode: ReadingMode, default: ReadingMode): ReadingMode? =
+    mode.takeIf { it != copy(readingMode = null).effectiveReadingMode(default) }
+
 private val WEBTOON_HINTS = listOf("webtoon", "manhwa", "manhua", "long strip", "full color")
 
 /** Capítulo por el que continuar: el primero en curso o, si no, el primero sin leer. */

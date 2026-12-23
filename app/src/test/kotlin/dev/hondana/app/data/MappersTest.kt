@@ -6,6 +6,7 @@ import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -56,5 +57,13 @@ class MappersTest {
         assertEquals(ReadingMode.WEBTOON, base.copy(genres = "Action, Manhwa").effectiveReadingMode())
         assertEquals(ReadingMode.VERTICAL, base.copy(kind = MediaKind.LIGHT_NOVEL).effectiveReadingMode())
         assertEquals(ReadingMode.PAGED_LTR, base.copy(readingMode = ReadingMode.PAGED_LTR).effectiveReadingMode())
+    }
+
+    @Test fun `una serie en la que se elige el modo que ya le tocaba sigue lo que se cambie en Ajustes`() {
+        val base = SeriesEntity(sourceId = "s", remoteId = "1", title = "T", kind = MediaKind.MANGA, coverUrl = null)
+        assertEquals("uno distinto se queda en ella", ReadingMode.PAGED_RTL, base.ownReadingMode(ReadingMode.PAGED_RTL, default = ReadingMode.PAGED_LTR))
+        assertNull(base.ownReadingMode(ReadingMode.PAGED_LTR, default = ReadingMode.PAGED_LTR))
+        assertNull("deja de tener el suyo", base.copy(readingMode = ReadingMode.VERTICAL).ownReadingMode(ReadingMode.PAGED_LTR, default = ReadingMode.PAGED_LTR))
+        assertNull(base.copy(genres = "Webtoon").ownReadingMode(ReadingMode.WEBTOON, default = ReadingMode.PAGED_LTR))
     }
 }

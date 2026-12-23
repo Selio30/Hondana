@@ -282,9 +282,10 @@ internal fun intervals(never: Int) = listOf(
 internal fun ReaderSection(state: SettingsState, vm: SettingsViewModel) {
     OptionGroup(stringResource(R.string.manga_comic)) {
         row {
-            ChoiceRow(stringResource(R.string.sentido_de_lectura), Icons.Default.SwapHoriz, ReadingMode.entries.map { it to it.label() }, state.manga.defaultMode) { v ->
-                vm.setManga { it.copy(defaultMode = v) }
-            }
+            ChoiceRow(
+                stringResource(R.string.sentido_de_lectura), Icons.Default.SwapHoriz, ReadingMode.entries.map { it to it.label() }, state.manga.defaultMode,
+                detail = stringResource(R.string.sentido_de_lectura_detalle),
+            ) { v -> vm.setManga { it.copy(defaultMode = v) } }
         }
         row { SwitchRow(stringResource(R.string.recortar_bordes_blancos_o_negros), null, Icons.Default.Crop, state.manga.cropBorders) { v -> vm.setManga { it.copy(cropBorders = v) } } }
         row { SwitchRow(stringResource(R.string.modo_e_ink), stringResource(R.string.sin_animaciones_y_con_fondo_blanco), Icons.Default.Contrast, state.manga.eink) { v -> vm.setManga { it.copy(eink = v) } } }
