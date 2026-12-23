@@ -10,6 +10,8 @@ import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.ChapterFormat
 import dev.hondana.core.model.MediaKind
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.After
@@ -124,6 +126,26 @@ class DownloadMoverTest {
         val mover = mover().apply { run() }
         assertEquals(3, mover.state.value.missingBytes)
         assertEquals(old.path, path(id))
+    }
+
+    @Test fun `si Android lo corta a medias se sigue viendo por dónde iba, y al seguir se acaba`() = runBlocking {
+        val berserk = series("Berserk", "1")
+        val ids = (1..3).map { chapter(berserk, "$it", "Capítulo $it", oldPages("1", "$it", "página $it")) }
+        val seen = mutableListOf<DownloadMover.State>()
+        var job: Job? = null
+        lateinit var mover: DownloadMover
+        mover = DownloadMover(db, folder, files, freeBytes = { seen += mover.state.value; job?.cancel(); free }, enqueue = {})
+        job = launch { mover.run() }
+        job.join()
+        assertEquals("cortado no es terminado", DownloadMover.State(total = 3), mover.state.value)
+        assertEquals("se sigue leyendo de donde estaba", File(private, "kavita/1/1").path, path(ids[0]))
+
+        job = null
+        db.chapterDao().setDownloadedPath(ids[0], null) // uno menos que pasar
+        mover.run()
+        assertEquals(DownloadMover.State(done = 1, total = 3), seen.last())
+        assertEquals(DownloadMover.State(), mover.state.value)
+        assertEquals(File(shared, "Descargas/Kavita/Berserk/Capítulo 3").path, path(ids[2]))
     }
 
     @Test fun `si la copia no es igual al volver a abrir la app, se sigue leyendo de lo antiguo y se repite`() = runBlocking {
