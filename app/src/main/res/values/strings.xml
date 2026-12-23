@@ -655,4 +655,5 @@
     <string name="uno_menos">Uno menos</string>
     <string name="uno_mas">Uno más</string>
     <string name="ajustar_lo_leido_en_hondana">Marcar también en Hondana lo leído justo hasta ahí</string>
+    <string name="sentido_de_lectura">Sentido de lectura</string>
 </resources>

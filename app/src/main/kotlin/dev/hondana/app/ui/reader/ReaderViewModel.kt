@@ -152,7 +152,7 @@ class ReaderViewModel(
             it.copy(
                 series = series,
                 chapters = chapters,
-                mode = series.effectiveReadingMode(),
+                mode = series.effectiveReadingMode(it.globalSettings.defaultMode),
                 profile = prof,
                 settings = it.globalSettings.mergedWith(prof),
             )

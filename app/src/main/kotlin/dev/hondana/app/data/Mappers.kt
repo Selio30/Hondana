@@ -77,11 +77,11 @@ fun mergeChapter(local: ChapterEntity, remote: ChapterEntity, hasPendingLocalCha
     }
 }
 
-/** Modo de lectura por defecto si la serie no tiene uno guardado. */
-fun SeriesEntity.effectiveReadingMode(): ReadingMode = readingMode ?: when {
+/** Cómo se lee una serie: como se haya elegido en ella o, si no, según su tipo. [default]: el elegido en Ajustes para el manga. */
+fun SeriesEntity.effectiveReadingMode(default: ReadingMode = ReadingMode.PAGED_RTL): ReadingMode = readingMode ?: when {
     kind == MediaKind.LIGHT_NOVEL -> ReadingMode.VERTICAL
     WEBTOON_HINTS.any { genres.contains(it, ignoreCase = true) } -> ReadingMode.WEBTOON
-    else -> ReadingMode.PAGED_RTL
+    else -> default
 }
 
 private val WEBTOON_HINTS = listOf("webtoon", "manhwa", "manhua", "long strip", "full color")

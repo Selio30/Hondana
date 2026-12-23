@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.model.ReadingMode
 import kotlinx.serialization.Serializable
 
 /** Cómo se ajusta cada página a la pantalla en los modos paginados. */
@@ -41,6 +42,8 @@ data class SeriesReaderProfile(
 /** Ajustes del lector de manga. Son globales; el modo y [SeriesReaderProfile] son por serie. */
 @Serializable
 data class MangaSettings(
+    /** Para el manga sin un modo elegido en su serie. Los webtoon van siempre hacia abajo. */
+    val defaultMode: ReadingMode = ReadingMode.PAGED_RTL,
     val scale: PageScale = PageScale.FIT_SCREEN,
     val doublePage: DoublePage = DoublePage.LANDSCAPE,
     /** En doble página, la primera página de cada capítulo (la portada) va sola. */
