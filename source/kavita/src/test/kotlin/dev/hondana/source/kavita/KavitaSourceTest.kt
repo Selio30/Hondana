@@ -64,6 +64,36 @@ class KavitaSourceTest {
         assertTrue(page.items[0].coverUrl!!.contains("seriesId=10"))
     }
 
+    /** Lo que se escapa en un hilo de OkHttp cierra la app en Android. */
+    private fun <T> escaping(block: () -> T): Pair<T, List<Throwable>> {
+        val escaped = java.util.Collections.synchronizedList(ArrayList<Throwable>())
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> escaped += e }
+        try {
+            return block().also { Thread.sleep(200) } to escaped.toList()
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(before)
+        }
+    }
+
+    @Test fun `si no se puede iniciar sesión falla la petición, no la app`() {
+        val answers = mapOf(
+            "apagado detrás del proxy" to MockResponse().setResponseCode(502),
+            "clave cambiada" to MockResponse().setResponseCode(401),
+            "el proxy contesta con una página" to MockResponse().setBody("<html>Bad gateway</html>"),
+        )
+        for ((case, answer) in answers) {
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = answer
+            }
+            val source = KavitaSource(KavitaConfig("k1", "Kavita", server.url("/").toString(), "key"), OkHttpClient())
+            val (error, escaped) = escaping { kotlinx.coroutines.runBlocking { runCatching { source.getSeries(library = null, page = 1) }.exceptionOrNull() } }
+            assertTrue("$case: $error", error is java.io.IOException)
+            assertEquals(case, emptyList<Throwable>(), escaped)
+            if (case == "clave cambiada") assertEquals("API key de Kavita no válida", error!!.message)
+        }
+    }
+
     @Test fun `lo clasificado solo para adultos lleva el género +18 y lo violento no`() = runTest {
         val source = KavitaSource(KavitaConfig("k1", "Kavita", server.url("/").toString(), "key"), OkHttpClient())
         assertEquals(listOf("Drama"), source.getSeriesDetail(RemoteKey("k1", "1/10")).genres)

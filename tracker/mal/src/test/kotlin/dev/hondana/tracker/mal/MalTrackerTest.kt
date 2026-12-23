@@ -75,4 +75,64 @@ class MalTrackerTest {
         assertEquals(20, result.chaptersRead)
         server.shutdown()
     }
+
+    private class Store(var tokens: MalTokens?) : MalTokenStore {
+        override suspend fun load() = tokens
+        override suspend fun save(tokens: MalTokens?) { this.tokens = tokens }
+    }
+
+    /** Pide una entrada con una sesión a la que le queda [left] y con [renewal] como respuesta de MAL al renovarla (null: sin red). */
+    private fun session(left: Long, renewal: MockResponse?): Triple<Store, Throwable?, List<Throwable>> {
+        val server = MockWebServer().apply { start() }
+        if (renewal != null) server.enqueue(renewal)
+        server.enqueue(MockResponse().setBody("""{"id":1,"title":"Test","num_chapters":50}"""))
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            if (request.url.host != "myanimelist.net") return@addInterceptor chain.proceed(request)
+            if (renewal == null) throw java.net.UnknownHostException("myanimelist.net")
+            chain.proceed(request.newBuilder().url(server.url("/token")).build())
+        }.build()
+        val store = Store(MalTokens("access", "refresh", System.currentTimeMillis() + left))
+        val tracker = MalTracker(MalOAuth("id", "hondana://mal-auth", http), store, http, server.url("/v2/").toString())
+        val escaped = java.util.Collections.synchronizedList(ArrayList<Throwable>())
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> escaped += e }
+        try {
+            val error = kotlinx.coroutines.runBlocking { runCatching { tracker.getEntry(1) }.exceptionOrNull() }
+            Thread.sleep(200)
+            return Triple(store, error, escaped.toList())
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(before)
+            server.shutdown()
+        }
+    }
+
+    @Test fun `un corte al renovar la sesión no la cierra`() {
+        val hour = 3_600_000L
+        for ((case, renewal) in listOf("sin red" to null, "MAL caído" to MockResponse().setResponseCode(503), "bloqueo" to MockResponse().setResponseCode(403))) {
+            val (valid, noError, _) = session(left = 12 * hour, renewal)
+            assertEquals("$case: la que hay aún vale", null, noError)
+            assertEquals(case, "refresh", valid.tokens?.refreshToken)
+
+            val (expired, error, escaped) = session(left = -hour, renewal)
+            assertTrue("$case: $error", error is java.io.IOException && error !is MalNotLoggedInException)
+            assertEquals("$case: se reintentará", "refresh", expired.tokens?.refreshToken)
+            assertEquals(emptyList<Throwable>(), escaped)
+        }
+    }
+
+    @Test fun `solo se cierra si MAL dice que ya no vale`() {
+        for (code in listOf(400, 401)) {
+            val (store, error, _) = session(left = -1, MockResponse().setResponseCode(code))
+            assertTrue("$error", error is MalNotLoggedInException)
+            assertNull(store.tokens)
+        }
+    }
+
+    @Test fun `una respuesta que no se entiende no cierra ni la sesión ni la app`() {
+        val (store, error, escaped) = session(left = -1, MockResponse().setBody("<html>Mantenimiento</html>"))
+        assertTrue("$error", error is java.io.IOException)
+        assertEquals("refresh", store.tokens?.refreshToken)
+        assertEquals(emptyList<Throwable>(), escaped)
+    }
 }

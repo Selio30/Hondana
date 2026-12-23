@@ -12,11 +12,11 @@ import dev.hondana.core.model.RemoteKey
 import dev.hondana.core.model.Series
 import dev.hondana.core.model.SourceType
 import dev.hondana.core.network.HondanaJson
+import dev.hondana.core.network.blockingIo
 import dev.hondana.core.network.normalizeBaseUrl
 import dev.hondana.source.api.MediaSource
 import dev.hondana.source.api.SourceAuthException
 import dev.hondana.source.api.SourceCapability
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -89,12 +89,11 @@ class KavitaSource(
 
     private inner class AuthInterceptor : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
-            // Los interceptores de OkHttp son bloqueantes; el bloqueo es corto y fuera del hilo principal.
-            val current = token ?: runBlocking { ensureToken() }
+            val current = token ?: blockingIo { ensureToken() }
             val response = chain.proceed(chain.request().withBearer(current))
             if (response.code != 401) return response
             response.close()
-            val refreshed = runBlocking { ensureToken(forceRefresh = true) }
+            val refreshed = blockingIo { ensureToken(forceRefresh = true) }
             return chain.proceed(chain.request().withBearer(refreshed))
         }
 

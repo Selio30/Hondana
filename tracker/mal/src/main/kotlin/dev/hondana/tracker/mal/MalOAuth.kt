@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -20,6 +21,9 @@ data class MalTokens(
     /** Instante (epoch ms) en que caduca el access token. */
     val expiresAtEpochMs: Long,
 )
+
+/** MyAnimeList dice que la sesión ya no vale: hay que volver a entrar. */
+class MalSessionRejectedException : IOException("MyAnimeList no acepta la sesión: vuelve a entrar desde Ajustes")
 
 /** Persistencia de tokens; la implementación Android los guarda cifrados. */
 interface MalTokenStore {
@@ -75,8 +79,13 @@ class MalOAuth(
         val request = Request.Builder().url(TOKEN_URL).post(body).build()
         http.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IOException("MAL OAuth HTTP ${response.code}")
-            val dto = HondanaJson.decodeFromString(TokenResponse.serializer(), text)
+            if (response.code == 400 || response.code == 401) throw MalSessionRejectedException()
+            if (!response.isSuccessful) throw IOException("MyAnimeList: HTTP ${response.code}")
+            val dto = try {
+                HondanaJson.decodeFromString(TokenResponse.serializer(), text)
+            } catch (e: SerializationException) {
+                throw IOException("MyAnimeList ha contestado algo que no se entiende", e)
+            }
             MalTokens(
                 accessToken = dto.accessToken,
                 refreshToken = dto.refreshToken,

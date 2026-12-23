@@ -8,6 +8,7 @@ import dev.hondana.core.model.ReadingProgress
 import dev.hondana.core.model.RemoteKey
 import dev.hondana.core.model.Series
 import dev.hondana.core.model.SourceType
+import java.io.IOException
 
 /**
  * Contrato común de cualquier fuente de contenido (Kavita, Suwayomi, archivos locales…).
@@ -66,4 +67,4 @@ enum class SourceCapability {
 }
 
 /** Error de autenticación: la UI debe pedir credenciales de nuevo. */
-class SourceAuthException(message: String, cause: Throwable? = null) : Exception(message, cause)
+class SourceAuthException(message: String, cause: Throwable? = null) : IOException(message, cause)
