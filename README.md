@@ -244,6 +244,7 @@ El diseño completo y el porqué de cada decisión están en [docs/ARQUITECTURA.
 | 9 | Buscar y añadir series, descargas en segundo plano y del servidor, y vincular toda la biblioteca |
 | 10 | Diseño renovado, filtros para ocultar series, compartir con Hondana, avisos por serie y actualización desde la app |
 | 11 | Descargas y copias en la carpeta «Hondana», corregir el progreso, gesto del manga y +18 ocultas en toda la app |
+| 12 | Revisión general: progreso, servidores, lectores, biblioteca, descargas y copias |
 
 </details>
 

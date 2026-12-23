@@ -103,7 +103,7 @@ Fases posteriores: `:source:local` (EPUB/CBZ/PDF del dispositivo), `:reader:imag
 server(id, type[KAVITA|SUWAYOMI], name, urls[], auth…)
 series(id, serverId, remoteId, title, kind[MANGA|LIGHT_NOVEL], coverUrl, readingMode, …)
 chapter(id, seriesId, remoteId, volume, number, title, pageCount, isRead, lastPageRead, downloaded, …)
-progress_sync_queue(id, chapterId, target[SERVER|MAL], payload, createdAt, attempts)
+sync_queue(id, chapterId, target[server|mal|anilist], page, completed, createdAt, attempts)
 track_link(seriesId, tracker, remoteId, status, score, chaptersRead, volumesRead, lastSynced)
 category(id, name, position) · series_category(seriesId, categoryId)
 annotation(id, chapterId, kind[bookmark|highlight], locator JSON, text, note, color, createdAt)
@@ -125,14 +125,16 @@ La versión 6 (5→6, automática) añade `download_queue(position, chapterId, e
 ```
 Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
                                              │
-                                             ├─► progress_sync_queue (SERVER)  ─► Kavita/Suwayomi
-                                             └─► al terminar capítulo/volumen:
-                                                 progress_sync_queue (MAL)     ─► MyAnimeList
+                                             ├─► sync_queue (server)        ─► Kavita/Suwayomi
+                                             └─► al terminar capítulo/volumen, si la serie está vinculada:
+                                                 sync_queue (mal / anilist) ─► MyAnimeList / AniList
 ```
 
-- La cola se procesa con WorkManager (restricción "con red"), con reintentos exponenciales: el progreso hecho offline nunca se pierde.
-- **Conflictos**: al abrir una serie se compara el progreso local con el del servidor y gana el **más avanzado**. Si el del servidor es mayor (leíste en otro dispositivo), se ofrece saltar a esa página.
-- **MAL solo avanza**: nunca se reduce `num_chapters_read`; al leer el primer capítulo pasa a `reading` con fecha de inicio; al leer el último conocido, se propone `completed`.
+- **La cola** la envía `ProgressSync` desde un `SyncWorker` (WorkManager, con red, reintentos exponenciales). Cada aviso nuevo sustituye al que estuviera esperando: la cola está en la base de datos, y lo nuevo no puede quedarse horas detrás de un envío que falló. Se retoma también al abrir la app y al volver a entrar en un servidor o servicio.
+- **Nada se pierde ni estorba**: con el servidor apagado se deja para luego sin probar capítulo a capítulo; lo de un servidor quitado de Ajustes o un servicio sin sesión espera a que vuelva; lo que el servidor rechaza no impide enviar lo demás, y solo se tira si lleva días así (un capítulo que ya no existe).
+- **Abrir no es leer**: hasta que no se pasa de página no se guarda ni se envía nada. Antes de abrir se trae lo que se haya leído en la web del servidor (`SeriesRepository.catchUp`, como mucho segundo y medio), y si no contesta, abrir tampoco puede hacerlo retroceder.
+- **Conflictos**: gana el **más avanzado**, salvo que haya un cambio local pendiente o hecho mientras el servidor contestaba (marcar como no leído, por ejemplo): entonces manda el local.
+- **Los servicios solo avanzan**: nunca se reduce lo leído, salvo al corregirlo a mano. La fecha de inicio solo se pone al empezar de verdad, no al vincular algo ya leído; la nota de AniList no se redondea; una relectura no se toca.
 
 ## 4. Integraciones
 
@@ -250,11 +252,12 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 | **9 · Buscar y descargar** ✅ | Buscador manga-add, cola de descargas persistente y en segundo plano, descargas del servidor, vincular toda la biblioteca, solo Android 16+ | No hace falta salir de la app para añadir una serie ni para saber cómo va |
 | **10 · Diseño y comodidad** ✅ | Diseño renovado, filtros para ocultar completadas y +18, compartir con Hondana, avisos por serie, widget de novedades, actualización desde la app e informe de fallos | Más clara y más cómoda en el día a día |
 | **11 · Tus datos, a la vista** ✅ | Descargas y copias en la carpeta «Hondana», corregir el capítulo por el que se va, gesto del manga, +18 ocultas en toda la app y copia antes de actualizar | Nada se pierde al desinstalar y el progreso es el de verdad |
+| **12 · Revisión general** ✅ | Repaso de toda la app en busca de fallos: progreso, servidores, lectores, biblioteca, descargas, copias y ajustes, con pruebas de los flujos enteros | Hace lo que dice, también cuando algo falla por el camino |
 
 ## 8. Estado de la fase 1
 
 - **Room como fuente de verdad**: la biblioteca y las fichas se pintan desde la base de datos local y se refrescan desde los servidores (tirar hacia abajo para actualizar).
-- **Progreso offline-first**: cada página se guarda al instante en Room y se encola en `sync_queue`; un `SyncWorker` de WorkManager lo envía cuando hay red, con reintentos. Solo queda un cambio pendiente por capítulo.
+- **Progreso offline-first**: cada página se guarda al instante en Room y se encola en `sync_queue`; se envía cuando hay red, con reintentos (§3.5). Solo queda un cambio pendiente por capítulo y destino.
 - **Fusión de progreso**: al refrescar, si hay un cambio local pendiente manda el local; si no, gana el más avanzado (lectura en otro dispositivo).
 - **Convención de páginas**: en todo el modelo `lastPageRead` son páginas leídas en base 1; Suwayomi (índice base 0) se convierte en su cliente.
 - **Biblioteca**: "Seguir leyendo", búsqueda, filtro manga/LN, contador de no leídos.
@@ -355,6 +358,19 @@ Revisión directa de Mihon y ReadEra en dispositivo físico para completar la pa
 - **Zona de la cámara** en el lector de manga: desde Android 15 el sistema ignora `layoutInDisplayCutoutMode`, así que se aparta el contenido con los *insets*.
 - **Explorar por autores**: tampoco cuenta el nombre en japonés entre paréntesis.
 - **Widget** adaptable: `WidgetViews` monta una versión por tamaño (`WidgetLayout.BY_SIZE`) y Android elige la que cabe. Las subclases de `ContinueWidget` solo sirven para ofrecer varios tamaños en el selector, con las portadas del usuario como vista previa. El test deja en `app/build/widgets` una imagen de cada tamaño.
+
+### Fase 12
+
+Repaso de toda la app. Lo que conviene saber para no volver a tropezar:
+
+- **Pantallas que conviven**: al pasar de una pantalla a otra, la que se va sigue viva (y recibiendo toques) lo que dura la animación, y termina *después* de que la nueva empiece. Por eso lo que el lector cambia en la ventana lo deshace solo el último que lo puso (`ReaderSystem`), y toda la navegación pasa por `NavBackStackEntry.go`, que no hace nada si la pantalla ya no es la de delante.
+- **Lo que tarda, en el ámbito de la app** (`CoroutineScope` de Koin) y no en el de la pantalla: borrar, marcar, importar, restaurar. El resultado se cuenta con `AppMessages`, que enseña la actividad.
+- **Gestos y ajustes**: `pointerInput(Unit)` y `LaunchedEffect(Unit)` se quedan con las funciones del principio. Dentro, siempre `rememberUpdatedState`.
+- **Lector de manga**: `ReaderModes` (página a página y hacia abajo), `ReaderPages` y `ReaderZoom`. En vertical un capítulo acaba al ver el final de su última página, no al empezarla. La posición en pantalla que guarda Android solo vale para el mismo lector (`ReaderViewModel.session`); si cierra la app, se vuelve al capítulo por el que se iba.
+- **Lector de novela**: el final lo dice el número de página (`PaginationListener`), no comparar posiciones. Hacia abajo, las teclas de volumen bajan una pantalla con JavaScript, porque Readium solo sabe pasar de archivo. Al cambiar la letra se vuelve al párrafo que se leía. Las fuentes propias se sirven como si fueran parte del libro (`BookRepository.OwnFonts`): la página no puede leer archivos del móvil. Con la pantalla apagada, por dónde se va lo dice la voz.
+- **Servidores**: una dirección mal escrita se rechaza al guardarla y, si aun así llegara, no da servidor en vez de cerrar la app (`SourceManager`). Los servidores solo se crean de nuevo cuando cambian sus ajustes, no con cualquier otro.
+- **Un EPUB es un tomo**, también los importados del móvil: a MyAnimeList y AniList van como volúmenes. Si Kavita sustituye un archivo crea otro capítulo; se reconoce por el tomo y el número y conserva las citas y lo leído.
+- **Pruebas de flujos enteros**: `TestApp` arranca la app con sus piezas de verdad, una base de datos en memoria y un Kavita de pega (`FakeKavita`); `ComposeScreen` dibuja una pantalla y la toca.
 
 ## 13. Cómo compilar
 
