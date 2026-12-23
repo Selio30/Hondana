@@ -53,16 +53,28 @@ class Backups(
         if (prefs.intervalHours > 0 && prefs.lastBackupEpochMs == null) saveAutomatic()
     }
 
-    /** Copia automática, si hay dónde guardarla. */
+    /**
+     * Copia automática, si hay dónde guardarla. Si no se puede en la carpeta elegida (se ha borrado, o la tarjeta no está puesta) va a la
+     * de siempre, y queda apuntado para decirlo en Ajustes.
+     */
     suspend fun saveAutomatic() {
-        val prefs = settings.autoBackup.first()
-        if (prefs.folderUri != null || folder.allowed) save(automatic = true)
+        val chosen = settings.autoBackup.first().folderUri != null
+        if (!chosen && !folder.allowed) return
+        val error = runCatchingCancellable { save(automatic = true) }.exceptionOrNull()
+        settings.saveAutoBackup(settings.autoBackup.first().copy(lastError = error?.userMessage()))
+        if (error == null) return
+        if (!chosen || !folder.allowed) throw error
+        save(automatic = true, place = SharedFolder(folder))
     }
 
     /** Hace una copia ahora. Devuelve cuántas series lleva. */
-    suspend fun save(automatic: Boolean = false): Int = withContext(Dispatchers.IO) {
+    suspend fun save(automatic: Boolean = false): Int {
+        val chosen = settings.autoBackup.first().folderUri
+        return save(automatic, if (chosen != null) ChosenFolder(context, Uri.parse(chosen)) else SharedFolder(folder))
+    }
+
+    private suspend fun save(automatic: Boolean, place: Place): Int = withContext(Dispatchers.IO) {
         val prefs = settings.autoBackup.first()
-        val place = prefs.folderUri?.let { ChosenFolder(context, Uri.parse(it)) } ?: SharedFolder(folder)
         val now = Date()
         val name = (if (automatic) AUTOMATIC else MANUAL) + SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(now) + EXTENSION
         val series = place.write(name, backup::export)

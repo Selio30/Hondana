@@ -45,5 +45,6 @@ class ComicInfoTest {
         assertEquals(12f, ComicInfo.numberFromName("c012.cbz"))
         assertEquals(3f, ComicInfo.numberFromName("Serie 3.cbz"))
         assertNull(ComicInfo.numberFromName("Sin numero.cbz"))
+        assertEquals("el año no es el número", 3f, ComicInfo.numberFromName("Serie v03 (2019).cbz"))
     }
 }

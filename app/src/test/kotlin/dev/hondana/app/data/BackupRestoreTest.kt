@@ -13,6 +13,8 @@ import dev.hondana.core.database.SeriesCategoryEntity
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.ChapterFormat
 import dev.hondana.core.model.MediaKind
+import dev.hondana.core.model.ReadingMode
+import dev.hondana.core.model.ReadingStatus
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -118,6 +120,37 @@ class BackupRestoreTest {
         )
         Backup(context, new, settings).apply(file)
         assertEquals("https://kavita.casa/api/Image/series-cover?seriesId=1", new.seriesDao().all().single().coverUrl)
+    }
+
+    @Test fun `una copia antigua no pisa lo que has elegido después`() = runTest {
+        seed(new)
+        val current = new.seriesDao().all().single()
+        new.seriesDao().update(current.copy(readingStatus = ReadingStatus.READING, readingMode = ReadingMode.WEBTOON))
+        val file = BackupFile(version = 2, createdAtEpochMs = 0, series = listOf(BSeries("kavita", "1/1", "No Game No Life", "LIGHT_NOVEL", readingStatus = "ON_HOLD", readingMode = "PAGED_LTR")))
+        Backup(context, new, settings).apply(file)
+        val after = new.seriesDao().all().single()
+        assertEquals(ReadingStatus.READING to ReadingMode.WEBTOON, after.readingStatus to after.readingMode)
+    }
+
+    @Test fun `lo leído y las citas de una serie que ya no está en la biblioteca también van en la copia`() = runTest {
+        seed(old)
+        old.seriesDao().setInLibrary(old.seriesDao().all().map { it.id }, false)
+        old.seriesDao().insert(SeriesEntity(sourceId = "suwayomi", remoteId = "5", title = "Sin tocar", kind = MediaKind.MANGA, coverUrl = null, inLibrary = false))
+        Backup(context, new, settings).apply(Backup.JSON.decodeFromString(BackupFile.serializer(), export()))
+        val series = new.seriesDao().all().single()
+        assertFalse("sigue fuera de la biblioteca", series.inLibrary)
+        assertEquals("Elfos", new.annotationDao().all().single().text)
+        assertEquals(60_000L, new.readingLogDao().totalDuration(series.id))
+    }
+
+    @Test fun `las categorías en las que se buscan novedades se recuperan por su nombre`() = runTest {
+        seed(old)
+        settings.saveUpdates(UpdatePrefs(includedCategoryIds = setOf(old.categoryDao().all().single().id)))
+        val json = export()
+        new.categoryDao().insert(CategoryEntity(name = "Otra", position = 0)) // se queda con el número que tenía la otra
+        Backup(context, new, settings).apply(Backup.JSON.decodeFromString(BackupFile.serializer(), json))
+        assertEquals(setOf(new.categoryDao().all().first { it.name == "Isekai" }.id), settings.updates.first().includedCategoryIds)
+        settings.saveUpdates(UpdatePrefs())
     }
 
     private companion object {

@@ -93,4 +93,6 @@ data class AutoBackupPrefs(
     val folderUri: String? = null,
     val maxBackups: Int = 5,
     val lastBackupEpochMs: Long? = null,
+    /** Por qué no se pudo guardar la última automática en la carpeta elegida; null = se guardó. */
+    val lastError: String? = null,
 )
