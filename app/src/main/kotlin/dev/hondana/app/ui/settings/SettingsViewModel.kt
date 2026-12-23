@@ -1,5 +1,10 @@
 package dev.hondana.app.ui.settings
 
+import android.content.ContentResolver
+import android.content.Intent
+import dev.hondana.app.data.Backups
+import dev.hondana.app.data.DownloadMover
+import dev.hondana.app.data.HondanaFolder
 import dev.hondana.core.model.runCatchingCancellable
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -47,7 +52,12 @@ data class SettingsState(
     val book: BookSettings = BookSettings(),
     val downloads: DownloadPrefs = DownloadPrefs(),
     val autoBackup: AutoBackupPrefs = AutoBackupPrefs(),
-    val autoBackupFolderName: String? = null,
+    /** Dónde van las copias, para enseñarlo. */
+    val backupFolder: String = HondanaFolder.BACKUPS_NAME,
+    /** Si se puede escribir en la carpeta «Hondana». */
+    val folderAllowed: Boolean = false,
+    /** Descargas que se están pasando a ella. */
+    val moving: DownloadMover.State = DownloadMover.State(),
     /** Espacio ocupado por las descargas, en bytes; null mientras se calcula. */
     val downloadsBytes: Long? = null,
     val updates: UpdatePrefs = UpdatePrefs(),
@@ -58,7 +68,9 @@ data class SettingsState(
     val busy: Boolean = false,
     /** Series vinculadas en cada cuenta de seguimiento. */
     val linked: Map<String, Int> = emptyMap(),
-)
+) {
+    val canBackUp: Boolean get() = folderAllowed || autoBackup.folderUri != null
+}
 
 class SettingsViewModel(
     private val settings: SettingsRepository,
@@ -70,8 +82,12 @@ class SettingsViewModel(
     private val downloads: DownloadRepository,
     private val finder: MangaFinder,
     private val backup: Backup,
+    private val backups: Backups,
+    private val folder: HondanaFolder,
+    private val mover: DownloadMover,
     private val localFolder: LocalFolder,
     private val db: HondanaDatabase,
+    private val contentResolver: ContentResolver,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsState())
@@ -86,9 +102,11 @@ class SettingsViewModel(
         viewModelScope.launch { settings.downloads.collect { v -> _state.update { it.copy(downloads = v) } } }
         viewModelScope.launch {
             settings.autoBackup.collect { v ->
-                _state.update { it.copy(autoBackup = v, autoBackupFolderName = v.folderUri?.let(::treeDisplayName)) }
+                _state.update { it.copy(autoBackup = v, backupFolder = v.folderUri?.let(::treeDisplayName) ?: HondanaFolder.BACKUPS_NAME) }
             }
         }
+        viewModelScope.launch { folder.access.collect { v -> _state.update { it.copy(folderAllowed = v) } } }
+        viewModelScope.launch { mover.state.collect { v -> _state.update { it.copy(moving = v) } } }
         viewModelScope.launch { settings.security.collect { v -> _state.update { it.copy(security = v) } } }
         viewModelScope.launch { settings.updates.collect { v -> _state.update { it.copy(updates = v) } } }
         viewModelScope.launch { db.categoryDao().observeAll().collect { v -> _state.update { it.copy(categories = v) } } }
@@ -152,6 +170,18 @@ class SettingsViewModel(
         settings.saveAutoBackup(transform(_state.value.autoBackup))
     }
 
+    /** Cambia la carpeta de las copias; null = la de siempre, «Hondana/Copias». */
+    fun setBackupFolder(uri: Uri?) = viewModelScope.launch {
+        if (uri != null) {
+            val access = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            if (runCatchingCancellable { contentResolver.takePersistableUriPermission(uri, access) }.isFailure) {
+                _state.update { it.copy(status = "Android no deja escribir en esa carpeta: elige otra") }
+                return@launch
+            }
+        }
+        setAutoBackup { it.copy(folderUri = uri?.toString()) }
+    }
+
     /** Guarda y prueba la conexión con cada servidor configurado. */
     fun saveAndTest() = viewModelScope.launch {
         settings.save(_state.value.form)
@@ -184,10 +214,11 @@ class SettingsViewModel(
         _state.update { it.copy(busy = false, status = message) }
     }
 
-    fun exportBackup(uri: Uri) = busy { "Copia guardada: ${backup.export(uri)} series" }
+    fun createBackup() = busy { "Copia de ${backups.save()} series guardada en ${_state.value.backupFolder}" }
 
     fun restoreBackup(uri: Uri) = busy {
         val r = backup.restore(uri)
+        mover.start() // lo que ya esté en la carpeta «Hondana» no hay que volver a bajarlo
         buildString {
             append("Copia restaurada: ${r.series} series, ${r.chapters} capítulos")
             if (r.skippedLocal > 0) append(". ${r.skippedLocal} archivos del móvil no estaban (vuelve a importarlos)")

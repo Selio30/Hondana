@@ -87,7 +87,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.SwipeAction
-import dev.hondana.app.ui.library.LibraryViewModel
 import dev.hondana.app.ui.theme.CoverColor
 import dev.hondana.core.database.cover
 import dev.hondana.core.model.ChapterFormat
@@ -105,6 +104,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import dev.hondana.app.ui.components.groupedRow
 import dev.hondana.app.ui.components.TappedCover
 import dev.hondana.app.data.isAdult
+import dev.hondana.app.data.sourceLabel
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -353,7 +353,7 @@ fun SeriesScreen(
                         SeriesHero(
                             seriesId = seriesId,
                             series = series,
-                            tags = listOfNotNull(series?.status?.label()?.takeIf { it.isNotBlank() }, series?.sourceId?.let(LibraryViewModel::sourceLabel), stringResource(R.string.mas_18).takeIf { series?.isAdult == true }),
+                            tags = listOfNotNull(series?.status?.label()?.takeIf { it.isNotBlank() }, series?.sourceId?.let(::sourceLabel), stringResource(R.string.mas_18).takeIf { series?.isAdult == true }),
                             readCount = state.readCount,
                             total = state.chapters.size,
                             next = state.next.takeUnless { selecting },

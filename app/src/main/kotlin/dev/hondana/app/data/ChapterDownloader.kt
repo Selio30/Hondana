@@ -1,9 +1,8 @@
 package dev.hondana.app.data
 
-import android.content.Context
 import dev.hondana.app.data.DownloadRepository.Companion.extensionFor
+import dev.hondana.app.data.DownloadRepository.Companion.localPages
 import dev.hondana.app.data.DownloadRepository.Companion.pageName
-import dev.hondana.app.data.DownloadRepository.Companion.safe
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
@@ -17,63 +16,86 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Baja un capítulo al móvil.
+ * Baja un capítulo al móvil, a `Descargas/{servidor}/{serie}/{capítulo}` de [HondanaFolder].
  *
  * - Manga: cada página como imagen en una carpeta por capítulo (`0001.jpg`, `0002.png`…).
  * - Novela ligera: el EPUB original de Kavita.
  *
- * Mientras se baja está en una carpeta `.part`: si se corta, la próxima vez solo se piden las páginas que faltan.
+ * Mientras se baja lleva `.part`: si se corta, la próxima vez solo se piden las páginas que faltan.
  */
 class ChapterDownloader(
-    private val context: Context,
+    private val folder: HondanaFolder,
     private val db: HondanaDatabase,
     private val sources: SourceManager,
     private val books: BookRepository,
     private val http: OkHttpClient,
 ) {
-    val root: File get() = File(context.getExternalFilesDir(null) ?: context.filesDir, "downloads")
+    private val roots get() = listOf(folder.sharedDownloads, folder.privateDownloads)
 
-    private fun target(series: SeriesEntity, chapter: ChapterEntity): File {
-        val base = File(File(File(root, safe(series.sourceId)), safe(series.remoteId)), safe(chapter.remoteId))
-        return if (chapter.format == ChapterFormat.EPUB) File(base, "book.epub") else base
+    /** Dónde va cada capítulo de una serie, por su id en el servidor. Los nombres son los que se ven en la app. */
+    internal suspend fun targets(series: SeriesEntity): Map<String, File> {
+        val sameServer = db.seriesDao().all().filter { it.sourceId == series.sourceId }
+        return targets(series, folderNames(sameServer))
     }
 
-    private fun partial(target: File) = File(target.path + PARTIAL)
+    private suspend fun targets(series: SeriesEntity, folders: Map<String, String>): Map<String, File> {
+        val base = seriesFolder(series, folders)
+        val chapters = db.chapterDao().forSeries(series.id)
+        val epubs = chapters.filter { it.format == ChapterFormat.EPUB }.mapTo(HashSet()) { it.remoteId }
+        return fileNames(chapters, { it.remoteId }, { it.title }).mapValues { (id, name) -> File(base, if (id in epubs) "$name.epub" else name) }
+    }
+
+    private fun seriesFolder(series: SeriesEntity, folders: Map<String, String>) =
+        File(File(folder.downloads, fileName(sourceLabel(series.sourceId))), folders.getValue(series.remoteId))
+
+    private fun folderNames(sameServer: List<SeriesEntity>) = fileNames(sameServer, { it.remoteId }, { it.title })
+
+    internal fun partial(target: File) = File(target.path + PARTIAL)
+
+    /** Lo que está a medias lleva otro nombre, así que si existe está entero. */
+    private fun isComplete(file: File) = if (file.isDirectory) localPages(file).isNotEmpty() else file.length() > 0
 
     /** [onProgress] recibe valores de 0 a 1. */
     suspend fun download(chapterId: Long, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
         val chapter = db.chapterDao().get(chapterId) ?: return@withContext
         if (chapter.downloadedPath?.let { File(it).exists() } == true) return@withContext
         val series = db.seriesDao().get(chapter.seriesId) ?: return@withContext
-        val target = target(series, chapter)
-
-        if (chapter.format == ChapterFormat.EPUB) {
-            val cached = books.file(series, chapter)
-            target.parentFile?.mkdirs()
-            cached.copyTo(target, overwrite = true)
-            books.evict(chapter)
-        } else {
-            val source = sources.await(series.sourceId) ?: throw IOException("Servidor ${series.sourceId} no configurado")
-            val pages = source.getPages(chapter.toModel(series))
-            if (pages.isEmpty()) throw IOException("El capítulo no tiene páginas")
-            val baseHeaders = source.imageHeaders()
-            val tmp = partial(target).apply { mkdirs() }
-            pages.forEachIndexed { i, page ->
-                ensureActive()
-                val existing = tmp.listFiles()?.firstOrNull { it.nameWithoutExtension == pageName(i) }
-                if (existing == null || existing.length() == 0L) {
-                    val request = Request.Builder().url(page.url)
-                        .apply { (baseHeaders + page.headers).forEach { (k, v) -> header(k, v) } }
-                        .build()
-                    savePage(request, tmp, i)
-                }
-                onProgress((i + 1f) / pages.size)
+        folder.prepare()
+        val target = targets(series).getValue(chapter.remoteId)
+        if (!isComplete(target)) {
+            val tmp = partial(target)
+            if (chapter.format == ChapterFormat.EPUB) {
+                val cached = books.file(series, chapter)
+                target.parentFile?.mkdirs()
+                cached.copyTo(tmp, overwrite = true)
+            } else {
+                downloadPages(series, chapter, tmp, onProgress)
             }
             target.deleteRecursively()
             if (!tmp.renameTo(target)) throw IOException("No se pudo guardar el capítulo")
-            db.chapterDao().setPageCountIfUnknown(chapter.id, pages.size)
+            books.evict(chapter)
         }
         db.chapterDao().setDownloadedPath(chapter.id, target.path)
+    }
+
+    private suspend fun downloadPages(series: SeriesEntity, chapter: ChapterEntity, dir: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
+        val source = sources.await(series.sourceId) ?: throw IOException("Servidor ${series.sourceId} no configurado")
+        val pages = source.getPages(chapter.toModel(series))
+        if (pages.isEmpty()) throw IOException("El capítulo no tiene páginas")
+        val baseHeaders = source.imageHeaders()
+        dir.mkdirs()
+        pages.forEachIndexed { i, page ->
+            ensureActive()
+            val existing = dir.listFiles()?.firstOrNull { it.nameWithoutExtension == pageName(i) }
+            if (existing == null || existing.length() == 0L) {
+                val request = Request.Builder().url(page.url)
+                    .apply { (baseHeaders + page.headers).forEach { (k, v) -> header(k, v) } }
+                    .build()
+                savePage(request, dir, i)
+            }
+            onProgress((i + 1f) / pages.size)
+        }
+        db.chapterDao().setPageCountIfUnknown(chapter.id, pages.size)
     }
 
     /** Se escribe con otro nombre y se renombra al acabar: una página cortada a medias no cuenta como bajada. */
@@ -89,15 +111,49 @@ class ChapterDownloader(
         }
     }
 
+    /**
+     * Apunta como descargado lo que ya está en la carpeta aunque la app no lo sepa: tras reinstalarla y recuperar una copia no
+     * hay que volver a bajarlo. Devuelve cuántos capítulos ha reconocido.
+     */
+    suspend fun relink(): Int = withContext(Dispatchers.IO) {
+        var found = 0
+        for ((_, sameServer) in db.seriesDao().all().filter { it.sourceId != LocalLibrary.SOURCE_ID }.groupBy { it.sourceId }) {
+            val folders = folderNames(sameServer)
+            for (series in sameServer) {
+                val present = seriesFolder(series, folders).list()?.mapTo(HashSet()) { it.lowercase() } ?: continue
+                val targets = targets(series, folders)
+                for (chapter in db.chapterDao().forSeries(series.id).filter { it.downloadedPath == null }) {
+                    val target = targets[chapter.remoteId]?.takeIf { it.name.lowercase() in present && isComplete(it) } ?: continue
+                    db.chapterDao().setDownloadedPath(chapter.id, target.path)
+                    found++
+                }
+            }
+        }
+        found
+    }
+
+    /** Borra un capítulo y las carpetas que se queden vacías encima. */
+    fun delete(file: File) {
+        file.deleteRecursively()
+        val root = roots.firstOrNull { file.startsWith(it) } ?: return
+        var parent = file.parentFile
+        while (parent != null && parent != root && parent.delete()) parent = parent.parentFile // con algo dentro no se deja borrar
+    }
+
     suspend fun deletePartial(chapter: ChapterEntity) = withContext(Dispatchers.IO) {
         val series = db.seriesDao().get(chapter.seriesId) ?: return@withContext
-        partial(target(series, chapter)).deleteRecursively()
+        targets(series)[chapter.remoteId]?.let { delete(partial(it)) }
         Unit
     }
 
     suspend fun deletePartials() = withContext(Dispatchers.IO) {
-        root.walkBottomUp().filter { it.isDirectory && it.name.endsWith(PARTIAL) }.toList().forEach { it.deleteRecursively() }
+        roots.forEach { root -> root.walkBottomUp().filter { it.name.endsWith(PARTIAL) }.toList().forEach(::delete) }
     }
+
+    /** Lo que quede sin apuntar en la carpeta privada. En la compartida puede haber cosas que no son de la app: no se tocan. */
+    suspend fun deleteLeftovers() = withContext(Dispatchers.IO) { folder.privateDownloads.deleteRecursively() }
+
+    suspend fun usedBytes(): Long = withContext(Dispatchers.IO) { roots.sumOf { root -> root.walkBottomUp().filter { it.isFile }.sumOf { it.length() } } }
 
     private companion object {
         const val PARTIAL = ".part"

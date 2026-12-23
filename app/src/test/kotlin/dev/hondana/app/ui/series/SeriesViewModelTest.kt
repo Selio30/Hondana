@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.hondana.app.data.HondanaFolder
 import dev.hondana.app.data.PlainCipher
 import dev.hondana.app.data.SecretCipher
 import dev.hondana.app.data.ServerSettings
@@ -14,6 +15,7 @@ import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.MediaKind
 import dev.hondana.tracker.anilist.AniListTokenStore
+import java.io.File
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.launchIn
@@ -53,6 +55,7 @@ class SeriesViewModelTest {
                 appModule,
                 module {
                     single<SecretCipher> { PlainCipher() }
+                    single { HondanaFolder(File(context.filesDir, "Hondana"), File(context.filesDir, "privada")) { true } }
                     single { OkHttpClient.Builder().addInterceptor { answer.await(20, TimeUnit.SECONDS); throw UnknownHostException("sin red en las pruebas") }.build() }
                     single<HondanaDatabase> { Room.inMemoryDatabaseBuilder(context, HondanaDatabase::class.java).allowMainThreadQueries().build() }
                     single<AniListTokenStore> {

@@ -88,7 +88,8 @@ data class DownloadPrefs(
 @Serializable
 data class AutoBackupPrefs(
     /** Cada cuántas horas; 0 = desactivadas. */
-    val intervalHours: Int = 0,
+    val intervalHours: Int = 24,
+    /** Carpeta elegida con el selector de Android; null = «Hondana/Copias». */
     val folderUri: String? = null,
     val maxBackups: Int = 5,
     val lastBackupEpochMs: Long? = null,

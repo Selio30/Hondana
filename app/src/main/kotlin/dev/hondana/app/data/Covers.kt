@@ -24,7 +24,7 @@ class Covers(context: Context, private val db: HondanaDatabase) {
         }
         file.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         val previous = db.seriesDao().get(seriesId)?.customCover
-        db.seriesDao().setCustomCover(seriesId, file.toURI().toString())
+        db.seriesDao().setCustomCover(seriesId, file.imageUrl())
         previous?.let(::deleteFile)
     }
 

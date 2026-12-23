@@ -48,6 +48,7 @@ import dev.hondana.app.ui.feed.UpdatesScreen
 import dev.hondana.app.ui.library.LibraryScreen
 import dev.hondana.app.ui.reader.ReaderHost
 import dev.hondana.app.ui.series.SeriesScreen
+import dev.hondana.app.ui.settings.FolderIntro
 import dev.hondana.app.ui.settings.SettingsScreen
 import dev.hondana.app.ui.stats.StatsScreen
 import dev.hondana.core.database.HondanaDatabase
@@ -152,6 +153,7 @@ private fun HomeScreen(
         }
     }
     BackHandler(enabled = tab != HomeTab.LIBRARY) { tab = HomeTab.LIBRARY }
+    FolderIntro()
     Scaffold(
         bottomBar = {
             NavigationBar {

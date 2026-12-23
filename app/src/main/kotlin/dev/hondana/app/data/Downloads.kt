@@ -116,7 +116,7 @@ class DownloadRepository(
     suspend fun delete(chapters: List<ChapterEntity>) = withContext(Dispatchers.IO) {
         chapters.filter { it.sourceId != LocalLibrary.SOURCE_ID }.forEach { chapter ->
             cancel(chapter)
-            chapter.downloadedPath?.let { path -> File(path).let { if (it.isDirectory) it.deleteRecursively() else it.delete() } }
+            chapter.downloadedPath?.let { files.delete(File(it)) }
             db.chapterDao().setDownloadedPath(chapter.id, null)
         }
     }
@@ -182,13 +182,11 @@ class DownloadRepository(
     suspend fun deleteAll() {
         cancelAll()
         delete(db.chapterDao().downloaded())
-        withContext(Dispatchers.IO) { files.root.deleteRecursively() }
+        files.deleteLeftovers()
     }
 
     /** Espacio que ocupan las descargas, en bytes. */
-    suspend fun usedBytes(): Long = withContext(Dispatchers.IO) {
-        files.root.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
-    }
+    suspend fun usedBytes(): Long = files.usedBytes()
 
     companion object {
         /**

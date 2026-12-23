@@ -1,5 +1,6 @@
 package dev.hondana.app.di
 
+import android.content.ContentResolver
 import androidx.room.Room
 import dev.hondana.app.BuildConfig
 import dev.hondana.app.data.BookRepository
@@ -10,7 +11,7 @@ import dev.hondana.app.data.LibraryUpdates
 import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.LocalFolder
 import dev.hondana.app.data.ReadingTracker
-import dev.hondana.app.data.AutoBackup
+import dev.hondana.app.data.Backups
 import dev.hondana.app.data.Backup
 import dev.hondana.app.ui.feed.HistoryViewModel
 import dev.hondana.app.ui.feed.QuotesViewModel
@@ -50,6 +51,9 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 import dev.hondana.app.data.ChapterDownloader
+import dev.hondana.app.data.DownloadMover
+import dev.hondana.app.data.HondanaFolder
+import dev.hondana.app.data.MoveDownloadsWorker
 import dev.hondana.app.data.DownloadJobs
 import dev.hondana.app.data.DownloadNotices
 import dev.hondana.app.data.DownloadRunner
@@ -91,9 +95,15 @@ val appModule = module {
     single { LocalFolder(androidContext(), get()) }
     single { ReadingTracker(get<HondanaDatabase>().readingLogDao(), get()) }
     single { Backup(androidContext(), get(), get()) }
-    single { AutoBackup(androidContext(), get(), get()) }
+    single { Backups(androidContext(), get(), get(), get()) }
     single { MangaFinder(get(), get()) }
-    single { ChapterDownloader(androidContext(), get(), get(), get(), get()) }
+    single<ContentResolver> { androidContext().contentResolver }
+    single { HondanaFolder(androidContext()) }
+    single { ChapterDownloader(get(), get(), get(), get(), get()) }
+    single {
+        val context = androidContext()
+        DownloadMover(get(), get(), get(), enqueue = { MoveDownloadsWorker.enqueue(context) })
+    }
     single {
         val settings = get<SettingsRepository>()
         val sources = get<SourceManager>()

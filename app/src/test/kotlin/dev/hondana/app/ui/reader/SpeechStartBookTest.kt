@@ -20,9 +20,6 @@ import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.util.mediatype.MediaType
 import org.robolectric.annotation.Config
-import java.io.File
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 /** [SpeechStart] con un EPUB de verdad: los párrafos son los que entrega Readium al motor de voz. */
 @RunWith(AndroidJUnit4::class)
@@ -37,34 +34,10 @@ class SpeechStartBookTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val http = OkHttpClient()
         val books = BookRepository(context, http, SourceManager(SettingsRepository(context, PlainCipher()), http))
-        book = runBlocking { books.open(epub(chapters = 2, paragraphs = 6)) }
+        book = runBlocking { books.open(sampleEpub(folder.newFile("libro.epub"), chapters = 2, paragraphs = 6)) }
     }
 
     @After fun tearDown() = book.close()
-
-    private fun epub(chapters: Int, paragraphs: Int): File {
-        val ids = (1..chapters).map { "c$it" }
-        val entries = buildMap {
-            put("mimetype", "application/epub+zip")
-            put(
-                "META-INF/container.xml",
-                """<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/libro.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""",
-            )
-            put(
-                "OEBPS/libro.opf",
-                """<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">prueba</dc:identifier><dc:title>Prueba</dc:title><dc:language>es</dc:language></metadata><manifest>${ids.joinToString("") { """<item id="$it" href="$it.xhtml" media-type="application/xhtml+xml"/>""" }}</manifest><spine>${ids.joinToString("") { """<itemref idref="$it"/>""" }}</spine></package>""",
-            )
-            ids.forEachIndexed { i, id ->
-                val body = (1..paragraphs).joinToString("") { p -> "<p>Capítulo ${i + 1},\n  <em>párrafo</em> $p.</p>" }
-                put("OEBPS/$id.xhtml", """<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>$id</title></head><body>$body</body></html>""")
-            }
-        }
-        return folder.newFile("libro.epub").apply {
-            ZipOutputStream(outputStream()).use { zip ->
-                entries.forEach { (name, text) -> zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()); zip.closeEntry() }
-            }
-        }
-    }
 
     private fun at(chapter: Int, text: String? = null, progression: Double? = null) = Locator(
         href = book.readingOrder[chapter - 1].url(),

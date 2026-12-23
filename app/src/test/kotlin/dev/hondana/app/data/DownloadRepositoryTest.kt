@@ -8,6 +8,7 @@ import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.MediaKind
+import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -15,7 +16,9 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.IOException
@@ -23,6 +26,8 @@ import java.io.IOException
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], application = android.app.Application::class)
 class DownloadRepositoryTest {
+
+    @get:Rule val tmp = TemporaryFolder()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val settings = SettingsRepository(context, PlainCipher())
@@ -39,7 +44,7 @@ class DownloadRepositoryTest {
         val runner = DownloadRunner(db.downloadQueueDao(), maxConcurrent = { 1 }, isPaused = { settings.downloadsPaused.first() }, retryDelayMs = 1) { id, _ -> download(id) }
         val http = OkHttpClient()
         val sources = SourceManager(settings, http)
-        val files = ChapterDownloader(context, db, sources, BookRepository(context, http, sources), http)
+        val files = ChapterDownloader(HondanaFolder(File(tmp.root, "Hondana"), File(tmp.root, "privada")) { true }, db, sources, BookRepository(context, http, sources), http)
         return DownloadRepository(db, settings, files, runner, jobs, DownloadNotices(context)) to runner
     }
 

@@ -1,5 +1,8 @@
 package dev.hondana.app
 
+import dev.hondana.app.data.Backups
+import dev.hondana.app.data.DownloadMover
+import dev.hondana.app.data.HondanaFolder
 import dev.hondana.app.data.LibraryRepository
 import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.database.cover
@@ -8,7 +11,6 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import dev.hondana.app.data.AutoBackup
 import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.LibraryUpdates
 import dev.hondana.app.data.LocalFolder
@@ -19,6 +21,7 @@ import dev.hondana.app.widget.ContinueWidget
 import dev.hondana.core.database.HondanaDatabase
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -54,7 +57,14 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
         get<AppUpdater>().checkDaily()
         // Copias de seguridad automáticas programadas.
         get<CoroutineScope>().launch {
-            get<SettingsRepository>().autoBackup.distinctUntilChanged().collect { get<AutoBackup>().schedule(it) }
+            get<SettingsRepository>().autoBackup.distinctUntilChanged().collect { get<Backups>().schedule(it) }
+        }
+        // Carpeta «Hondana»: al abrir la app y en cuanto se da el permiso.
+        get<CoroutineScope>().launch {
+            get<HondanaFolder>().access.filter { it }.collect {
+                runCatchingCancellable { get<DownloadMover>().start() }
+                runCatchingCancellable { get<Backups>().saveFirst() }
+            }
         }
         // «Solo wifi» se aplica también a lo que ya está en la cola.
         get<CoroutineScope>().launch {

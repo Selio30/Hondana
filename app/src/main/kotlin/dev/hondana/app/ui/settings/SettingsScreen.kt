@@ -66,8 +66,8 @@ internal enum class SettingsSection(
     LIBRARY("Biblioteca", "Columnas, pestañas, gestos y capítulos nuevos", Icons.Default.CollectionsBookmark, BadgeTone.PRIMARY, "biblioteca columnas pestanas swipe gesto inicio novedades wifi suwayomi kavita duplicados"),
     READER("Lector", "Manga y novela ligera", Icons.AutoMirrored.Filled.MenuBook, BadgeTone.PRIMARY, "lector manga novela epub fuente e-ink diccionario orientacion brillo"),
     SERVERS("Servidores y seguimiento", "Kavita, Suwayomi, MyAnimeList y AniList", Icons.Default.Cloud, BadgeTone.SECONDARY, "kavita suwayomi servidor url api key mal myanimelist anilist login"),
-    DOWNLOADS("Descargas", "Wi-Fi, automáticas, limpieza y espacio", Icons.Default.Download, BadgeTone.SECONDARY, "descargas wifi borrar espacio cache limite concurrencia"),
-    DATA("Datos y copias", "Carpeta del móvil y copias de seguridad", Icons.Default.Storage, BadgeTone.SECONDARY, "copia backup restaurar carpeta local pdf cbz epub"),
+    DOWNLOADS("Descargas", "Wi-Fi, automáticas, carpeta y espacio", Icons.Default.Download, BadgeTone.SECONDARY, "descargas wifi borrar espacio cache limite concurrencia"),
+    DATA("Datos y copias", "Copias de seguridad e importar libros", Icons.Default.Storage, BadgeTone.SECONDARY, "copia backup restaurar carpeta local pdf cbz epub"),
     SECURITY("Seguridad", "Bloqueo con huella o PIN", Icons.Default.Security, BadgeTone.NEUTRAL, "seguridad bloqueo huella pin recientes capturas"),
     ABOUT("Acerca de Hondana", "Versión, actualizaciones e informe de fallos", Icons.Default.Info, BadgeTone.NEUTRAL, "version actualizar novedades github fallo error informe acerca"),
 }
@@ -90,7 +90,7 @@ private fun SettingsSection.summary(state: SettingsState): String = when (this) 
         state.downloadsBytes?.let { stringResource(R.string.x_usados, formatBytes(it)) },
         stringResource(if (state.downloads.onlyWifi) R.string.solo_con_wi_fi else R.string.con_cualquier_red),
     ).joinToString(" · ")
-    SettingsSection.DATA -> stringResource(if (state.autoBackup.intervalHours > 0) R.string.copias_automaticas_activadas else R.string.sin_copias_automaticas)
+    SettingsSection.DATA -> stringResource(if (state.autoBackup.intervalHours > 0 && state.canBackUp) R.string.copias_automaticas_activadas else R.string.sin_copias_automaticas)
     SettingsSection.SECURITY -> stringResource(if (state.security.lock) R.string.bloqueo_activado else R.string.sin_bloqueo)
     SettingsSection.ABOUT -> stringResource(R.string.version_x, BuildConfig.VERSION_NAME)
     else -> subtitle

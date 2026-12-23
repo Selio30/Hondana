@@ -1,5 +1,6 @@
 package dev.hondana.app
 
+import dev.hondana.app.data.HondanaFolder
 import dev.hondana.core.model.runCatchingCancellable
 import android.Manifest
 import android.content.Intent
@@ -76,6 +77,7 @@ class MainActivity : FragmentActivity() {
     private val settings: SettingsRepository by inject()
     private val progress: ProgressRepository by inject()
     private val downloads: DownloadRepository by inject()
+    private val folder: HondanaFolder by inject()
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private var security = SecurityPrefs()
 
@@ -167,6 +169,7 @@ class MainActivity : FragmentActivity() {
     /** Android solo deja arrancar las descargas con la app a la vista: aquí ya lo está. */
     override fun onResume() {
         super.onResume()
+        folder.refresh() // al volver de los ajustes de Android puede haber cambiado el permiso
         lifecycleScope.launch { runCatchingCancellable { downloads.resume() } }
     }
 
