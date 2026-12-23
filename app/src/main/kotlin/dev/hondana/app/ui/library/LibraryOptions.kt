@@ -82,7 +82,7 @@ internal fun LibraryOptionsSheet(
     onDismiss: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    HondanaSheet(onDismiss, skipHalf = true) {
+    HondanaSheet(onDismiss) {
         PrimaryTabRow(tab, containerColor = Color.Transparent) {
             listOf(R.string.filtros, R.string.orden, R.string.vista).forEachIndexed { i, label ->
                 Tab(tab == i, { tab = i }, text = { Text(stringResource(label), maxLines = 1) })

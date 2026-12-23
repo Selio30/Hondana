@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -74,7 +73,7 @@ internal fun ReaderSettingsSheet(
     var tab by remember { mutableIntStateOf(0) }
     val tabs = listOf(stringResource(R.string.modo_de_lectura), stringResource(R.string.general), stringResource(R.string.filtro_de_color))
 
-    HondanaSheet(onDismiss) {
+    HondanaSheet(onDismiss, lowered = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             PrimaryTabRow(selectedTabIndex = tab) {
                 tabs.forEachIndexed { i, title ->
@@ -84,7 +83,6 @@ internal fun ReaderSettingsSheet(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 520.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
