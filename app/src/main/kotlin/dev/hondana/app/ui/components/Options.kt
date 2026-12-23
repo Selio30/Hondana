@@ -74,9 +74,12 @@ internal class OptionScope {
 /**
  * Opciones relacionadas, como en los ajustes de Android: cada una en su ficha, juntas y con las esquinas de fuera
  * redondeadas.
+ *
+ * Es `inline` para que las filas que dependen de otra salgan y se vayan al momento: si no, Compose repite solo [content] y
+ * el grupo no se entera de que ahora hay más o menos filas.
  */
 @Composable
-internal fun OptionGroup(title: String? = null, modifier: Modifier = Modifier, content: @Composable OptionScope.() -> Unit) {
+internal inline fun OptionGroup(title: String? = null, modifier: Modifier = Modifier, content: @Composable OptionScope.() -> Unit) {
     val scope = OptionScope()
     scope.content()
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
