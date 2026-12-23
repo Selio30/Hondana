@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.database.SeriesNews
 import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
@@ -12,6 +13,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 
 class LibraryRepository(
@@ -20,10 +22,17 @@ class LibraryRepository(
     private val settings: SettingsRepository,
     private val covers: VolumeCovers? = null,
 ) {
+    private val hidden = HiddenSeries(db, settings)
 
     fun observeLibrary(): Flow<List<SeriesWithUnread>> = db.seriesDao().observeLibrary()
 
-    fun observeContinueReading(): Flow<List<SeriesEntity>> = db.seriesDao().observeContinueReading()
+    /** Lo último que se está leyendo, para la biblioteca y los widgets. */
+    fun observeContinueReading(limit: Int = 15): Flow<List<SeriesEntity>> =
+        combine(db.seriesDao().observeContinueReading(), hidden.ids) { series, hidden -> series.filterNot { it.id in hidden }.take(limit) }
+
+    /** Series con capítulos nuevos sin leer, para los widgets. */
+    fun observeNews(limit: Int): Flow<List<SeriesNews>> =
+        combine(db.seriesDao().observeNews(), hidden.ids) { news, hidden -> news.filterNot { it.series.id in hidden }.take(limit) }
 
     /** Descarga la biblioteca de todas las fuentes y la vuelca en Room. Devuelve los errores por fuente. */
     suspend fun refresh(): List<String> {

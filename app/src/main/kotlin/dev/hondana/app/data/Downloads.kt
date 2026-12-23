@@ -139,9 +139,9 @@ class DownloadRepository(
         state.progress[chapterId]?.let(DownloadState::Running) ?: error?.let(DownloadState::Failed) ?: DownloadState.Queued
 
     /** Cómo va la tanda, para el aviso. */
-    fun observeSummary(): Flow<DownloadSummary> = combine(queue.observeWithSeries(), runner.state) { items, state ->
+    fun observeSummary(): Flow<DownloadSummary> = combine(queue.observeWithSeries(), runner.state, HiddenSeries(db, settings).ids) { items, state, hidden ->
         val total = state.done + items.count { it.error == null }
-        val current = items.filter { it.chapter.id in state.progress }.joinToString("\n") { "${it.seriesTitle} · ${it.chapter.title}" }
+        val current = items.filter { it.chapter.id in state.progress && it.chapter.seriesId !in hidden }.joinToString("\n") { "${it.seriesTitle} · ${it.chapter.title}" }
         DownloadSummary(state.done, total, current, if (total == 0) 0f else (state.done + state.progress.values.sum()) / total)
     }
 

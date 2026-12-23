@@ -580,7 +580,7 @@
     <string name="completadas">Completadas</string>
     <string name="completadas_detalle">Las que ya has terminado. Al buscarlas sí salen.</string>
     <string name="mas_18">+18</string>
-    <string name="mas_18_detalle">Por su género, o si las marcas tú en «Estado».</string>
+    <string name="mas_18_detalle">Por su género, o si las marcas tú en «Estado». Tampoco salen en Novedades, Historial, avisos ni widgets.</string>
     <string name="ver_solo">Ver solo</string>
     <string name="con_descargas">Con descargas</string>
     <string name="favoritas">Favoritas</string>

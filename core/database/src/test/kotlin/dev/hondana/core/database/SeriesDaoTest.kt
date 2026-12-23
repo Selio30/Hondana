@@ -134,6 +134,20 @@ class SeriesDaoTest {
         return db.chapterDao().forSeries(series).first { it.remoteId == remoteId }.id
     }
 
+    @Test fun `una serie leída entera deja de salir en seguir leyendo hasta que llega otro capítulo`() = runTest {
+        val finished = dao.insert(series("kavita", "1", "Zombie 100"))
+        val reading = dao.insert(series("kavita", "2", "Mashle"))
+        val unknown = dao.insert(series("kavita", "3", "Sin capítulos aún"))
+        chapter(finished, "zombie 1", isRead = true, page = 40, locator = null)
+        chapter(reading, "mashle 1", isRead = true, page = 40, locator = null)
+        chapter(reading, "mashle 2", isRead = false, page = 0, locator = null)
+        dao.touchRead(unknown, 1_000); dao.touchRead(reading, 2_000); dao.touchRead(finished, 3_000)
+        assertEquals(listOf(reading, unknown), dao.observeContinueReading().first().map { it.id })
+
+        chapter(finished, "zombie 2", isRead = false, page = 0, locator = null)
+        assertEquals(listOf(finished, reading, unknown), dao.observeContinueReading().first().map { it.id })
+    }
+
     @Test fun `olvidar una serie la quita del historial, de seguir leyendo y de las estadísticas, pero no lo leído`() = runTest {
         val id = dao.insert(series("kavita", "1", "Shimoneta"))
         val other = dao.insert(series("kavita", "2", "Mashle"))

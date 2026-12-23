@@ -2,6 +2,7 @@ package dev.hondana.app.ui.feed
 
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
+import dev.hondana.app.data.HiddenSeries
 import dev.hondana.core.model.runCatchingCancellable
 import android.content.Intent
 import android.widget.Toast
@@ -54,6 +55,7 @@ import dev.hondana.core.database.HondanaDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,9 +67,10 @@ import dev.hondana.app.ui.components.groupedItemColors
 import dev.hondana.app.ui.components.groupedRow
 import androidx.compose.material.icons.filled.Search
 
-class QuotesViewModel(private val db: HondanaDatabase) : ViewModel() {
+class QuotesViewModel(private val db: HondanaDatabase, hidden: HiddenSeries) : ViewModel() {
     val all: StateFlow<List<AnnotationWithContext>?> =
-        db.annotationDao().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        combine(db.annotationDao().observeAll(), hidden.ids) { quotes, hidden -> quotes.filterNot { it.seriesId in hidden } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun delete(id: Long) = viewModelScope.launch { db.annotationDao().delete(id) }
 }

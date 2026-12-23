@@ -86,8 +86,8 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
         get<CoroutineScope>().launch { runCatchingCancellable { get<LocalFolder>().scan() } }
         // Los widgets se repintan cada vez que cambia lo último leído o hay capítulos nuevos.
         get<CoroutineScope>().launch {
-            val series = get<HondanaDatabase>().seriesDao()
-            combine(series.observeContinueReading(ContinueWidget.MAX_SERIES), series.observeNews(ContinueWidget.MAX_SERIES)) { reading, news ->
+            val library = get<LibraryRepository>()
+            combine(library.observeContinueReading(ContinueWidget.MAX_SERIES), library.observeNews(ContinueWidget.MAX_SERIES)) { reading, news ->
                 (reading.map { it to 0 } + news.map { it.series to it.news }).map { (s, count) -> listOf(s.id, s.title, s.cover, count) }
             }
                 .distinctUntilChanged()

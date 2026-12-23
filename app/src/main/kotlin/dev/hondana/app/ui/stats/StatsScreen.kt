@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import dev.hondana.app.data.HiddenSeries
 import dev.hondana.app.data.ReadingStats
 import dev.hondana.app.data.StatsSummary
 import dev.hondana.core.database.HondanaDatabase
@@ -67,13 +68,14 @@ import dev.hondana.core.database.cover
 
 data class StatsUi(val summary: StatsSummary, val series: Map<Long, SeriesEntity>, val chaptersRead: Int, val librarySize: Int)
 
-class StatsViewModel(db: HondanaDatabase) : ViewModel() {
+class StatsViewModel(db: HondanaDatabase, hidden: HiddenSeries) : ViewModel() {
     val state: StateFlow<StatsUi?> = combine(
         db.readingLogDao().observeAll(),
         db.seriesDao().observeLibrary(),
         db.chapterDao().observeReadCount(),
-    ) { logs, library, read ->
-        StatsUi(ReadingStats.summarize(logs, LocalDate.now()), library.associate { it.series.id to it.series }, read, library.size)
+        hidden.ids,
+    ) { logs, library, read, hidden ->
+        StatsUi(ReadingStats.summarize(logs, LocalDate.now(), hidden = hidden), library.associate { it.series.id to it.series }, read, library.size)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 

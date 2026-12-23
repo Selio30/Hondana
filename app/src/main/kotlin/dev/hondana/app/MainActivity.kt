@@ -1,6 +1,7 @@
 package dev.hondana.app
 
 import dev.hondana.app.data.HondanaFolder
+import dev.hondana.app.data.LibraryRepository
 import dev.hondana.core.model.runCatchingCancellable
 import android.Manifest
 import android.content.Intent
@@ -73,6 +74,7 @@ class MainActivity : FragmentActivity() {
     private val aniListLogin: AniListLoginCoordinator by inject()
     private val local: LocalLibrary by inject()
     private val db: HondanaDatabase by inject()
+    private val library: LibraryRepository by inject()
     private val sharedText: SharedText by inject()
     private val settings: SettingsRepository by inject()
     private val progress: ProgressRepository by inject()
@@ -118,7 +120,7 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null && !hasDeepLink) {
             lifecycleScope.launch {
                 if (settings.app.first().openLastOnStart) {
-                    db.seriesDao().observeContinueReading(1).first().firstOrNull()?.let { latest ->
+                    library.observeContinueReading(1).first().firstOrNull()?.let { latest ->
                         OpenRequests.continueSeries(db, latest.id)
                     }
                 }

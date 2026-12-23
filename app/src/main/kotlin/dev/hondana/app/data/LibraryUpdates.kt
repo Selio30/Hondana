@@ -138,7 +138,8 @@ class LibraryUpdates(
                 }
             }
         }.awaitAll()
-        val fresh = targets.zip(results).mapNotNull { (s, r) -> r.getOrNull()?.takeIf { it.isNotEmpty() }?.let { NewChapters(s, it) } }
+        val hidden = HiddenSeries(db, settings).ids.first() // se buscan y se descargan igual, pero no se avisa
+        val fresh = targets.zip(results).mapNotNull { (s, r) -> r.getOrNull()?.takeIf { it.isNotEmpty() && s.id !in hidden }?.let { NewChapters(s, it) } }
         Outcome(fresh, results.count { it.isFailure }, targets.size, downloading = autoDownload)
     }
 
