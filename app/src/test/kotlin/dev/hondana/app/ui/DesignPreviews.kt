@@ -458,7 +458,7 @@ class DesignPreviews {
 
     @Test fun acerca() = shoot("acerca") { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "ABOUT") }
 
-    @Test fun mas() = shoot("mas") { MoreScreen(onDownloads = {}, onQuotes = {}, onStats = {}, onSettings = {}, update = null, onUpdate = {}) }
+    @Test fun mas() = shoot("mas") { MoreScreen(onDownloads = {}, onQuotes = {}, onStats = {}, onSettings = {}, update = null, badKey = false, onUpdate = {}) }
 
     @Test fun seguimiento() {
         val vm = get().get<SeriesViewModel> { parametersOf(series) }

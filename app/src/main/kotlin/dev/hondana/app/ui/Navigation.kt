@@ -1,5 +1,7 @@
 package dev.hondana.app.ui
 
+import androidx.lifecycle.Lifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
@@ -119,8 +121,12 @@ object OpenRequests {
     /** Obra que buscar para añadirla: se ha compartido desde otra app. */
     val find = MutableStateFlow<FinderRoute?>(null)
 
-    /** Abre la serie por el capítulo que toca leer. Devuelve false si aún no se conocen sus capítulos. */
-    suspend fun continueSeries(db: HondanaDatabase, seriesId: Long): Boolean {
+    /**
+     * Abre la serie por el capítulo que toca leer. Devuelve false si aún no se conocen sus capítulos. [catchUp] trae antes lo que se
+     * haya leído en la web del servidor.
+     */
+    suspend fun continueSeries(db: HondanaDatabase, seriesId: Long, catchUp: suspend (seriesId: Long) -> Unit = {}): Boolean {
+        catchUp(seriesId)
         val chapter = db.chapterDao().forSeries(seriesId).nextToRead() ?: return false
         reader.value = seriesId to chapter.id
         return true
@@ -215,6 +221,7 @@ private fun HomeScreen(
                             onStats = onOpenStats,
                             onSettings = onOpenSettings,
                             update = (update as? UpdateState.Available)?.release?.version,
+                            badKey = (update as? UpdateState.Failed)?.badKey == true,
                             onUpdate = onOpenUpdate,
                         )
                     }
@@ -222,6 +229,14 @@ private fun HomeScreen(
             }
         }
     }
+}
+
+/**
+ * Cambia de pantalla solo si esta es la que se está viendo. Mientras dura la animación, la que se va sigue recibiendo toques: dos
+ * seguidos en «volver» quitarían también la de debajo y dejarían la app en blanco, y dos en una serie la abrirían dos veces.
+ */
+internal fun NavBackStackEntry.go(action: () -> Unit) {
+    if (lifecycle.currentState == Lifecycle.State.RESUMED) action()
 }
 
 /** Lo que duran los cambios de pantalla. */
@@ -243,6 +258,10 @@ fun HondanaNavHost() {
             OpenRequests.downloads.value = false
             nav.navigate(DownloadsRoute) { launchSingleTop = true }
         }
+    }
+    LaunchedEffect(nav) {
+        // La pestaña la abre el inicio (ver HomeScreen): aquí se vuelve a él, que puede haber otra pantalla encima.
+        OpenRequests.tab.filterNotNull().collect { nav.popBackStack<LibraryRoute>(inclusive = false) }
     }
     LaunchedEffect(nav) {
         OpenRequests.series.filterNotNull().collect { seriesId ->
@@ -273,50 +292,50 @@ fun HondanaNavHost() {
             popEnterTransition = { EnterTransition.None },
             popExitTransition = { fadeOut(tween(NAV_MS)) + slideOutHorizontally(tween(NAV_MS)) { it / 12 } },
         ) {
-            composable<LibraryRoute> {
+            composable<LibraryRoute> { entry ->
                 TravelingCovers(this) {
                     HomeScreen(
-                        onOpenSeries = { nav.navigate(SeriesRoute(it)) },
-                        onRead = { seriesId, chapterId -> nav.navigate(ReaderRoute(seriesId, chapterId)) },
-                        onOpenDownloads = { nav.navigate(DownloadsRoute) },
-                        onOpenSettings = { nav.navigate(SettingsRoute()) },
-                        onOpenUpdate = { nav.navigate(SettingsRoute(SettingsSection.ABOUT.name)) },
-                        onOpenQuotes = { nav.navigate(QuotesRoute) },
-                        onOpenStats = { nav.navigate(StatsRoute) },
-                        onFind = { nav.navigate(FinderRoute(it)) },
+                        onOpenSeries = { entry.go { nav.navigate(SeriesRoute(it)) } },
+                        onRead = { seriesId, chapterId -> entry.go { nav.navigate(ReaderRoute(seriesId, chapterId)) } },
+                        onOpenDownloads = { entry.go { nav.navigate(DownloadsRoute) } },
+                        onOpenSettings = { entry.go { nav.navigate(SettingsRoute()) } },
+                        onOpenUpdate = { entry.go { nav.navigate(SettingsRoute(SettingsSection.ABOUT.name)) } },
+                        onOpenQuotes = { entry.go { nav.navigate(QuotesRoute) } },
+                        onOpenStats = { entry.go { nav.navigate(StatsRoute) } },
+                        onFind = { entry.go { nav.navigate(FinderRoute(it)) } },
                     )
                 }
             }
             composable<FinderRoute> { entry ->
                 FinderScreen(
                     request = entry.toRoute<FinderRoute>(),
-                    onBack = nav::popBackStack,
-                    onOpenSettings = { nav.navigate(SettingsRoute()) },
+                    onBack = { entry.go { nav.popBackStack() } },
+                    onOpenSettings = { entry.go { nav.navigate(SettingsRoute()) } },
                 )
             }
-            composable<DownloadsRoute> { DownloadsScreen(onBack = nav::popBackStack) }
-            composable<QuotesRoute> {
-                QuotesScreen(onBack = nav::popBackStack, onOpen = { seriesId, chapterId, annotationId ->
-                    nav.navigate(ReaderRoute(seriesId, chapterId, annotationId = annotationId))
+            composable<DownloadsRoute> { entry -> DownloadsScreen(onBack = { entry.go { nav.popBackStack() } }) }
+            composable<QuotesRoute> { entry ->
+                QuotesScreen(onBack = { entry.go { nav.popBackStack() } }, onOpen = { seriesId, chapterId, annotationId ->
+                    entry.go { nav.navigate(ReaderRoute(seriesId, chapterId, annotationId = annotationId)) }
                 })
             }
-            composable<StatsRoute> { StatsScreen(onBack = nav::popBackStack) }
+            composable<StatsRoute> { entry -> StatsScreen(onBack = { entry.go { nav.popBackStack() } }) }
             composable<SettingsRoute> { entry ->
                 SettingsScreen(
-                    onBack = nav::popBackStack,
-                    onLinkLibrary = { nav.navigate(LinkLibraryRoute) },
+                    onBack = { entry.go { nav.popBackStack() } },
+                    onLinkLibrary = { entry.go { nav.navigate(LinkLibraryRoute) } },
                     initialSection = entry.toRoute<SettingsRoute>().section,
                 )
             }
-            composable<LinkLibraryRoute> { LinkLibraryScreen(onBack = nav::popBackStack) }
+            composable<LinkLibraryRoute> { entry -> LinkLibraryScreen(onBack = { entry.go { nav.popBackStack() } }) }
             // Sin deslizarse: lo que se mueve es la portada, de la biblioteca a su sitio en la ficha.
             composable<SeriesRoute>(enterTransition = { fadeIn(tween(NAV_MS)) }, popExitTransition = { fadeOut(tween(NAV_MS)) }) { entry ->
                 val route = entry.toRoute<SeriesRoute>()
                 TravelingCovers(this) {
                     SeriesScreen(
                         seriesId = route.seriesId,
-                        onBack = nav::popBackStack,
-                        onRead = { chapterId, autoSpeak -> nav.navigate(ReaderRoute(route.seriesId, chapterId, autoSpeak)) },
+                        onBack = { entry.go { nav.popBackStack() } },
+                        onRead = { chapterId, autoSpeak -> entry.go { nav.navigate(ReaderRoute(route.seriesId, chapterId, autoSpeak)) } },
                         onGenreClick = { genre ->
                             OpenRequests.genre.value = genre
                             OpenRequests.tab.value = HomeTab.LIBRARY
@@ -332,17 +351,17 @@ fun HondanaNavHost() {
                     chapterId = route.chapterId,
                     autoSpeak = route.autoSpeak,
                     annotationId = route.annotationId,
-                    onBack = nav::popBackStack,
+                    onBack = { entry.go { nav.popBackStack() } },
                     onOpenChapter = { chapterId ->
-                        nav.navigate(ReaderRoute(route.seriesId, chapterId)) {
-                            popUpTo<ReaderRoute> { inclusive = true }
-                        }
+                        entry.go { nav.navigate(ReaderRoute(route.seriesId, chapterId)) { popUpTo<ReaderRoute> { inclusive = true } } }
                     },
                     onOpenSeries = {
                         // Si se llegó desde la ficha, se vuelve a ella; si no (Seguir leyendo, widget…), se abre.
                         val fromSeries = nav.previousBackStackEntry?.destination?.hasRoute<SeriesRoute>() == true
-                        if (fromSeries) nav.popBackStack()
-                        else nav.navigate(SeriesRoute(route.seriesId)) { popUpTo<ReaderRoute> { inclusive = true } }
+                        entry.go {
+                            if (fromSeries) nav.popBackStack()
+                            else nav.navigate(SeriesRoute(route.seriesId)) { popUpTo<ReaderRoute> { inclusive = true } }
+                        }
                     },
                 )
             }
