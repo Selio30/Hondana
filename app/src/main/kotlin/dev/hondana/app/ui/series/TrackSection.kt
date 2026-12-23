@@ -2,6 +2,7 @@ package dev.hondana.app.ui.series
 
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Checkbox
 import androidx.compose.ui.semantics.Role
@@ -280,7 +281,10 @@ private fun Figure(label: String, value: String, total: Int?, modifier: Modifier
             Text(value, style = MaterialTheme.typography.headlineMedium)
             if (total != null) Text(" / $total", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Default.Edit, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        }
     }
 }
 
