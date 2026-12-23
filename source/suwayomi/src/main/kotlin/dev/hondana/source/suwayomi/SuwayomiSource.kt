@@ -10,6 +10,7 @@ import dev.hondana.core.model.ReadingProgress
 import dev.hondana.core.model.RemoteKey
 import dev.hondana.core.model.Series
 import dev.hondana.core.model.SourceType
+import dev.hondana.core.model.withoutHtml
 import dev.hondana.core.network.HondanaJson
 import dev.hondana.core.network.normalizeBaseUrl
 import dev.hondana.source.api.MediaSource
@@ -25,6 +26,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -300,7 +302,7 @@ class SuwayomiSource(
         title = title,
         kind = MediaKind.MANGA,
         coverUrl = thumbnailUrl?.let(::absolute),
-        summary = description,
+        summary = description?.withoutHtml()?.ifEmpty { null },
         authors = listOfNotNull(author, artist).distinct(),
         genres = genre,
         status = when (status) {
@@ -339,17 +341,17 @@ class SuwayomiSource(
             http.newCall(request).execute().use { response ->
                 if (response.code == 401) throw SourceAuthException("Credenciales de Suwayomi no válidas")
                 if (!response.isSuccessful) throw IOException("Suwayomi HTTP ${response.code}")
-                val parsed = HondanaJson.decodeFromString(
-                    GraphQlResponse.serializer(serializer),
-                    response.body!!.string(),
-                )
+                val parsed = HondanaJson.decodeFromString(GraphQlResponse.serializer(), response.body!!.string())
+                // Los errores, antes que los datos: con la sesión caducada los datos llegan a medias y no se podrían ni leer.
                 parsed.errors?.takeIf { it.isNotEmpty() }?.let { errors ->
                     if (errors.any { it.message.contains("Unauthorized", ignoreCase = true) }) {
                         throw SourceAuthException("Suwayomi: no autorizado")
                     }
-                    throw IOException("Suwayomi GraphQL: ${errors.joinToString { it.message }}")
+                    // Detrás de la primera línea viene la traza de Java del servidor.
+                    throw IOException("Suwayomi: ${errors.first().message.lineSequence().first().substringAfter("Exception: ").trim()}")
                 }
-                parsed.data ?: throw IOException("Suwayomi GraphQL: respuesta vacía")
+                val data = parsed.data?.takeIf { it !is JsonNull } ?: throw IOException("Suwayomi: respuesta vacía")
+                HondanaJson.decodeFromJsonElement(serializer, data)
             }
         }
 
@@ -366,7 +368,7 @@ class SuwayomiSource(
 internal data class GraphQlRequest(val query: String, val variables: JsonObject)
 
 @Serializable
-internal data class GraphQlResponse<T>(val data: T? = null, val errors: List<GraphQlError>? = null)
+internal data class GraphQlResponse(val data: JsonElement? = null, val errors: List<GraphQlError>? = null)
 
 @Serializable
 internal data class GraphQlError(val message: String)

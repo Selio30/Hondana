@@ -65,4 +65,13 @@ class LocalNetworkTest {
         val response = viaProxy().newCall(Request.Builder().url("http://nas.lan/api").build()).execute()
         assertEquals("ok", response.body!!.string())
     }
+
+    @Test fun baseUrls() {
+        assertEquals("https://kavita.casa.com", normalizeBaseUrl(" https://Kavita.Casa.com:443/ "))
+        assertEquals("https://casa.com/kavita", normalizeBaseUrl("casa.com/kavita/"))
+        assertEquals("http://192.168.1.10:5000", normalizeBaseUrl("192.168.1.10:5000"))
+        assertEquals("http://nas.lan", normalizeBaseUrl("http://nas.lan"))
+        listOf("https://kavita. casa", "https://kavita..casa", "https://kavita.casa:50x0", "https://").forEach { assertFalse(it, isValidBaseUrl(it)) }
+        listOf("https://kavita.casa", "kavita.casa.com", "10.0.0.2:5000").forEach { assertTrue(it, isValidBaseUrl(it)) }
+    }
 }

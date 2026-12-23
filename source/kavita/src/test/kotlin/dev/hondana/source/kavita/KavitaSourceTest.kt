@@ -2,6 +2,7 @@ package dev.hondana.source.kavita
 
 import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.RemoteKey
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -122,5 +123,71 @@ class KavitaSourceTest {
     @Test fun `cabecera de paginacion`() {
         assertTrue(KavitaSource.hasNextPage("""{"totalPages":3}""", 1, 50))
         assertFalse(KavitaSource.hasNextPage("""{"totalPages":3}""", 3, 50))
+    }
+
+    /** Kavita de pega que siempre deja entrar y contesta con [answers] según el principio de la dirección. */
+    private fun kavita(vararg answers: Pair<String, String>): KavitaSource {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                if (path.startsWith("/api/Plugin")) return MockResponse().setBody("""{"token":"jwt"}""").setBodyDelay(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+                return answers.firstOrNull { path.startsWith("/api/" + it.first) }?.let { MockResponse().setBody(it.second) } ?: MockResponse().setResponseCode(404)
+            }
+        }
+        return KavitaSource(KavitaConfig("k1", "Kavita", server.url("/").toString(), "key"), OkHttpClient())
+    }
+
+    @Test fun `los tomos sin título dicen cuál son, y el tomo 0 es un tomo`() = runTest {
+        fun chapter(id: Int, title: String, name: String = "", number: String = "-100000", extra: String = "") =
+            """{"id":$id,"title":"$title","titleName":"$name","minNumber":$number,"pages":10,"files":[{"format":1}]$extra}"""
+        val source = kavita("Series/volumes" to """[
+            {"id":1,"name":"-100000","minNumber":-100000,"chapters":[${chapter(1, "12", number = "12")},${chapter(2, "-100000", "Extra de verano")}]},
+            {"id":2,"name":"0","minNumber":0,"chapters":[${chapter(3, "-100000")}]},
+            {"id":3,"name":"3","minNumber":3,"chapters":[${chapter(4, "-100000", extra = ""","createdUtc":"2024-01-02T03:04:05.123"""")}]}]""")
+        val chapters = source.getChapters(RemoteKey("k1", "1/10"))
+        assertEquals(listOf("12", "Extra de verano", "Volumen 0", "Volumen 3"), chapters.map { it.title })
+        assertEquals(listOf(null, null, 0f, 3f), chapters.map { it.volume })
+        assertEquals(java.time.Instant.parse("2024-01-02T03:04:05.123Z").toEpochMilli(), chapters.last().uploadedAtEpochMs)
+        assertEquals(null, "0001-01-01T00:00:00".toEpochMs())
+    }
+
+    @Test fun `la página por la que se va es la misma en la web y en la app`() = runTest {
+        fun chapter(id: Int, read: Int, format: Int = 1) = """{"id":$id,"title":"$id","minNumber":$id,"pages":20,"pagesRead":$read,"files":[{"format":$format}]}"""
+        val source = kavita(
+            "Series/volumes" to """[{"id":1,"name":"-100000","minNumber":-100000,"chapters":[${chapter(1, 0)},${chapter(2, 9)},${chapter(3, 20)},${chapter(4, 9, format = 3)}]}]""",
+            "Reader/progress" to "true",
+        )
+        val chapters = source.getChapters(RemoteKey("k1", "1/10"))
+        // La web en la página 10 guarda un 9. En un libro el 9 es su archivo, y se queda igual.
+        assertEquals(listOf(0 to false, 10 to false, 20 to true, 9 to false), chapters.map { it.lastPageRead to it.isRead })
+        suspend fun sent(chapter: dev.hondana.core.model.Chapter, page: Int, completed: Boolean = false): String {
+            source.updateProgress(chapter, dev.hondana.core.model.ReadingProgress(chapter.key, page, completed))
+            while (true) server.takeRequest().let { if (it.path!!.startsWith("/api/Reader/progress")) return it.body.readUtf8() }
+        }
+        assertTrue(sent(chapters[1], page = 10).contains("\"pageNum\":9"))
+        assertTrue("sin empezar", sent(chapters[1], page = 0).contains("\"pageNum\":0"))
+        assertTrue(sent(chapters[1], page = 20, completed = true).contains("\"pageNum\":20"))
+        assertTrue(sent(chapters[3], page = 9).contains("\"pageNum\":9"))
+    }
+
+    @Test fun `la sinopsis llega sin etiquetas`() = runTest {
+        val source = kavita("Series/metadata" to """{"summary":"<p>Un mago &amp; un dragón.</p>"}""", "Series/10" to """{"id":10,"name":"X","libraryId":1}""", "Library" to "[]")
+        assertEquals("Un mago & un dragón.", source.getSeriesDetail(RemoteKey("k1", "1/10")).summary)
+    }
+
+    @Test fun `muchas peticiones a la vez no se quedan esperando la sesión para siempre`() {
+        val source = kavita("Series/volumes" to "[]")
+        kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeout(10_000) {
+                (1..12).map { id -> async(kotlinx.coroutines.Dispatchers.IO) { source.getChapters(RemoteKey("k1", "1/$id")) } }.forEach { it.await() }
+            }
+        }
+    }
+
+    @Test fun `la sesión se renueva antes de caducar`() {
+        fun token(exp: Long) = "x." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("""{"exp":$exp}""".toByteArray()) + ".y"
+        assertTrue(token(1_000).expiresSoon(nowMs = 900_000))
+        assertFalse(token(1_000).expiresSoon(nowMs = 0))
+        assertFalse("si no se entiende, se usa", "jwt".expiresSoon())
     }
 }
