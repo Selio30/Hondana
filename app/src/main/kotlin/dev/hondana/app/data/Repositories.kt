@@ -1,5 +1,6 @@
 package dev.hondana.app.data
 
+import androidx.room.withTransaction
 import dev.hondana.core.database.SeriesNews
 import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.database.ChapterEntity
@@ -158,11 +159,12 @@ class SeriesRepository(
     suspend fun setReadingMode(seriesId: Long, mode: ReadingMode?) = db.seriesDao().setReadingMode(seriesId, mode)
 
     suspend fun setRead(chapters: List<ChapterEntity>, read: Boolean) {
-        db.chapterDao().setRead(chapters.map { it.id }, read)
-        chapters.forEach { ch ->
-            val pages = if (read) ch.pageCount ?: ch.lastPageRead else 0
-            progress.enqueue(ch, pages, read)
+        // A la vez: si la ficha se actualizara entre una cosa y la otra, volvería a poner lo que aún dice el servidor.
+        db.withTransaction {
+            db.chapterDao().setRead(chapters.map { it.id }, read)
+            progress.enqueue(chapters, read) { ch -> if (read) ch.pageCount ?: ch.lastPageRead else 0 }
         }
+        progress.schedule()
         chapters.mapTo(HashSet()) { it.seriesId }.forEach { covers?.refresh(it) }
     }
 
@@ -195,26 +197,32 @@ class ProgressRepository(
         val read = completed || chapter.isRead
         db.chapterDao().updateProgress(chapter.id, pagesRead, read, now)
         db.seriesDao().touchRead(chapter.seriesId, now)
-        enqueue(chapter, pagesRead, read)
+        enqueue(listOf(chapter), read) { pagesRead }
+        schedule()
         covers?.refresh(chapter.seriesId)
     }
 
-    suspend fun enqueue(chapter: ChapterEntity, pagesRead: Int, completed: Boolean) {
+    /** Deja en la cola lo leído de estos capítulos. Falta pedir que se envíe: [schedule]. */
+    suspend fun enqueue(chapters: List<ChapterEntity>, completed: Boolean, pagesRead: (ChapterEntity) -> Int) {
         val now = System.currentTimeMillis()
-        changes[chapter.id] = now
-        suspend fun add(target: String) = db.syncQueueDao().enqueue(
-            SyncQueueEntity(chapterId = chapter.id, target = target, page = pagesRead, completed = completed, createdAtEpochMs = now),
-        )
-        add(TARGET_SERVER)
+        chapters.forEach { changes[it.id] = now }
         // Al terminar un capítulo o volumen, avisa también a los servicios en los que esté la serie (solo avanzan, así que desmarcar no se
         // envía). Si no hay sesión, el aviso espera a que se vuelva a entrar.
-        if (completed) db.trackLinkDao().forSeries(chapter.seriesId).forEach { add(it.tracker) }
-        scheduler.schedule()
+        val trackers = if (!completed) emptyMap() else chapters.map { it.seriesId }.distinct().associateWith { id -> db.trackLinkDao().forSeries(id).map { it.tracker } }
+        db.syncQueueDao().enqueue(
+            chapters.flatMap { chapter ->
+                (listOf(TARGET_SERVER) + trackers[chapter.seriesId].orEmpty()).map { target ->
+                    SyncQueueEntity(chapterId = chapter.id, target = target, page = pagesRead(chapter), completed = completed, createdAtEpochMs = now)
+                }
+            },
+        )
     }
+
+    fun schedule() = scheduler.schedule()
 
     /** Envía lo que se quedara pendiente. Se llama al abrir la app y al volver a entrar en un servidor o servicio. */
     suspend fun resume() {
-        if (db.syncQueueDao().pending(limit = 1).isNotEmpty()) scheduler.schedule()
+        if (db.syncQueueDao().pending(limit = 1).isNotEmpty()) schedule()
     }
 
     companion object {
