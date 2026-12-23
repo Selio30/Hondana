@@ -656,4 +656,5 @@
     <string name="uno_mas">Uno más</string>
     <string name="ajustar_lo_leido_en_hondana">Marcar también en Hondana lo leído justo hasta ahí</string>
     <string name="sentido_de_lectura">Sentido de lectura</string>
+    <string name="sentido_de_lectura_detalle">Hacia dónde se desliza el dedo para pasar página. Una serie puede tener otro: se elige mientras se lee.</string>
 </resources>

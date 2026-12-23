@@ -1,6 +1,7 @@
 package dev.hondana.app.ui.reader
 
 import dev.hondana.app.data.imageUrl
+import dev.hondana.app.data.ownReadingMode
 import dev.hondana.core.model.runCatchingCancellable
 import android.graphics.Bitmap
 import android.net.Uri
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -279,8 +281,9 @@ class ReaderViewModel(
     }
 
     fun setMode(mode: ReadingMode) {
-        _state.update { it.copy(mode = mode) }
-        viewModelScope.launch { seriesRepository.setReadingMode(seriesId, mode) }
+        val state = _state.updateAndGet { it.copy(mode = mode) }
+        val own = state.series?.ownReadingMode(mode, state.globalSettings.defaultMode)
+        viewModelScope.launch { seriesRepository.setReadingMode(seriesId, own) }
     }
 
     fun setSeriesProfile(transform: (SeriesReaderProfile) -> SeriesReaderProfile) = viewModelScope.launch {

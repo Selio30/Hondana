@@ -315,8 +315,9 @@ private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange:
 }
 
 internal fun ReadingMode.label() = when (this) {
-    ReadingMode.PAGED_RTL -> "Manga: de derecha a izquierda"
-    ReadingMode.PAGED_LTR -> "Cómic: de izquierda a derecha"
+    // Se dice hacia dónde va el dedo: «de derecha a izquierda» puede ser la lectura o el gesto, que van al revés.
+    ReadingMode.PAGED_RTL -> "Manga: deslizar a la derecha"
+    ReadingMode.PAGED_LTR -> "Cómic: deslizar a la izquierda"
     ReadingMode.VERTICAL -> "Vertical"
     ReadingMode.WEBTOON -> "Webtoon"
 }
