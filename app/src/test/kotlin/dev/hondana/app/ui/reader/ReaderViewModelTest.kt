@@ -136,7 +136,10 @@ class ReaderViewModelTest {
         val vm = open(series, first)
         vm.see(2)
         assertFalse("la última página puede ocupar varias pantallas", now(first).isRead)
-        assertEquals(2, now(first).lastPageRead)
+        assertEquals("pero se vuelve a abrir por ella", 3, now(first).lastPageRead)
+        assertEquals(2, open(series, now(first)).state.value.currentIndex)
+        app.run { app.get<dev.hondana.app.data.ProgressSync>().send() }
+        assertEquals("a Kavita le llega que va por la tercera, contando desde 0, y no que está leído", 1 to 2, app.kavita.sent.last())
         vm.onEndSeen(3)
         app.settle()
         assertTrue(now(first).isRead)

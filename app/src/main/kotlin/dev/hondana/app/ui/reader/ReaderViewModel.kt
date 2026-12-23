@@ -216,6 +216,7 @@ class ReaderViewModel(
             val count = chapter.pageCount?.takeIf { it > 0 } ?: dev.hondana.app.data.PdfPageFetcher.pageCount(pdf).also {
                 if (it > 0) db.chapterDao().setPageCountIfUnknown(chapter.id, it)
             }
+            if (count == 0) error("«${chapter.title}» no tiene páginas")
             val encoded = Uri.encode(pdf.absolutePath)
             return (0 until count).map { i ->
                 ReaderItem.Page(chapter.id, i, count, PageRef(i, "hondana-pdf://$encoded?page=$i"))
@@ -308,14 +309,10 @@ class ReaderViewModel(
         val chapter = db.chapterDao().get(item.chapterId) ?: return@withLock
         val (pagesRead, completed) = when (item) {
             is ReaderItem.Transition -> (chapter.pageCount ?: chapter.lastPageRead) to true
-            is ReaderItem.Page -> when {
-                item.index + 1 < item.total -> item.index + 1 to false
-                _state.value.mode.paged -> item.total to true
-                // En vertical la última puede ocupar varias pantallas: hasta ver su final (ver [onEndSeen]) no está leída.
-                else -> item.total - 1 to false
-            }
+            // En vertical la última puede ocupar varias pantallas: hasta ver su final (ver [onEndSeen]) no está leída.
+            is ReaderItem.Page -> item.index + 1 to (item.index + 1 == item.total && _state.value.mode.paged)
         }
-        if (pagesRead == 0 && !completed || written[chapter.id] == pagesRead to completed) return@withLock
+        if (written[chapter.id] == pagesRead to completed) return@withLock
         if (chapter.isRead && !completed) return@withLock
         if (item == openedAt && !completed) return@withLock
         // Al encadenar con uno que ya iba a medias se empieza por su primera página: hasta pasar de donde iba no se cambia.

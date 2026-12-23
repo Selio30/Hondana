@@ -1,7 +1,10 @@
 package dev.hondana.app.ui.reader
 
 import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import dev.hondana.core.model.runCatchingCancellable
@@ -49,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -90,9 +92,9 @@ fun ReaderScreen(
         uri?.let(vm::relinkLocalFile)
     }
 
-    // Fondo automático: el color del borde de cada página, que se apunta al cargarla.
+    // Fondo automático: el color del borde de cada página, que se apunta al cargarla. Los filtros se le ponen aquí, para que cambie con ellos.
     val edges = remember { mutableStateMapOf<String, Color>() }
-    var lastEdge by remember { mutableStateOf(Color.Black) }
+    var lastEdge by remember { mutableStateOf<Color?>(null) }
     val edge = state.current?.let { edges[it.key()] }
     LaunchedEffect(edge) { if (edge != null) lastEdge = edge }
     val rawBg = when {
@@ -100,7 +102,7 @@ fun ReaderScreen(
         settings.background == ReaderBackground.BLACK -> Color.Black
         settings.background == ReaderBackground.GRAY -> Color(0xFF202125)
         settings.background == ReaderBackground.WHITE -> Color.White
-        else -> edge ?: lastEdge
+        else -> (edge ?: lastEdge)?.let(look::seen) ?: Color.Black
     }
     val readerBg by animateColorAsState(rawBg, label = "fondo")
     val ink = if (rawBg.luminance() > 0.5f) Color.Black else Color.White
@@ -165,19 +167,13 @@ fun ReaderScreen(
         // Indicador discreto de página siempre visible
         if (settings.showPageNumber && !showUi && state.items.isNotEmpty()) {
             (state.current as? ReaderItem.Page)?.let { page ->
-                Text(
-                    "${page.index + 1} / ${page.total}",
-                    color = Color.White,
-                    style = TextStyle(
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        shadow = Shadow(color = Color.Black, blurRadius = 4f),
-                    ),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 8.dp),
-                )
+                // Con el contorno se lee sobre cualquier página, también sobre una blanca.
+                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp)) {
+                    val number = "${page.index + 1} / ${page.total}"
+                    val style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(number, color = Color.Black, style = style.copy(drawStyle = Stroke(width = 6f, join = StrokeJoin.Round)), modifier = Modifier.clearAndSetSemantics { })
+                    Text(number, color = Color.White, style = style)
+                }
             }
         }
 
@@ -198,6 +194,7 @@ fun ReaderScreen(
             }
         }
 
+        if (showUi) SideButtonsBackdrop(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             AnimatedVisibility(showUi || state.message != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
                 MangaTopBar(

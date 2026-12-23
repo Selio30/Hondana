@@ -75,7 +75,7 @@ internal fun ReaderSettingsSheet(
 
     HondanaSheet(onDismiss, lowered = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            PrimaryTabRow(selectedTabIndex = tab) {
+            PrimaryTabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
                 tabs.forEachIndexed { i, title ->
                     Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title, maxLines = 1) })
                 }
@@ -307,7 +307,7 @@ private fun <T> Chips(values: List<T>, selected: T, label: (T) -> String, onSele
 
 @Composable
 private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

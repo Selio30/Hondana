@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.graphics.luminance
 import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImageContent
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import dev.hondana.app.data.PdfPageFetcher
@@ -211,7 +212,12 @@ internal fun VerticalReader(
         items(state.items, key = { it.key() }) { item ->
             when (item) {
                 is ReaderItem.Page ->
-                    PageImage(item, look, ContentScale.FillWidth, Modifier.fillMaxWidth(), tall = true, onColor = onColor, onSize = { _, _ -> onLoaded(item) })
+                    PageImage(
+                        item, look, ContentScale.FillWidth, Modifier.fillMaxWidth(), tall = true, onColor = onColor,
+                        // Mientras carga ocupa toda la pantalla: con menos, al abrir por la última se vería el final de la anterior.
+                        waiting = Modifier.fillParentMaxHeight(),
+                        onPlaced = { onLoaded(item) },
+                    )
                 is ReaderItem.Transition ->
                     TransitionPage(item, state.loadingNext, state.nextError, ink, Modifier.fillMaxWidth().height(320.dp), onRetryNext, onTap = null)
             }
@@ -230,11 +236,15 @@ internal fun PageImage(
     alignment: Alignment = Alignment.Center,
     half: Spreads.Half = Spreads.Half.FULL,
     tall: Boolean = false,
+    /** Lo que ocupa mientras carga o si falla. */
+    waiting: Modifier = Modifier.height(400.dp),
     /** Ampliada: se pide otra vez a su tamaño, porque la copia hecha para la pantalla se vería borrosa. */
     sharp: Boolean = false,
-    /** Color de los bordes, para el fondo automático. */
+    /** Color de los bordes tal como es en la página, sin filtros, para el fondo automático. */
     onColor: ((ReaderItem.Page, Color) -> Unit)? = null,
     onSize: ((width: Int, height: Int) -> Unit)? = null,
+    /** Ya se ve, y ocupa lo que tiene que ocupar. */
+    onPlaced: (() -> Unit)? = null,
 ) {
     var attempt by remember(item.ref.url) { mutableIntStateOf(0) }
     val context = LocalPlatformContext.current
@@ -262,15 +272,16 @@ internal fun PageImage(
             colorFilter = look.filter,
             onSuccess = { s ->
                 onSize?.invoke(s.result.image.width, s.result.image.height)
-                if (onColor != null) runCatchingCancellable { sampleEdgeColor(s.result.image.toBitmap()) }.getOrNull()?.let { onColor(item, look.seen(it)) }
+                if (onColor != null) runCatchingCancellable { sampleEdgeColor(s.result.image.toBitmap()) }.getOrNull()?.let { onColor(item, it) }
             },
+            success = { SubcomposeAsyncImageContent(Modifier.onSizeChanged { onPlaced?.invoke() }) },
             loading = {
-                Box(Modifier.fillMaxWidth().height(400.dp), Alignment.Center) {
+                Box(Modifier.fillMaxWidth().then(waiting), Alignment.Center) {
                     Text("${item.index + 1}", color = Color.Gray, style = MaterialTheme.typography.headlineMedium)
                 }
             },
             error = {
-                Box(Modifier.fillMaxWidth().height(400.dp), Alignment.Center) {
+                Box(Modifier.fillMaxWidth().then(waiting), Alignment.Center) {
                     TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.error_al_cargar_la_pagina_reintentar, item.index + 1)) }
                 }
             },
