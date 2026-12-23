@@ -51,6 +51,7 @@ import dev.hondana.app.R
 import dev.hondana.app.data.AppPrefs
 import dev.hondana.app.data.BookSettings
 import dev.hondana.app.data.BookTheme
+import dev.hondana.app.data.HondanaFolder
 import dev.hondana.app.data.LibraryDisplay
 import dev.hondana.app.data.LibraryExplore
 import dev.hondana.app.data.LibraryPrefs
@@ -60,6 +61,7 @@ import dev.hondana.app.data.ServerSettings
 import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.ThemeMode
 import dev.hondana.app.di.appModule
+import dev.hondana.app.ui.components.ForgetDialog
 import dev.hondana.app.ui.downloads.DownloadsScreen
 import dev.hondana.app.ui.feed.QuotesScreen
 import dev.hondana.app.ui.library.LibraryOptionsSheet
@@ -70,9 +72,11 @@ import dev.hondana.app.ui.reader.FloatingSettingsPanel
 import dev.hondana.app.ui.reader.ReaderScreen
 import dev.hondana.app.ui.reader.ReaderViewModel
 import dev.hondana.app.ui.reader.palette
+import dev.hondana.app.ui.series.ProgressDialog
 import dev.hondana.app.ui.series.SeriesScreen
 import dev.hondana.app.ui.series.SeriesViewModel
 import dev.hondana.app.ui.series.TrackDetails
+import dev.hondana.app.ui.settings.FolderIntro
 import dev.hondana.app.ui.settings.SettingsScreen
 import dev.hondana.app.ui.stats.StatsScreen
 import dev.hondana.app.ui.theme.HondanaTheme
@@ -146,6 +150,7 @@ class DesignPreviews {
                 appModule,
                 module {
                     single<SecretCipher> { PlainCipher() }
+                    single { HondanaFolder(File(context.filesDir, "Hondana"), File(context.filesDir, "privada")) { true } }
                     single {
                         // Un servidor que no contesta: mientras espera, no sale ningún aviso de conexión en las fotos.
                         OkHttpClient.Builder().addInterceptor { Thread.sleep(20_000); throw IOException("sin red en las pruebas") }.build()
@@ -443,6 +448,13 @@ class DesignPreviews {
     @Test fun ajustesDescargas() = shoot("descargas") { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "DOWNLOADS") }
 
     @Test fun datos() = shoot("datos") { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "DATA") }
+
+    /** El aviso de la primera vez, sin el permiso dado. */
+    @Test fun carpeta() = shoot("carpeta") { FolderIntro(folder = HondanaFolder(File(context.filesDir, "a"), File(context.filesDir, "b")) { false }) }
+
+    @Test fun corregirProgreso() = shoot("corregir-progreso") { ProgressDialog("Capítulos leídos", value = 312, max = null, inApp = true, onDismiss = {}) { _, _ -> } }
+
+    @Test fun quitarDelHistorial() = shoot("quitar-del-historial") { ForgetDialog("Cuaderno de tormentas", onForget = {}, onDismiss = {}) }
 
     @Test fun acerca() = shoot("acerca") { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "ABOUT") }
 
