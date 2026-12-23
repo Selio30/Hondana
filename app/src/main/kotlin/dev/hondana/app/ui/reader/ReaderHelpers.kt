@@ -1,5 +1,13 @@
 package dev.hondana.app.ui.reader
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsEndWidth
+import androidx.compose.foundation.layout.windowInsetsStartWidth
+import androidx.compose.ui.Alignment
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
@@ -74,3 +82,11 @@ internal fun timeLeft(minutes: Int): String = if (minutes < 60) stringResource(R
 /** Con el móvil en horizontal, la cámara y los botones de Android quedan a los lados: que no tapen el menú. */
 @Composable
 internal fun Modifier.besideSystemBars(): Modifier = windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+
+/** En horizontal los botones de Android quedan a un lado, encima de la página: sin este fondo, en una página clara no se verían. */
+@Composable
+internal fun BoxScope.SideButtonsBackdrop(color: Color) {
+    val buttons = WindowInsets.navigationBars
+    Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().windowInsetsStartWidth(buttons).background(color))
+    Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().windowInsetsEndWidth(buttons).background(color))
+}

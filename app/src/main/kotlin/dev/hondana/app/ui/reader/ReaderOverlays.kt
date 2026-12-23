@@ -193,33 +193,36 @@ internal fun BottomOverlay(
                 IconButton(
                     onClick = { (if (nextOnLeft) next else prev)?.let { onOpenChapter(it.id) } },
                     enabled = (if (nextOnLeft) next else prev) != null,
-                ) { Icon(Icons.Default.SkipPrevious, stringResource(R.string.anterior)) }
+                ) { Icon(Icons.Default.SkipPrevious, stringResource(if (nextOnLeft) R.string.siguiente else R.string.anterior)) }
                 if (!range.isEmpty() && range.last > range.first) {
                     var dragging by remember { mutableStateOf<Float?>(null) }
                     val pos = (state.currentIndex - range.first).coerceIn(0, range.last - range.first).toFloat()
                     val pageNum = dragging?.let { it.roundToInt() + 1 } ?: (current as? ReaderItem.Page)?.let { it.index + 1 } ?: (range.last - range.first + 1)
                     val totalNum = (current as? ReaderItem.Page)?.total ?: (range.last - range.first + 1)
-                    Text("$pageNum", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 4.dp))
+                    // De derecha a izquierda se da la vuelta todo: la página por la que se va, junto al extremo por el que se empieza.
                     CompositionLocalProvider(LocalLayoutDirection provides if (nextOnLeft) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                        Slider(
-                            value = dragging ?: pos,
-                            onValueChange = { dragging = it },
-                            onValueChangeFinished = {
-                                dragging?.let { jump?.invoke(range.first + it.roundToInt()) }
-                                dragging = null
-                            },
-                            valueRange = 0f..(range.last - range.first).toFloat(),
-                            modifier = Modifier.weight(1f),
-                        )
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            Text("$pageNum", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 4.dp))
+                            Slider(
+                                value = dragging ?: pos,
+                                onValueChange = { dragging = it },
+                                onValueChangeFinished = {
+                                    dragging?.let { jump?.invoke(range.first + it.roundToInt()) }
+                                    dragging = null
+                                },
+                                valueRange = 0f..(range.last - range.first).toFloat(),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text("$totalNum", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 4.dp))
+                        }
                     }
-                    Text("$totalNum", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 4.dp))
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
                 IconButton(
                     onClick = { (if (nextOnLeft) prev else next)?.let { onOpenChapter(it.id) } },
                     enabled = (if (nextOnLeft) prev else next) != null,
-                ) { Icon(Icons.Default.SkipNext, stringResource(R.string.siguiente)) }
+                ) { Icon(Icons.Default.SkipNext, stringResource(if (nextOnLeft) R.string.anterior else R.string.siguiente)) }
             }
         }
 

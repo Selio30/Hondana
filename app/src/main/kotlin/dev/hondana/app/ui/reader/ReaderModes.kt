@@ -83,12 +83,9 @@ internal fun BoxScope.VerticalPages(vm: ReaderViewModel, state: ReaderUi, look: 
 
     KeepSpotOnRotation(list) { index -> items.getOrNull(index)?.let { it is ReaderItem.Transition || it.key() in loaded } != false }
     LaunchedEffect(list) { snapshotFlow { list.firstVisibleItemIndex }.collect(vm::onPosition) }
-    // El capítulo se acaba al ver el final de su última página, o sea, cuando asoma la pantalla que le sigue. Hasta que no carga, la
-    // página ocupa menos y asomaría antes de tiempo.
     LaunchedEffect(list) {
-        snapshotFlow {
-            list.layoutInfo.visibleItemsInfo.map { it.index }.filter { items.getOrNull(it) is ReaderItem.Transition && items.getOrNull(it - 1)?.key() in loaded }
-        }.distinctUntilChanged().collect { ends -> ends.forEach(vm::onEndSeen) }
+        snapshotFlow { endsSeen(list.layoutInfo.visibleItemsInfo.map { it.index }, items, loaded.keys) }
+            .distinctUntilChanged().collect { ends -> ends.forEach(vm::onEndSeen) }
     }
 
     fun scroll(direction: Int) {
@@ -135,6 +132,15 @@ internal fun BoxScope.VerticalPages(vm: ReaderViewModel, state: ReaderUi, look: 
             modifier = Modifier.align(if (onLeft) Alignment.CenterStart else Alignment.CenterEnd),
         )
     }
+}
+
+/**
+ * Los capítulos que se acaban a la vista: asoma la pantalla que sigue a su última página. Con alguna página sin cargar por encima aún no
+ * cuenta, porque no ocupa lo que va a ocupar y el final asoma antes de tiempo.
+ */
+internal fun endsSeen(visible: List<Int>, items: List<ReaderItem>, loaded: Set<String>): List<Int> {
+    fun waiting(index: Int) = (items.getOrNull(index) as? ReaderItem.Page)?.let { it.key() !in loaded } == true
+    return visible.filter { end -> items.getOrNull(end) is ReaderItem.Transition && !waiting(end - 1) && visible.none { it < end && waiting(it) } }
 }
 
 /**

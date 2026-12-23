@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.intercept.Interceptor
 import coil3.request.allowHardware
 import coil3.imageDecoderEnabled
 import dev.hondana.app.ComposeScreen
@@ -21,8 +22,11 @@ import dev.hondana.app.data.MangaSettings
 import dev.hondana.app.data.WidePages
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.model.ChapterFormat
+import dev.hondana.core.model.PageRef
 import dev.hondana.core.model.ReadingMode
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -115,5 +119,46 @@ class ReaderModesTest {
             repeat(40) { screen.frames(1); Thread.sleep(3) }
         }
         assertEquals("cada doble, dos veces, y nunca hacia atrás", listOf(0, 0, 1, 2, 2, 3, 4, 4), seen)
+    }
+
+    @Test fun `al abrir por la mitad en vertical no se da por leído mientras cargan las páginas`() {
+        val gate = CompletableDeferred<Unit>()
+        SingletonImageLoader.setUnsafe(
+            ImageLoader.Builder(app.context).allowHardware(false).imageDecoderEnabled(false)
+                // La primera que se ve tarda más que la última: ocupa aún poco, y el final asomaría.
+                .components { add(Interceptor { chain -> if ("0002" in chain.request.data.toString()) gate.await(); chain.proceed() }) }
+                .build(),
+        )
+        val (series, chapter) = chapter(ReadingMode.WEBTOON, 400 to 1600, 400 to 1600, 400 to 300)
+        app.run { app.db.chapterDao().updateProgress(chapter.id, 2, false, 1) }
+        val vm = open(series, chapter)
+        repeat(30) { screen.frames(1); Thread.sleep(5) }
+        app.settle()
+        assertFalse("la segunda no ha cargado", isRead(series))
+        gate.complete(Unit)
+        repeat(30) { screen.frames(1); Thread.sleep(5) }
+        app.settle()
+        assertFalse(isRead(series))
+        assertEquals(1, vm.state.value.currentIndex)
+    }
+
+    @Test fun `al abrir por la última página en vertical se abre por ella`() {
+        val (series, chapter) = chapter(ReadingMode.WEBTOON, 400 to 1600, 400 to 1600, 400 to 1600)
+        app.run { app.db.chapterDao().updateProgress(chapter.id, 3, false, 1) }
+        val vm = open(series, chapter)
+        repeat(30) { screen.frames(1); Thread.sleep(5) }
+        assertEquals(2, vm.state.value.currentIndex)
+    }
+
+    @Test fun `el final de un capítulo solo cuenta con todo lo de encima cargado`() {
+        val chapter = ChapterEntity(id = 1, seriesId = 1, sourceId = "s", remoteId = "1", title = "Uno", number = 1f, volume = null, pageCount = 3, isRead = false, lastPageRead = 0, format = ChapterFormat.IMAGES)
+        val pages = List(3) { ReaderItem.Page(1, it, 3, PageRef(it, "p$it")) }
+        val items = pages + ReaderItem.Transition(1, chapter, null, 0, 0)
+        fun keys(vararg n: Int) = n.map { pages[it].key() }.toSet()
+        assertEquals(listOf(3), endsSeen(listOf(1, 2, 3), items, keys(0, 1, 2)))
+        assertEquals("falta la última", emptyList<Int>(), endsSeen(listOf(1, 2, 3), items, keys(0, 1)))
+        assertEquals("falta la anterior, que también se ve", emptyList<Int>(), endsSeen(listOf(1, 2, 3), items, keys(2)))
+        assertEquals("la que ya ha quedado atrás da igual", listOf(3), endsSeen(listOf(2, 3), items, keys(2)))
+        assertEquals(emptyList<Int>(), endsSeen(listOf(1, 2), items, keys(0, 1, 2)))
     }
 }
