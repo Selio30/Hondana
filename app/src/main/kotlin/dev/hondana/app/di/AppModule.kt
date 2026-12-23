@@ -89,7 +89,7 @@ val appModule = module {
     single { LibraryRepository(get(), get(), get(), get()) }
     single { SeriesRepository(get(), get(), get(), get()) }
     single { BookRepository(androidContext(), get(), get()) }
-    single { LocalLibrary(androidContext(), get(), get()) }
+    single { LocalLibrary(androidContext(), get(), get(), get()) }
     single { Covers(androidContext(), get()) }
     single { LibraryUpdates(androidContext(), get(), get(), get(), get()) }
     single { LocalFolder(androidContext(), get()) }

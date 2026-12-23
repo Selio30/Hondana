@@ -11,6 +11,7 @@ import dev.hondana.core.model.ChapterFormat
 import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.readium.r2.shared.publication.services.cover
 import java.io.File
@@ -27,6 +28,7 @@ class LocalLibrary(
     private val context: Context,
     private val db: HondanaDatabase,
     private val books: BookRepository,
+    private val settings: SettingsRepository? = null,
 ) {
     private val root = File(context.filesDir, "local")
 
@@ -181,7 +183,8 @@ class LocalLibrary(
             id, title, MediaKind.MANGA, ChapterFormat.IMAGES, pages, cover = first,
             authors = meta?.writer.orEmpty(), summary = meta?.summary, pages = entries.size,
             group = group, number = number, volume = meta?.volume, genres = meta?.genres.orEmpty(),
-            readingMode = if (meta?.rightToLeft == true) ReadingMode.PAGED_RTL else null,
+            // Si en Ajustes ya se lee de derecha a izquierda no hace falta decirlo: así sigue también el gesto elegido allí.
+            readingMode = ReadingMode.PAGED_RTL.takeIf { meta?.rightToLeft == true && settings?.manga?.first()?.defaultMode?.rightToLeft != true },
         )
     }
 

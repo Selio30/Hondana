@@ -55,7 +55,7 @@ object TapZones {
     }
 
     /**
-     * @param rtl lectura de derecha a izquierda (refleja en horizontal).
+     * @param rtl la página siguiente queda a la izquierda (refleja en horizontal).
      * @param vertical modos vertical y webtoon (en AUTO se usan franjas arriba/abajo).
      */
     fun actionAt(layout: TapLayout, invert: TapInvert, x: Float, y: Float, rtl: Boolean, vertical: Boolean): TapAction {
