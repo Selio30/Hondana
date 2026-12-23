@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.reader
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import dev.hondana.core.model.ReadingMode
@@ -76,6 +78,7 @@ import dev.hondana.app.data.PageScale
 import dev.hondana.app.data.Spreads
 import dev.hondana.app.data.TapAction
 import dev.hondana.app.data.TintMode
+import kotlin.math.roundToInt
 
 // Lectores paginado y vertical, página con zoom, transiciones y filtros de color.
 
@@ -114,7 +117,6 @@ internal fun PagedReader(
             modifier = Modifier.fillMaxSize(),
             animSpeed = settings.doubleTapAnimSpeed,
             navigatePan = settings.navigatePan,
-            disableZoomOut = false,
             onTapAction = { pos, size -> actionAt(pos, size) },
             onTurn = onTurn,
             onToggleMenu = onToggleMenu,
@@ -149,10 +151,18 @@ internal fun PagedReader(
                         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                             PageImage(page, look, ContentScale.FillWidth, Modifier.fillMaxWidth(), half = half, autoSample = sampleHere, onSample = onSample, onSize = report)
                         }
-                    else ->
-                        Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState(if (mode.rightToLeft) Int.MAX_VALUE else 0))) {
-                            PageImage(page, look, ContentScale.FillHeight, Modifier.fillMaxHeight(), half = half, autoSample = sampleHere, onSample = onSample, onSize = report)
+                    else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                        // Lo que sobra a lo ancho no se sabe hasta que carga la imagen, y hasta entonces no hay por dónde desplazarse.
+                        var ratio by remember { mutableFloatStateOf(0f) }
+                        val extra = (constraints.maxHeight * ratio - constraints.maxWidth).roundToInt().coerceAtLeast(0)
+                        val start = settings.zoomStart.position(mode.rightToLeft)
+                        Box(Modifier.fillMaxSize().horizontalScroll(remember(extra, start) { ScrollState((extra * start).roundToInt()) })) {
+                            PageImage(
+                                page, look, ContentScale.FillHeight, Modifier.fillMaxHeight(), half = half, autoSample = sampleHere, onSample = onSample,
+                                onSize = { w, h -> ratio = w / h.toFloat(); report?.invoke(w, h) },
+                            )
                         }
+                    }
                 }
             }
         }
@@ -213,7 +223,6 @@ internal fun ZoomablePage(
     modifier: Modifier,
     animSpeed: AnimSpeed = AnimSpeed.NORMAL,
     navigatePan: Boolean = false,
-    disableZoomOut: Boolean = false,
     onTapAction: ((Offset, IntSize) -> TapAction)? = null,
     onTurn: ((Int) -> Unit)? = null,
     onToggleMenu: (() -> Unit)? = null,
@@ -280,15 +289,14 @@ internal fun ZoomablePage(
                     },
                 )
             }
-            .pointerInput(disableZoomOut) {
+            .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     do {
                         val event = awaitPointerEvent()
                         val fingers = event.changes.count { it.pressed }
                         if (fingers >= 2 || targetZoom > 1f) {
-                            val minZ = if (disableZoomOut) 1f else 1f
-                            targetZoom = (targetZoom * event.calculateZoom()).coerceIn(minZ, MAX_ZOOM)
+                            targetZoom = (targetZoom * event.calculateZoom()).coerceIn(1f, MAX_ZOOM)
                             targetOffset = if (targetZoom == 1f) Offset.Zero else clamp(targetOffset + event.calculatePan(), targetZoom)
                             event.changes.forEach { if (it.positionChanged()) it.consume() }
                         }

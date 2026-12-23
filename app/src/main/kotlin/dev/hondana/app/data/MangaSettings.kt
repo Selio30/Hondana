@@ -27,8 +27,18 @@ enum class VerticalNavPosition { OFF, RIGHT, LEFT }
 /** Velocidad de la animación de zoom por doble toque. */
 enum class AnimSpeed { NONE, FAST, NORMAL }
 
-/** Posición inicial del zoom al abrir una página con escala > 1. */
-enum class ZoomStart { AUTO, LEFT, RIGHT, CENTER }
+/** Por dónde se empieza a ver una página que no cabe a lo ancho. [AUTO]: por donde se empieza a leer. */
+enum class ZoomStart {
+    AUTO, LEFT, RIGHT, CENTER;
+
+    /** De 0, la izquierda, a 1, la derecha. */
+    fun position(rightToLeft: Boolean): Float = when (this) {
+        AUTO -> if (rightToLeft) 1f else 0f
+        LEFT -> 0f
+        CENTER -> 0.5f
+        RIGHT -> 1f
+    }
+}
 
 /** Ajustes del lector que se pueden fijar por serie (null = usar ajuste global). */
 @Serializable
@@ -76,8 +86,6 @@ data class MangaSettings(
     val cutoutShort: Boolean = true,
     /** Margen lateral en modo webtoon/vertical (porcentaje 0–25 %). */
     val webtoonSidePadding: Int = 0,
-    /** Impide reducir el zoom por debajo de 1× en webtoon/vertical. */
-    val webtoonDisableZoomOut: Boolean = false,
     /** Navegador vertical rápido en el borde izquierdo o derecho. */
     val verticalNavigator: VerticalNavPosition = VerticalNavPosition.OFF,
     /** Saltar capítulos ya leídos al avanzar automáticamente. */
@@ -86,12 +94,10 @@ data class MangaSettings(
     val invertVolumeKeys: Boolean = false,
     /** Velocidad de animación al hacer doble toque para zoom. */
     val doubleTapAnimSpeed: AnimSpeed = AnimSpeed.NORMAL,
-    /** Posición inicial del zoom. */
+    /** Solo cuenta con [PageScale.FIT_HEIGHT]: con los demás la página cabe a lo ancho. */
     val zoomStart: ZoomStart = ZoomStart.AUTO,
     /** Al tocar Siguiente/Anterior con zoom activo, desplaza la página antes de cambiar. */
     val navigatePan: Boolean = true,
-    /** Mostrar siempre la pantalla de transición entre capítulos. */
-    val alwaysShowTransition: Boolean = true,
 ) {
     fun withDim(value: Float) = copy(dim = value.coerceIn(0f, MAX_DIM))
 
