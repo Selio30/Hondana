@@ -2,6 +2,7 @@
 
 package dev.hondana.app.ui.reader
 
+import androidx.compose.runtime.LaunchedEffect
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
@@ -61,6 +62,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.hondana.app.data.ReaderOrientation
+import kotlinx.coroutines.delay
 import org.readium.r2.shared.ExperimentalReadiumApi
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -227,6 +229,13 @@ private fun ProgressPill(
     modifier = Modifier.fillMaxWidth().besideSystemBars().padding(horizontal = 12.dp, vertical = 8.dp),
 ) {
     var dragged by remember { mutableStateOf<Float?>(null) }
+    var released by remember { mutableStateOf(false) }
+    LaunchedEffect(state.progression, released) {
+        if (!released) return@LaunchedEffect
+        delay(SEEK_SETTLE_MS)
+        dragged = null
+        released = false
+    }
     val shown = dragged ?: state.progression.toFloat()
 
     @Composable
@@ -238,8 +247,9 @@ private fun ProgressPill(
         Box(Modifier.weight(1f)) {
             Slider(
                 value = shown.coerceIn(0f, 1f),
-                onValueChange = { dragged = it },
-                onValueChangeFinished = { dragged?.let { onSeek(it.toDouble()) }; dragged = null },
+                onValueChange = { dragged = it; released = false },
+                // Se queda donde se ha soltado hasta que la página llega allí; si no, volvería un instante a donde estaba.
+                onValueChangeFinished = { dragged?.let { onSeek(it.toDouble()) }; released = true },
             )
             ChapterMarks(state.chapterMarks, Modifier.align(Alignment.BottomCenter))
         }
@@ -350,3 +360,6 @@ private fun RowScope.Tool(icon: ImageVector, label: String, compact: Boolean, ac
         if (!compact) Text(label, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** Lo que tarda el libro en ir a donde se ha soltado la barra. */
+private const val SEEK_SETTLE_MS = 600L

@@ -1,17 +1,16 @@
 package dev.hondana.app.ui.reader
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import dev.hondana.app.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.hondana.core.model.runCatchingCancellable
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.BitmapFactory
 import android.os.BatteryManager
-import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -64,7 +63,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -98,6 +96,7 @@ import dev.hondana.app.data.Quotes
 import dev.hondana.app.data.userMessage
 import dev.hondana.app.ui.components.HondanaSheet
 import dev.hondana.core.database.AnnotationEntity
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -211,18 +210,21 @@ internal fun IllustrationsViewer(
         } else {
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { idx ->
                 val link = illustrations[idx]
-                val bitmap by produceState<android.graphics.Bitmap?>(null, link.href) {
+                // null mientras se lee.
+                val bitmap by produceState<Result<android.graphics.Bitmap>?>(null, link.href) {
                     value = withContext(Dispatchers.IO) {
                         runCatchingCancellable {
-                            val bytes = publication.get(link)?.read()?.getOrNull() ?: return@runCatchingCancellable null
-                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                        }.getOrNull()
+                            val bytes = publication.get(link)?.read()?.getOrNull() ?: error("Imagen vacía")
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: error("Formato no válido")
+                        }
                     }
                 }
                 ZoomablePage(modifier = Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        val bmp = bitmap
-                        if (bmp != null) {
+                        val bmp = bitmap?.getOrNull()
+                        if (bitmap?.isFailure == true) {
+                            Text(stringResource(R.string.no_se_puede_ensenar_la_ilustracion), color = Color.White)
+                        } else if (bmp != null) {
                             Image(
                                 bitmap = bmp.asImageBitmap(),
                                 contentDescription = link.title ?: stringResource(R.string.ilustracion, idx + 1),
@@ -259,7 +261,7 @@ internal fun IllustrationsViewer(
                         val msg = runCatchingCancellable {
                             val bytes = publication.get(link)?.read()?.getOrNull() ?: error("Imagen vacía")
                             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: error("Formato no válido")
-                            "Guardada en ${PageActions.save(context, bmp, "${publication.metadata.title ?: "libro"}-ilustracion-${pager.currentPage + 1}")}"
+                            "Guardada en ${PageActions.save(context, bmp, PageActions.fileName(publication.metadata.title ?: "libro", "ilustración", pager.currentPage + 1))}"
                         }.getOrElse { it.userMessage("No se pudo guardar") }
                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     }
@@ -330,8 +332,8 @@ internal fun NotesSheet(
 
 @Composable
 internal fun AnnotationDialog(annotation: AnnotationEntity, onDismiss: () -> Unit, onSave: (AnnotationEntity) -> Unit, onDelete: () -> Unit) {
-    var note by remember(annotation.id) { mutableStateOf(annotation.note.orEmpty()) }
-    var color by remember(annotation.id) { mutableStateOf(annotation.color ?: HIGHLIGHT_COLORS[0]) }
+    var note by rememberSaveable(annotation.id) { mutableStateOf(annotation.note.orEmpty()) }
+    var color by rememberSaveable(annotation.id) { mutableIntStateOf(annotation.color ?: HIGHLIGHT_COLORS[0]) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.cita)) },
@@ -415,35 +417,32 @@ internal fun FootnoteDialog(html: String, onDismiss: () -> Unit) {
 
 @Composable
 internal fun ReaderBrightness(value: Float?) {
-    val activity = LocalContext.current.findActivity() ?: return
-    DisposableEffect(activity, value) {
-        val attrs = activity.window.attributes
-        attrs.screenBrightness = when {
-            value == null -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-            value >= DIM_START -> ((value - DIM_START) / (1f - DIM_START)).coerceIn(MIN_WINDOW, 1f)
-            else -> MIN_WINDOW
-        }
-        activity.window.attributes = attrs
-        onDispose {
-            activity.window.attributes = activity.window.attributes.also { it.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
-        }
-    }
+    WindowBrightness(value?.let { ((it - DIM_START) / (1f - DIM_START)).coerceIn(MIN_WINDOW, 1f) })
     if (value != null && value < DIM_START) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (DIM_START - value) / DIM_START * MAX_DIM)))
     }
 }
 
 @Composable
-internal fun BrightnessEdge(value: Float?, modifier: Modifier, onChange: (Float) -> Unit, onTap: () -> Unit) {
+internal fun BrightnessEdge(value: Float?, modifier: Modifier, onChange: (Float) -> Unit, onTap: (Offset) -> Unit, onSwipe: (forward: Boolean) -> Unit) {
     var dragging by remember { mutableStateOf(false) }
     var current by remember { mutableFloatStateOf(value ?: 0.6f) }
     // pointerInput(Unit) no se reinicia: sin esto cada arrastre partiría del brillo al abrir el libro.
     val latest by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
     val tap by rememberUpdatedState(onTap)
+    val swipe by rememberUpdatedState(onSwipe)
     Box(
         modifier.width(28.dp).fillMaxHeight()
-            .pointerInput(Unit) { detectTapGestures { tap() } }
+            .pointerInput(Unit) { detectTapGestures { tap(it) } }
+            .pointerInput(Unit) {
+                // De lado pasa página, como en el resto del texto.
+                var moved = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { moved = 0f },
+                    onDragEnd = { if (abs(moved) > SWIPE.toPx()) swipe(moved < 0) },
+                ) { _, dx -> moved += dx }
+            }
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragStart = { dragging = true; current = latest ?: 0.6f },
@@ -467,11 +466,8 @@ internal fun BrightnessEdge(value: Float?, modifier: Modifier, onChange: (Float)
     }
 }
 
-private fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
+/** Lo que hay que arrastrar de lado para pasar página. */
+private val SWIPE = 32.dp
 
 private const val DIM_START = 0.2f
 private const val MIN_WINDOW = 0.01f

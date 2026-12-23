@@ -14,18 +14,23 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
@@ -37,22 +42,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.fragment.compose.AndroidFragment
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.hondana.app.data.BookSettings
 import dev.hondana.app.data.Quotes
 import dev.hondana.app.data.TapAction
 import dev.hondana.app.data.TapZones
+import dev.hondana.app.ui.components.DeleteQuoteDialog
 import dev.hondana.app.ui.components.HondanaSheet
 import dev.hondana.core.database.AnnotationEntity
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -61,6 +70,7 @@ import org.readium.r2.navigator.DecorableNavigator
 import org.readium.r2.navigator.Decoration
 import org.readium.r2.navigator.HyperlinkNavigator
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
+import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.input.InputListener
 import org.readium.r2.navigator.input.TapEvent
 import org.readium.r2.shared.ExperimentalReadiumApi
@@ -97,11 +107,15 @@ fun BookReaderScreen(
     val annotations by vm.annotations.collectAsStateWithLifecycle()
     val search by vm.search.collectAsStateWithLifecycle()
     val current by vm.currentLocator.collectAsStateWithLifecycle()
-    var editing by remember { mutableStateOf<AnnotationEntity?>(null) }
+    // Por su id, para que al girar el móvil no se pierda la nota a medio escribir.
+    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val editing = annotations.firstOrNull { it.id == editingId }
     // Subrayado recién creado con «Nota»: si se cancela, no se queda guardado.
-    var newNoteId by remember { mutableStateOf<Long?>(null) }
+    var newNoteId by rememberSaveable { mutableStateOf<Long?>(null) }
     var footnote by remember { mutableStateOf<String?>(null) }
-    var autoSpoken by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<AnnotationEntity?>(null) }
+    var autoSpoken by rememberSaveable { mutableStateOf(false) } // una sola vez: si no, al girar el móvil volvería a hablar
+    var cardClosed by rememberSaveable { mutableStateOf(false) }
     val bookmarked = remember(current, annotations) { vm.bookmarkAt(current, annotations) != null }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -112,17 +126,31 @@ fun BookReaderScreen(
         uri?.let(vm::importCustomFont)
     }
 
+    /** Cambia de sitio. Si se está leyendo en voz alta, la voz se va también: si no, devolvería la página a la frase siguiente. */
+    fun move(go: () -> Unit) {
+        val speaking = state.speech != null
+        if (speaking) vm.holdSpeech()
+        go()
+        if (speaking) scope.launch {
+            delay(JUMP_SETTLE_MS)
+            vm.startSpeech(navigator?.visibleLocator(scope))
+        }
+    }
+
     /** Va a otra parte del libro desde el menú o una hoja, dejando a mano la página de antes. */
     fun jump(to: Url, go: () -> Unit) {
         vm.beforeJump(JumpKind.MOVE, to)
-        go()
+        move(go)
     }
-    val goBack = { vm.returnFromJump()?.let { navigator?.go(it) }; Unit }
+    val goBack = { vm.returnFromJump()?.let { to -> move { navigator?.go(to) } }; Unit }
     BackHandler(enabled = state.returnTo?.byBackKey == true, onBack = goBack)
+    // No son hojas ni diálogos: sin esto «Atrás» cerraría el libro.
+    val floating = sheet == BookSheet.Illustrations || sheet == BookSheet.Settings && state.settings.floatingSettings
+    BackHandler(enabled = floating) { sheet = null }
 
     ImmersiveMode(hideBars = !showUi)
-    ReaderOrientationEffect(state.settings.orientation)
-    TrackReading(seriesId, current?.locations?.position ?: current?.locations?.totalProgression)
+    ReaderOrientationEffect(state.settings.orientation.takeIf { state.series != null })
+    TrackReading(seriesId, current?.locations?.position ?: current?.locations?.totalProgression, listening = { vm.state.value.speech?.playing == true })
 
     LaunchedEffect(autoSpeak, state.publication, navigator) {
         val nav = navigator
@@ -134,7 +162,10 @@ fun BookReaderScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(palette.background)) {
+    // Lo que se puede tocar encima del texto (la franja del brillo, el hueco de la cámara) hace lo mismo que el texto.
+    var touches by remember { mutableStateOf<BookTouches?>(null) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(palette.background)) {
+        val screen = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val publication = state.publication
         when {
             state.missingLocalFile -> MissingLocalState(state.error.orEmpty(), palette, onRelink = { relinkPicker.launch(arrayOf("*/*")) }, onBack = onBack)
@@ -146,10 +177,18 @@ fun BookReaderScreen(
                 landscape = landscape,
                 annotations = annotations,
                 onNavigator = { navigator = it },
+                onTouches = { touches = it },
                 onToggleUi = { showUi = !showUi },
                 onFootnote = { footnote = it },
-                onEditAnnotation = { editing = it },
-                onNewNote = { newNoteId = it.id; editing = it },
+                onEditAnnotation = { editingId = it.id },
+                onNewNote = { newNoteId = it.id; editingId = it.id },
+            )
+        }
+        // El hueco de la cámara también es pantalla: ahí caen las esquinas que cambian el tema y ponen el marcador.
+        if (publication != null) {
+            Spacer(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.displayCutout)
+                    .pointerInput(screen) { detectTapGestures { touches?.tap?.invoke(it.x / screen.width, it.y / screen.height) } },
             )
         }
         // El pie va encima del texto, que ya le deja su hueco (ver BookNavigator).
@@ -174,7 +213,8 @@ fun BookReaderScreen(
                 value = state.settings.brightness,
                 modifier = Modifier.align(Alignment.CenterStart),
                 onChange = { v -> vm.updateSettings { it.copy(brightness = v) } },
-                onTap = { if (state.settings.scroll) showUi = !showUi else navigator?.goBackward(animated = state.settings.pageTurnAnimation) },
+                onTap = { touches?.tap?.invoke(it.x / screen.width, it.y / screen.height) },
+                onSwipe = { forward -> touches?.swipe?.invoke(forward) },
             )
         }
 
@@ -251,11 +291,12 @@ fun BookReaderScreen(
                 onDismiss = vm::dismissVolumeEnd,
             )
         }
-        if (!showUi && state.speech == null && state.volumeEnd == null && state.returnTo == null && state.finished && state.next != null) {
+        if (!showUi && state.speech == null && state.volumeEnd == null && state.returnTo == null && state.finished && state.next != null && !cardClosed) {
             NextVolumeCard(
                 next = state.next!!.title,
                 palette = palette,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (state.settings.showFooter) 36.dp else 0.dp),
+                onClose = { cardClosed = true },
                 onClick = { onOpenChapter(state.next!!.id) },
             )
         }
@@ -311,8 +352,8 @@ fun BookReaderScreen(
                 showUi = false
                 a.toLocator()?.let { to -> jump(to.href) { navigator?.go(to) } }
             },
-            onEdit = { editing = it },
-            onDelete = { vm.deleteAnnotation(it.id) },
+            onEdit = { editingId = it.id },
+            onDelete = { if (it.note.isNullOrBlank()) vm.deleteAnnotation(it.id) else deleting = it },
         )
         BookSheet.Search -> SearchSheet(
             search = search,
@@ -325,6 +366,8 @@ fun BookReaderScreen(
                     delay(KEYBOARD_SETTLE_MS)
                     jump(locator.href) { navigator?.go(locator) }
                     navigator?.applyDecorations(listOf(Decoration("hit", locator, Decoration.Style.Highlight(tint = SEARCH_TINT))), SEARCH_GROUP)
+                    delay(SEARCH_SHOWN_MS) // lo justo para encontrarla: si no, se quedaría marcada hasta cerrar el libro
+                    navigator?.applyDecorations(emptyList(), SEARCH_GROUP)
                 }
             },
         )
@@ -339,12 +382,13 @@ fun BookReaderScreen(
             onDismiss = {
                 if (annotation.id == newNoteId) vm.deleteAnnotation(annotation.id)
                 newNoteId = null
-                editing = null
+                editingId = null
             },
-            onSave = { vm.updateAnnotation(it); newNoteId = null; editing = null },
-            onDelete = { vm.deleteAnnotation(annotation.id); editing = null },
+            onSave = { vm.updateAnnotation(it); newNoteId = null; editingId = null },
+            onDelete = { vm.deleteAnnotation(annotation.id); editingId = null },
         )
     }
+    deleting?.let { quote -> DeleteQuoteDialog(quote.note.orEmpty(), onDelete = { vm.deleteAnnotation(quote.id) }, onDismiss = { deleting = null }) }
     footnote?.let { FootnoteDialog(it) { footnote = null } }
 }
 
@@ -361,6 +405,19 @@ private suspend fun EpubNavigatorFragment.visibleLocator(scope: CoroutineScope):
     return null
 }
 
+/** Lo que se hace al tocar o deslizar el texto, para las partes de la pantalla que quedan por encima. */
+internal class BookTouches(
+    /** Un toque, en partes de la pantalla (de 0 a 1). */
+    val tap: (x: Float, y: Float) -> Unit,
+    val swipe: (forward: Boolean) -> Unit,
+)
+
+/** Lo que tarda la página en colocarse tras un salto. */
+private const val JUMP_SETTLE_MS = 700L
+
+/** Lo que tarda el libro en volver a repartirse en páginas al cambiar la letra. */
+private const val REPAGINATE_MS = 500L
+
 private const val VISIBLE_ATTEMPTS = 4
 private const val VISIBLE_WAIT_MS = 400L
 
@@ -368,6 +425,7 @@ internal enum class BookSheet { Toc, Settings, Notes, Search, Illustrations, Voi
 
 internal const val SEARCH_GROUP = "search"
 internal const val KEYBOARD_SETTLE_MS = 400L
+private const val SEARCH_SHOWN_MS = 8_000L
 internal const val ANNOTATION_GROUP = "annotations"
 internal val SEARCH_TINT = 0xFFFF9800.toInt()
 internal const val SPEECH_GROUP = "speech"
@@ -383,6 +441,7 @@ internal fun BookNavigator(
     landscape: Boolean,
     annotations: List<AnnotationEntity>,
     onNavigator: (EpubNavigatorFragment?) -> Unit,
+    onTouches: (BookTouches?) -> Unit,
     onToggleUi: () -> Unit,
     onFootnote: (String) -> Unit,
     onEditAnnotation: (AnnotationEntity) -> Unit,
@@ -399,9 +458,9 @@ internal fun BookNavigator(
     val currentAnnotations by rememberUpdatedState(annotations)
     var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
 
-    val configKey = "${state.settings.colorKey()}-${state.settings.customFontPath.orEmpty()}"
-    remember(factory, configKey) {
-        BookFragmentFactory.delegate = factory.createFragmentFactory(
+    val configKey = state.settings.fixedKey(landscape)
+    val fragments = remember(factory, configKey) {
+        factory.createFragmentFactory(
             initialLocator = vm.currentLocator.value ?: state.initialLocator,
             initialPreferences = state.settings.toEpubPreferences(landscape),
             listener = object : EpubNavigatorFragment.Listener {
@@ -417,10 +476,13 @@ internal fun BookNavigator(
                     return false
                 }
             },
+            paginationListener = object : EpubNavigatorFragment.PaginationListener {
+                override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: Locator) = vm.onPage(pageIndex, totalPages)
+            },
             configuration = EpubNavigatorFragment.Configuration().apply {
                 shouldApplyInsetsPadding = false // el recorte de la pantalla lo deja la pantalla de Compose
                 servedAssets = listOf("fonts/.*")
-                readiumCssRsProperties = state.settings.rsProperties()
+                readiumCssRsProperties = state.settings.rsProperties(landscape)
                 registerBundledFonts(this, state.settings.customFontPath)
                 selectionActionModeCallback = selectionCallback(
                     scope = scope,
@@ -435,16 +497,21 @@ internal fun BookNavigator(
                     },
                 )
             },
-        )
-        true
+        ).also { BookFragmentFactory.delegate = it }
     }
-    DisposableEffect(factory) { onDispose { BookFragmentFactory.delegate = null } }
+    // Solo si sigue siendo la de este libro: al pasar de volumen, el lector que se va acaba después de que el nuevo ponga la suya.
+    DisposableEffect(fragments) { onDispose { if (BookFragmentFactory.delegate === fragments) BookFragmentFactory.delegate = null } }
 
     /**
-     * Pasa página y detecta el final del libro. goForward de Readium devuelve true aunque no haya
-     * más páginas (el paso es asíncrono), así que se mira si la posición sigue igual poco después.
+     * Pasa página y detecta el final del libro. goForward de Readium devuelve true aunque no haya más páginas (el paso es asíncrono): se
+     * sabe por el número de página y, si aún no lo ha dicho, mirando si la posición sigue igual poco después.
      */
     fun forwardOrEnd(nav: EpubNavigatorFragment, animated: Boolean) {
+        when (vm.onLastPage()) {
+            true -> return vm.onReachedEnd()
+            false -> { nav.goForward(animated = animated); return }
+            null -> Unit
+        }
         val before = nav.currentLocator.value
         if (!nav.goForward(animated = animated)) {
             vm.onReachedEnd()
@@ -456,30 +523,58 @@ internal fun BookNavigator(
         }
     }
 
+    /** Leyendo hacia abajo Readium solo sabe pasar de archivo en archivo: aquí se baja (o se sube) una pantalla. */
+    fun scrollPage(nav: EpubNavigatorFragment, forward: Boolean) {
+        scope.launch {
+            if (nav.evaluateJavascript(scrollScript(forward)) == "true") return@launch
+            when {
+                !forward -> nav.goBackward(animated = false)
+                vm.onLastResource() -> vm.onReachedEnd()
+                else -> nav.goForward(animated = false)
+            }
+        }
+    }
+
+    fun turn(nav: EpubNavigatorFragment, forward: Boolean) {
+        val s = settings
+        when {
+            s.scroll -> scrollPage(nav, forward)
+            forward -> forwardOrEnd(nav, s.pageTurnAnimation)
+            else -> nav.goBackward(animated = s.pageTurnAnimation)
+        }
+    }
+
+    /** Un toque en ([x], [y]), en partes de la pantalla (de 0 a 1). */
+    fun tapped(nav: EpubNavigatorFragment, x: Float, y: Float) {
+        val s = settings
+        when {
+            // Esquina superior derecha: cambio rápido día/noche.
+            x > 0.85f && y < 0.1f -> vm.updateSettings { it.toggleNight() }
+            // Esquina superior izquierda: marcador rápido (estilo ReadEra).
+            s.cornerBookmarkTap && x < 0.15f && y < 0.1f -> vm.toggleBookmark(nav.currentLocator.value)
+            s.scroll -> toggleUi()
+            else -> when (TapZones.actionAt(s.tapLayout, dev.hondana.app.data.TapInvert.NONE, x, y, rtl = false, vertical = false)) {
+                TapAction.MENU -> toggleUi()
+                TapAction.PREV -> turn(nav, forward = false)
+                TapAction.NEXT -> turn(nav, forward = true)
+            }
+        }
+    }
+
     val tapListener = remember {
         object : InputListener {
             override fun onTap(event: TapEvent): Boolean {
                 val nav = navigator ?: return false
                 val width = nav.view?.width?.takeIf { it > 0 } ?: return false
                 val height = nav.view?.height?.takeIf { it > 0 } ?: return false
-                val x = event.point.x / width
-                val y = event.point.y / height
-                val s = settings
-                when {
-                    // Esquina superior derecha: cambio rápido día/noche.
-                    x > 0.85f && y < 0.1f -> vm.updateSettings { it.toggleNight() }
-                    // Esquina superior izquierda: marcador rápido (estilo ReadEra).
-                    s.cornerBookmarkTap && x < 0.15f && y < 0.1f -> vm.toggleBookmark(nav.currentLocator.value)
-                    s.scroll -> toggleUi()
-                    else -> when (TapZones.actionAt(s.tapLayout, dev.hondana.app.data.TapInvert.NONE, x, y, rtl = false, vertical = false)) {
-                        TapAction.MENU -> toggleUi()
-                        TapAction.PREV -> nav.goBackward(animated = s.pageTurnAnimation)
-                        TapAction.NEXT -> forwardOrEnd(nav, s.pageTurnAnimation)
-                    }
-                }
+                tapped(nav, event.point.x / width, event.point.y / height)
                 return true
             }
         }
+    }
+    DisposableEffect(navigator) {
+        onTouches(navigator?.let { nav -> BookTouches(tap = { x, y -> tapped(nav, x, y) }, swipe = { forward -> if (!settings.scroll) turn(nav, forward) }) })
+        onDispose { onTouches(null) }
     }
 
     // El hueco del texto no depende de si se ven las barras o el pie: si cambiara al abrir el menú, el
@@ -533,19 +628,54 @@ internal fun BookNavigator(
             }
         }
     }
-    LaunchedEffect(navigator, state.settings, landscape) {
-        navigator?.submitPreferences(state.settings.toEpubPreferences(landscape))
+    // Al cambiar la letra o los márgenes el libro se reparte en otras páginas, y Readium se queda en la que caiga: se vuelve a lo que se
+    // estaba leyendo. Moviendo un deslizador llegan muchos cambios seguidos: cuenta el sitio de antes del primero.
+    var layout by remember(navigator) { mutableStateOf<EpubPreferences?>(null) }
+    var reading by remember(navigator) { mutableStateOf<Locator?>(null) }
+    val preferences = state.settings.toEpubPreferences(landscape)
+    LaunchedEffect(navigator, preferences) {
+        val nav = navigator ?: return@LaunchedEffect
+        val before = layout
+        layout = preferences
+        if (before == null || before.sameLayout(preferences)) {
+            nav.submitPreferences(preferences)
+            return@LaunchedEffect
+        }
+        if (reading == null) reading = nav.visibleLocator(scope)
+        nav.submitPreferences(preferences)
+        delay(REPAGINATE_MS)
+        reading?.let { nav.go(it, animated = false) }
+        reading = null
     }
-    VolumeKeyHandler { direction ->
-        val nav = navigator ?: return@VolumeKeyHandler
-        if (direction > 0) {
-            forwardOrEnd(nav, settings.pageTurnAnimation)
-        } else {
-            nav.goBackward(animated = settings.pageTurnAnimation)
+    // Hacia abajo no hay última página que pasar: se acaba al llegar al final del último archivo.
+    LaunchedEffect(navigator, state.settings.scroll) {
+        val nav = navigator?.takeIf { state.settings.scroll } ?: return@LaunchedEffect
+        nav.currentLocator.collectLatest {
+            delay(REPAGINATE_MS)
+            if (vm.onLastResource() && nav.evaluateJavascript(AT_BOTTOM_SCRIPT) == "true") vm.onBottomReached()
         }
     }
+    // Leyendo en voz alta, las teclas de volumen son para el volumen.
+    if (state.speech == null) VolumeKeyHandler { direction -> navigator?.let { turn(it, forward = direction > 0) } }
     DisposableEffect(Unit) { onDispose { onNavigator(null) } }
 }
+
+/** Si dos ajustes reparten el libro en las mismas páginas: los colores no mueven el texto. */
+private fun EpubPreferences.sameLayout(other: EpubPreferences) =
+    copy(theme = null, backgroundColor = null, textColor = null) == other.copy(theme = null, backgroundColor = null, textColor = null)
+
+/** Baja o sube casi una pantalla. Contesta «false» si ya no quedaba nada hacia ahí. */
+private fun scrollScript(forward: Boolean) = """
+    (function() {
+        var page = document.scrollingElement, end = page.scrollHeight - window.innerHeight, step = window.innerHeight * 0.85;
+        if (${if (forward) "page.scrollTop >= end - 2" else "page.scrollTop <= 2"}) return false;
+        window.scrollTo({ top: Math.max(0, Math.min(end, page.scrollTop ${if (forward) "+" else "-"} step)), behavior: 'smooth' });
+        return true;
+    })();
+""".trimIndent()
+
+private const val AT_BOTTOM_SCRIPT =
+    "(function() { var page = document.scrollingElement; return page.scrollTop >= page.scrollHeight - window.innerHeight - 4; })();"
 
 internal const val DICTIONARY_ITEM = 0x48444943
 internal const val COPY_ITEM = DICTIONARY_ITEM + 1
@@ -558,8 +688,6 @@ private suspend fun currentAnnotationsAfterInsert(vm: BookReaderViewModel, id: L
     vm.annotations.first { list -> list.any { it.id == id } }.firstOrNull { it.id == id }
 
 internal data class Palette(val background: Color, val content: Color)
-
-internal fun BookSettings.colorKey(): String = if (keepBookColors) "book-${theme.name}" else "forced"
 
 internal fun Color.toArgbInt(): Int =
     ((alpha * 255).toInt() shl 24) or ((red * 255).toInt() shl 16) or ((green * 255).toInt() shl 8) or (blue * 255).toInt()

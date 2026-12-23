@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.reader
 
+import android.graphics.Typeface
+import dev.hondana.app.data.SeriesRepository
 import dev.hondana.core.model.runCatchingCancellable
 import android.app.Application
 import android.net.Uri
@@ -20,6 +22,7 @@ import dev.hondana.core.database.AnnotationEntity
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -30,6 +33,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -79,6 +83,7 @@ data class BookUi(
     val illustrations: List<Link> = emptyList(),
     /** Título de la sección que se está leyendo (del índice del libro). */
     val sectionTitle: String? = null,
+    /** Se ha pasado de la última página y se sigue en ella. */
     val finished: Boolean = false,
     /** Resumen de fin de volumen, o null si no se muestra. */
     val volumeEnd: VolumeEndUi? = null,
@@ -113,7 +118,6 @@ data class SearchUi(
 
 fun AnnotationEntity.toLocator(): Locator? = runCatchingCancellable { Locator.fromJSON(JSONObject(locator)) }.getOrNull()
 
-private const val BOOKMARK_TOLERANCE = 0.002
 private const val MAX_RESULTS = 300
 
 class BookReaderViewModel(
@@ -122,6 +126,7 @@ class BookReaderViewModel(
     /** Cita o marcador por el que se abre el libro; 0 = donde se dejó. */
     private val annotationId: Long,
     private val db: HondanaDatabase,
+    private val seriesRepository: SeriesRepository,
     private val books: BookRepository,
     private val progress: ProgressRepository,
     private val settings: SettingsRepository,
@@ -139,21 +144,36 @@ class BookReaderViewModel(
 
     private val locator = MutableStateFlow<Locator?>(null)
     private var sent: Pair<Int, Boolean>? = null
+    /** Por dónde se abrió. Abrir no es leer: hasta que no se pasa de ahí no se envía nada, o se pisaría lo leído en otro sitio. */
+    private var openedAt: Locator? = null
     private val jumps = JumpHistory<Locator>()
 
-    private val speech = BookSpeech(app, viewModelScope) { notice -> _state.update { it.copy(message = notice) } }
+    /** Dónde está el final, mientras se siga en él. */
+    private var endPlace: Locator? = null
+
+    /** Páginas del archivo que se está viendo, si se lee por páginas. */
+    private var pagesInResource: Int? = null
+
+    private val speech = BookSpeech(app, viewModelScope, onNotice = { notice -> _state.update { it.copy(message = notice) } }, onEnd = ::onReachedEnd)
     val speechUtterance: StateFlow<Locator?> = speech.utterance
 
     init {
         viewModelScope.launch { speech.ui.collect { s -> _state.update { it.copy(speech = s) } } }
         viewModelScope.launch { settings.book.collect { s -> _state.update { it.copy(settings = s) } } }
         viewModelScope.launch { locator.filterNotNull().debounce(1_000).collect { save(it) } }
+        // Con la pantalla apagada la página no se mueve: por dónde se va lo dice la voz.
+        viewModelScope.launch { speech.utterance.filterNotNull().sample(SPOKEN_SAVE_MS).collect { save(it) } }
         load()
     }
 
-    fun retry(redownload: Boolean = false) {
-        if (redownload) _state.value.chapter?.let(books::evict)
+    /** [redownload]: el archivo está estropeado, así que se borra también lo descargado, o se volvería a abrir lo mismo. */
+    fun retry(redownload: Boolean = false) = viewModelScope.launch {
         _state.update { it.copy(loading = true, error = null, missingLocalFile = false) }
+        val chapter = _state.value.chapter
+        if (redownload && chapter != null && chapter.sourceId != LocalLibrary.SOURCE_ID) {
+            books.evict(chapter)
+            downloads.delete(listOf(chapter))
+        }
         load()
     }
 
@@ -164,6 +184,7 @@ class BookReaderViewModel(
     }
 
     private fun load() = viewModelScope.launch {
+        seriesRepository.catchUp(seriesId)
         val series = db.seriesDao().get(seriesId)
         val chapters = db.chapterDao().forSeries(seriesId)
         val index = chapters.indexOfFirst { it.id == chapterId }
@@ -244,7 +265,7 @@ class BookReaderViewModel(
         return all.filter { link ->
             val type = link.mediaType?.toString().orEmpty().lowercase()
             val path = link.href.toString().lowercase()
-            val isImg = type.startsWith("image/") || path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp")
+            val isImg = type.startsWith("image/") && "svg" !in type || path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp")
             isImg && !path.contains("icon") && !path.contains("thumb")
         }
     }
@@ -253,11 +274,16 @@ class BookReaderViewModel(
     fun importCustomFont(uri: Uri) = viewModelScope.launch {
         val result = runCatchingCancellable {
             withContext(Dispatchers.IO) {
-                val dir = File(app.filesDir, "fonts").apply { mkdirs() }
-                val dest = File(dir, "custom.ttf")
+                // Con otro nombre cada vez: si no, el lector seguiría enseñando la anterior.
+                val dest = File(books.fontsDir, "propia-${System.currentTimeMillis()}.ttf")
                 app.contentResolver.openInputStream(uri)?.use { input ->
                     dest.outputStream().use { input.copyTo(it) }
                 } ?: error("No se pudo leer la fuente")
+                if (runCatching { Typeface.Builder(dest).build() }.getOrNull() == null) {
+                    dest.delete()
+                    error("Ese archivo no es una fuente")
+                }
+                books.fontsDir.listFiles().orEmpty().filter { it != dest }.forEach { it.delete() }
                 val name = app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                     if (c.moveToFirst()) c.getString(0) else null
                 }?.substringBeforeLast('.') ?: "Personalizada"
@@ -331,24 +357,59 @@ class BookReaderViewModel(
 
     fun onLocator(value: Locator) {
         val publication = _state.value.publication ?: return
+        if (locator.value == null) openedAt = value
         jumps.onMove(place(value), now())
-        val title = value.title ?: publication.tableOfContents.titleFor(value)
+        val title = value.title ?: publication.sectionAt(value)?.title
         val total = value.locations.totalProgression ?: _state.value.progression
         val page = value.locations.position ?: _state.value.totalPages?.let { (total * it).toInt().coerceIn(1, it) }
+        if (endPlace?.isSamePlace(value) == false) endPlace = null // se ha vuelto atrás
         _state.update {
             it.copy(
-                progression = total,
+                // En la última posición ya no queda nada por delante, aunque empiece en el 98 %.
+                progression = if (BookProgress.isCompleted(total, value.locations.position, it.totalPages)) 1.0 else total,
                 currentPage = page ?: it.currentPage,
-                sectionTitle = title ?: it.sectionTitle,
-                finished = it.finished || !jumps.holdsEnd && BookProgress.isCompleted(total),
+                sectionTitle = title,
+                finished = endPlace != null,
                 returnTo = returnUi(),
             )
         }
         locator.value = value
     }
 
+    /** Página [page] (desde 0) de las [pages] que tiene el archivo que se está viendo. */
+    fun onPage(page: Int, pages: Int) {
+        pagesInResource = pages
+        currentPageIndex = page
+    }
+
+    private var currentPageIndex: Int? = null
+
+    /** Se está en la última página del libro: al pasar otra ya no hay más. null: no se sabe. */
+    fun onLastPage(): Boolean? {
+        val publication = _state.value.publication ?: return null
+        val here = locator.value ?: return null
+        val page = currentPageIndex ?: return null
+        val pages = pagesInResource ?: return null
+        return publication.readingOrderIndex(here) == publication.readingOrder.lastIndex && page >= pages - 1
+    }
+
+    /** Se está en el último archivo del libro. */
+    fun onLastResource(): Boolean {
+        val publication = _state.value.publication ?: return false
+        return locator.value?.let(publication::readingOrderIndex) == publication.readingOrder.lastIndex
+    }
+
+    /** Leyendo hacia abajo se ha llegado al final del todo. Se apunta, pero sin el resumen: aún se están leyendo las últimas líneas. */
+    fun onBottomReached() {
+        if (jumps.holdsProgress || endPlace != null) return
+        endPlace = locator.value
+        _state.update { it.copy(finished = true) }
+        viewModelScope.launch { locator.value?.let { save(it, forceCompleted = true) } }
+    }
+
     fun onReachedEnd() {
         if (jumps.holdsProgress) return
+        endPlace = locator.value
         val firstTime = _state.value.volumeEnd == null && !endShown
         _state.update { it.copy(finished = true) }
         viewModelScope.launch { locator.value?.let { save(it, forceCompleted = true) } }
@@ -374,7 +435,7 @@ class BookReaderViewModel(
         endShown = true
         val chapters = db.chapterDao().forSeries(seriesId)
         val notes = annotations.value.ifEmpty { db.annotationDao().observeForChapter(chapterId).first() }
-        val trackers = db.trackLinkDao().observe(seriesId).first().map { link ->
+        val trackers = if (progress.incognito) emptyList() else db.trackLinkDao().forSeries(seriesId).map { link ->
             when (link.tracker) {
                 "anilist" -> "AniList"
                 "mal" -> "MyAnimeList"
@@ -401,12 +462,14 @@ class BookReaderViewModel(
 
     val currentLocator: StateFlow<Locator?> get() = locator
 
+    /** El marcador de la página que se ve. Se compara dentro del capítulo: el avance del libro entero es el mismo en varias páginas. */
     fun bookmarkAt(current: Locator?, list: List<AnnotationEntity>): AnnotationEntity? {
-        current ?: return null
-        val progression = current.locations.totalProgression ?: return null
+        val start = current?.locations?.progression ?: return null
+        val page = 1.0 / (pagesInResource?.takeIf { it > 0 && !_state.value.settings.scroll } ?: PAGES_WHEN_UNKNOWN)
         return list.firstOrNull { a ->
             a.kind == Quotes.BOOKMARK && a.toLocator()?.let { l ->
-                l.href == current.href && kotlin.math.abs((l.locations.totalProgression ?: -1.0) - progression) < BOOKMARK_TOLERANCE
+                val at = l.locations.progression ?: return@let false
+                l.href.removeFragment() == current.href.removeFragment() && at > start - page * PAGE_MARGIN && at < start + page * (1 - PAGE_MARGIN)
             } == true
         }
     }
@@ -476,25 +539,25 @@ class BookReaderViewModel(
         }
     }
 
-    fun clearSearch() {
-        searchJob?.cancel()
-        _search.value = SearchUi()
-    }
-
     fun updateSettings(transform: (BookSettings) -> BookSettings) {
         val updated = transform(_state.value.settings)
         _state.update { it.copy(settings = updated) }
         viewModelScope.launch { settings.saveBook(updated) }
     }
 
+    /** El motor de voz tarda un poco en arrancar: se dice, para que no se vuelva a pedir. */
     fun startSpeech(from: Locator?) = viewModelScope.launch {
         val publication = _state.value.publication ?: return@launch
+        if (_state.value.speech == null) _state.update { it.copy(message = "Preparando la voz…") }
         val start = SpeechStart.find(publication, visible = from, current = locator.value)
         val prefs = _state.value.settings
-        speech.start(publication, start, prefs.ttsSpeed, prefs.ttsVoices[speechLanguage(publication)])?.let { error ->
+        speech.start(publication, start, prefs.ttsSpeed, prefs.ttsVoices[speechLanguage(publication)], chapterOf = { publication.sectionAt(it) ?: it.href.chapter() })?.let { error ->
             _state.update { it.copy(message = error) }
         }
     }
+
+    /** Se ha saltado a otra parte del libro con la voz puesta: se calla hasta empezar desde allí ([startSpeech]). */
+    fun holdSpeech() = speech.hold()
 
     fun toggleSpeech() = speech.toggle()
     fun previousSentence() = speech.previous()
@@ -518,8 +581,8 @@ class BookReaderViewModel(
     fun clearMessage() = _state.update { it.copy(message = null) }
 
     private suspend fun save(value: Locator, forceCompleted: Boolean = false) {
-        // Mirando una nota o una cita, ni se mueve el punto de lectura ni se envía progreso.
-        if (jumps.holdsPlace) return
+        // En incógnito no queda rastro. Mirando una nota o una cita, ni se mueve el punto de lectura ni se envía progreso.
+        if (progress.incognito || jumps.holdsPlace) return
         val holdsProgress = jumps.holdsProgress
         val holdsEnd = jumps.holdsEnd
         val publication = _state.value.publication ?: return
@@ -529,9 +592,11 @@ class BookReaderViewModel(
 
         val size = publication.readingOrder.size
         val index = publication.readingOrderIndex(value) ?: return
-        val completed = forceCompleted || !holdsEnd && BookProgress.isCompleted(value.locations.totalProgression)
+        val completed = forceCompleted || !holdsEnd && BookProgress.isCompleted(value.locations.totalProgression, value.locations.position, _state.value.totalPages)
         val page = if (completed) chapter.pageCount ?: size else BookProgress.toServerPage(index, size, chapter.pageCount)
         if (chapter.isRead && !completed) return
+        if (!completed && openedAt?.isSamePlace(value) == true) return
+        openedAt = null
         if (sent == page to completed) return
         sent = page to completed
         progress.save(chapter, page, completed)
@@ -548,15 +613,35 @@ class BookReaderViewModel(
     }
 }
 
+private fun Locator.isSamePlace(other: Locator): Boolean =
+    href == other.href && abs((locations.progression ?: 0.0) - (other.locations.progression ?: 0.0)) < SAME_PLACE
+
+/** Menos que esto es el mismo sitio: el navegador redondea al abrir. */
+private const val SAME_PLACE = 0.0005
+
+/** Cada cuánto se guarda por dónde va la voz. */
+private const val SPOKEN_SAVE_MS = 5_000L
+
+/** Leyendo hacia abajo no hay páginas: un marcador vale para un trozo pequeño del capítulo. */
+private const val PAGES_WHEN_UNKNOWN = 100
+
+/** Al volver a abrir el libro la página puede empezar un pelo antes o después que cuando se marcó. */
+private const val PAGE_MARGIN = 0.05
+
 private fun Url.chapter(): String = removeFragment().toString()
 
 private fun Publication.readingOrderIndex(locator: Locator): Int? =
     readingOrder.indexOfFirst { it.url().removeFragment() == locator.href.removeFragment() }.takeIf { it >= 0 }
 
-private fun List<Link>.titleFor(locator: Locator): String? {
-    for (link in this) {
-        if (link.url().removeFragment() == locator.href.removeFragment()) return link.title
-        link.children.titleFor(locator)?.let { return it }
-    }
-    return null
+/**
+ * El capítulo del índice en el que está un punto del libro: el del mismo archivo o, si ese no sale en el índice (una ilustración, la
+ * segunda parte de un capítulo largo…), el último que haya antes.
+ */
+internal fun Publication.sectionAt(locator: Locator): Link? {
+    val here = readingOrderIndex(locator) ?: return null
+    val order = readingOrder.withIndex().associate { (i, link) -> link.url().removeFragment() to i }
+    val entries = tableOfContents.flattened().mapNotNull { link -> order[link.url().removeFragment()]?.let { it to link } }
+    return entries.firstOrNull { it.first == here }?.second ?: entries.filter { it.first < here }.maxByOrNull { it.first }?.second
 }
+
+private fun List<Link>.flattened(): List<Link> = flatMap { listOf(it) + it.children.flattened() }

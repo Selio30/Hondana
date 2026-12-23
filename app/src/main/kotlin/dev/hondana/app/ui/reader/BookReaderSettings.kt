@@ -130,8 +130,8 @@ internal fun BookSettingsContent(
                 1 -> {
                     Label(stringResource(R.string.alineacion))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        BookTextAlign.entries.forEach { a ->
-                            FilterChip(selected = settings.textAlign == a, onClick = { onChange { it.copy(textAlign = a) } }, label = { Text(a.label()) })
+                        listOf(BookTextAlign.ORIGINAL, BookTextAlign.START, BookTextAlign.JUSTIFY).forEach { a ->
+                            FilterChip(selected = settings.textAlign == a || a == BookTextAlign.START && settings.textAlign == BookTextAlign.CENTER, onClick = { onChange { it.copy(textAlign = a) } }, label = { Text(a.label()) })
                         }
                     }
                     SwitchRow(stringResource(R.string.guiones_automaticos), settings.hyphens) { v -> onChange { it.copy(hyphens = v) } }
@@ -139,9 +139,9 @@ internal fun BookSettingsContent(
                     Slider(settings.lineHeight.toFloat(), { v -> onChange { it.withLineHeight(v.toDouble()) } }, valueRange = 1.0f..2.2f)
                     Label("Márgenes: ${"%.1f".format(settings.margins)}")
                     Slider(settings.margins.toFloat(), { v -> onChange { it.withMargins(v.toDouble()) } }, valueRange = 0f..3f)
-                    Label("Sangría de párrafo: ${"%.1f".format(settings.paragraphIndent)}")
+                    Label("Sangría de párrafo: ${bookOr(settings.paragraphIndent)}")
                     Slider(settings.paragraphIndent.toFloat(), { v -> onChange { it.withParagraphIndent(v.toDouble()) } }, valueRange = 0f..2f)
-                    Label("Espacio entre párrafos: ${"%.1f".format(settings.paragraphSpacing)}")
+                    Label("Espacio entre párrafos: ${bookOr(settings.paragraphSpacing, "el")}")
                     Slider(settings.paragraphSpacing.toFloat(), { v -> onChange { it.withParagraphSpacing(v.toDouble()) } }, valueRange = 0f..2f)
                     HorizontalDivider()
                     SwitchRow(stringResource(R.string.dos_columnas_en_horizontal), settings.twoColumnsLandscape) { v -> onChange { it.copy(twoColumnsLandscape = v) } }
@@ -156,13 +156,13 @@ internal fun BookSettingsContent(
                         }
                     }
                     Label(stringResource(R.string.cambio_rapido_esquina_sup_der))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(stringResource(R.string.dia), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelMedium)
                         listOf(BookTheme.LIGHT, BookTheme.SEPIA, BookTheme.SEPIA_CONTRAST).forEach { t ->
                             FilterChip(settings.dayTheme == t, { onChange { it.copy(dayTheme = t) } }, label = { Text(t.label(), maxLines = 1) })
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(stringResource(R.string.noche), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelMedium)
                         listOf(BookTheme.DARK, BookTheme.TWILIGHT, BookTheme.BLACK).forEach { t ->
                             FilterChip(settings.nightTheme == t, { onChange { it.copy(nightTheme = t) } }, label = { Text(t.label(), maxLines = 1) })
@@ -185,6 +185,9 @@ internal fun BookSettingsContent(
         }
     }
 }
+
+/** Con 0 se respeta lo que traiga el libro. */
+private fun bookOr(value: Double, article: String = "la") = if (value > 0) "%.1f".format(value) else "$article del libro"
 
 @Composable
 internal fun Label(text: String) {
