@@ -47,7 +47,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hondana.app.data.LibraryExplore
 import dev.hondana.app.data.LibrarySort
 import dev.hondana.app.ui.OpenRequests
+import dev.hondana.app.ui.components.SelectionBar
 import dev.hondana.app.ui.label
 import dev.hondana.app.ui.series.OrganizeSheet
 import kotlinx.coroutines.flow.filterNotNull
@@ -233,23 +233,18 @@ fun LibraryScreen(
         },
         bottomBar = {
             if (selecting) {
-                Surface(tonalElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                    ) {
-                        TextButton(onClick = { vm.batchSetFavorite(selectedIds, true); selectedIds = emptySet() }) {
-                            Icon(Icons.Default.Favorite, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.fav))
-                        }
-                        TextButton(onClick = { vm.batchMarkRead(selectedIds, true); selectedIds = emptySet() }) {
-                            Icon(Icons.Default.DoneAll, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.leido))
-                        }
-                        TextButton(onClick = { vm.batchDownloadUnread(selectedIds); selectedIds = emptySet() }) {
-                            Icon(Icons.Default.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.bajar))
-                        }
-                        TextButton(onClick = { organizeTarget = selectedIds.toList() }) {
-                            Icon(Icons.Outlined.Category, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.categ))
-                        }
+                SelectionBar {
+                    TextButton(onClick = { vm.batchSetFavorite(selectedIds, true); selectedIds = emptySet() }) {
+                        Icon(Icons.Default.Favorite, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.fav))
+                    }
+                    TextButton(onClick = { vm.batchMarkRead(selectedIds, true); selectedIds = emptySet() }) {
+                        Icon(Icons.Default.DoneAll, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.leido))
+                    }
+                    TextButton(onClick = { vm.batchDownloadUnread(selectedIds); selectedIds = emptySet() }) {
+                        Icon(Icons.Default.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.bajar))
+                    }
+                    TextButton(onClick = { organizeTarget = selectedIds.toList() }) {
+                        Icon(Icons.Outlined.Category, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.categ))
                     }
                 }
             }

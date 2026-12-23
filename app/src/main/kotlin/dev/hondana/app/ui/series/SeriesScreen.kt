@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import dev.hondana.app.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.hondana.app.ui.components.SelectionBar
 import dev.hondana.core.model.runCatchingCancellable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
@@ -307,27 +308,22 @@ fun SeriesScreen(
             bottomBar = {
                 if (selecting) {
                     val selectedList = state.chapters.filter { it.id in selectedChapterIds }
-                    Surface(tonalElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                        ) {
-                            IconButton(onClick = { vm.setBookmarkBatch(selectedList, selectedList.any { !it.bookmarked }); selectedChapterIds = emptySet() }) {
-                                Icon(Icons.Default.Bookmark, stringResource(R.string.marcador))
+                    SelectionBar {
+                        IconButton(onClick = { vm.setBookmarkBatch(selectedList, selectedList.any { !it.bookmarked }); selectedChapterIds = emptySet() }) {
+                            Icon(Icons.Default.Bookmark, stringResource(R.string.marcador))
+                        }
+                        IconButton(onClick = { vm.setReadBatch(selectedList, true); selectedChapterIds = emptySet() }) {
+                            Icon(Icons.Default.DoneAll, stringResource(R.string.marcar_leidos))
+                        }
+                        IconButton(onClick = { vm.setReadBatch(selectedList, false); selectedChapterIds = emptySet() }) {
+                            Icon(Icons.Outlined.CheckCircle, stringResource(R.string.marcar_no_leidos))
+                        }
+                        if (series?.sourceId != LocalLibrary.SOURCE_ID) {
+                            IconButton(onClick = { vm.downloadChapters(selectedList); selectedChapterIds = emptySet() }) {
+                                Icon(Icons.Outlined.Download, stringResource(R.string.descargar))
                             }
-                            IconButton(onClick = { vm.setReadBatch(selectedList, true); selectedChapterIds = emptySet() }) {
-                                Icon(Icons.Default.DoneAll, stringResource(R.string.marcar_leidos))
-                            }
-                            IconButton(onClick = { vm.setReadBatch(selectedList, false); selectedChapterIds = emptySet() }) {
-                                Icon(Icons.Outlined.CheckCircle, stringResource(R.string.marcar_no_leidos))
-                            }
-                            if (series?.sourceId != LocalLibrary.SOURCE_ID) {
-                                IconButton(onClick = { vm.downloadChapters(selectedList); selectedChapterIds = emptySet() }) {
-                                    Icon(Icons.Outlined.Download, stringResource(R.string.descargar))
-                                }
-                                IconButton(onClick = { vm.deleteDownloads(selectedList); selectedChapterIds = emptySet() }) {
-                                    Icon(Icons.Outlined.Delete, stringResource(R.string.borrar_descargas))
-                                }
+                            IconButton(onClick = { vm.deleteDownloads(selectedList); selectedChapterIds = emptySet() }) {
+                                Icon(Icons.Outlined.Delete, stringResource(R.string.borrar_descargas))
                             }
                         }
                     }
