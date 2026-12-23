@@ -1,6 +1,7 @@
 package dev.hondana.core.network
 
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import java.util.concurrent.TimeUnit
@@ -28,6 +29,7 @@ object HttpClients {
                     HttpLoggingInterceptor().apply {
                         level = HttpLoggingInterceptor.Level.BASIC
                         redactHeader("Authorization")
+                        redactQueryParams("apiKey")
                     },
                 )
             }
@@ -35,8 +37,18 @@ object HttpClients {
         .build()
 }
 
-/** Normaliza una URL base introducida por el usuario: añade esquema y quita la barra final. */
+/**
+ * La dirección de un servidor tal como la entiende OkHttp: en minúsculas, sin el puerto de siempre y sin la barra final. Si no lleva
+ * `https://` delante se pone, salvo en la red local. Una que no se entiende se deja como está: ver [isValidBaseUrl].
+ */
 fun normalizeBaseUrl(raw: String): String {
     val trimmed = raw.trim().trimEnd('/')
-    return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) trimmed else "http://$trimmed"
+    val url = when {
+        "://" in raw -> trimmed
+        "http://$trimmed".toHttpUrlOrNull()?.let { LocalNetwork.isLocalHost(it.host) } == true -> "http://$trimmed"
+        else -> "https://$trimmed"
+    }
+    return url.toHttpUrlOrNull()?.toString()?.trimEnd('/') ?: url
 }
+
+fun isValidBaseUrl(raw: String): Boolean = normalizeBaseUrl(raw).toHttpUrlOrNull() != null

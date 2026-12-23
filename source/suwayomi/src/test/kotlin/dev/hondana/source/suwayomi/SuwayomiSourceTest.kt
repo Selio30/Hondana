@@ -1,5 +1,6 @@
 package dev.hondana.source.suwayomi
 
+import dev.hondana.core.model.RemoteKey
 import dev.hondana.source.api.ServerDownload
 import dev.hondana.core.model.PublicationStatus
 import kotlinx.coroutines.test.runTest
@@ -139,6 +140,24 @@ class SuwayomiSourceTest {
             ),
             downloads.series,
         )
+        server.shutdown()
+    }
+
+    @Test fun `si la sesión ha caducado se vuelve a entrar, y los errores no llevan la traza del servidor`() = runTest {
+        val server = MockWebServer().apply { start() }
+        fun login(token: String) {
+            server.enqueue(MockResponse().setResponseCode(404)) // sin formulario
+            server.enqueue(MockResponse().setBody("""{"data":{"login":{"accessToken":"$token","refreshToken":"r"},"refreshToken":{"accessToken":"$token"}}}"""))
+        }
+        login("vieja")
+        server.enqueue(MockResponse().setBody("""{"errors":[{"message":"Exception while fetching data (/fetchChapterPages) : Unauthorized"}],"data":{"fetchChapterPages":null}}"""))
+        login("nueva")
+        server.enqueue(MockResponse().setBody("""{"data":{"fetchChapterPages":{"pages":["/a","/b"]}}}"""))
+        server.enqueue(MockResponse().setBody("""{"errors":[{"message":"java.lang.IllegalStateException: No hay páginas\n\tat suwayomi.Main.kt:7"}],"data":null}"""))
+        val source = SuwayomiSource(SuwayomiConfig("s1", "S", server.url("/").toString(), "u", "p"), OkHttpClient())
+        val chapter = dev.hondana.core.model.Chapter(RemoteKey("s1", "5"), RemoteKey("s1", "1"), "Capítulo", 1f)
+        assertEquals(2, source.getPages(chapter).size)
+        assertEquals("Suwayomi: No hay páginas", runCatching { source.getPages(chapter) }.exceptionOrNull()?.message)
         server.shutdown()
     }
 }
