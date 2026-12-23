@@ -52,7 +52,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -79,6 +78,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import dev.hondana.core.database.ChapterEntity
 
 // Barras superior, inferior y de lectura en voz alta del lector de novela.
 
@@ -86,7 +86,7 @@ import androidx.compose.ui.text.style.TextAlign
 @Composable
 internal fun BookTopBar(state: BookUi, onBack: () -> Unit, onIllustrations: () -> Unit, onSpeak: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.statusBarsPadding().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.besideSystemBars().statusBarsPadding().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.volver)) }
             ReaderTitle(state.series?.title.orEmpty(), state.readingDetail())
             if (state.illustrations.isNotEmpty()) {
@@ -177,7 +177,7 @@ internal fun ReturnPill(page: Int?, onReturn: () -> Unit, onStay: () -> Unit, mo
     }
 }
 
-/** Abajo: por dónde se va, con el avance y los volúmenes, y las herramientas con su nombre. [compact]: sin nombres, si no hay altura. */
+/** Abajo: por dónde se va, con el avance y los volúmenes, y las herramientas con su nombre. [compact]: en una línea y sin nombres, si no hay altura. */
 @Composable
 internal fun BookBottomBar(
     state: BookUi,
@@ -195,9 +195,9 @@ internal fun BookBottomBar(
 ) {
     var brightness by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
-        ProgressPill(state, bookmarked, onBookmark, onOrientation, onSeek, onOpenChapter)
+        ProgressPill(state, bookmarked, compact, onBookmark, onOrientation, onSeek, onOpenChapter)
         Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.navigationBarsPadding()) {
+            Column(Modifier.besideSystemBars().navigationBarsPadding()) {
                 AnimatedVisibility(brightness) { BrightnessRow(state.settings.brightness, onBrightness) }
                 Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
                     Tool(Icons.AutoMirrored.Filled.List, stringResource(R.string.indice), compact, onClick = onToc)
@@ -215,6 +215,7 @@ internal fun BookBottomBar(
 private fun ProgressPill(
     state: BookUi,
     bookmarked: Boolean,
+    compact: Boolean,
     onBookmark: () -> Unit,
     onOrientation: (ReaderOrientation) -> Unit,
     onSeek: (Double) -> Unit,
@@ -223,52 +224,67 @@ private fun ProgressPill(
     shape = RoundedCornerShape(28.dp),
     color = MaterialTheme.colorScheme.surfaceContainerHigh,
     shadowElevation = 6.dp,
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+    modifier = Modifier.fillMaxWidth().besideSystemBars().padding(horizontal = 12.dp, vertical = 8.dp),
 ) {
-    var dragging by remember { mutableStateOf(false) }
-    var value by remember { mutableFloatStateOf(0f) }
-    val shown = if (dragging) value else state.progression.toFloat()
-    Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OrientationButton(state.settings.orientation, onOrientation)
-            // Al arrastrar solo se sabe a qué parte del libro se va; la página y el tiempo son los de ahora.
-            val page = if (state.currentPage != null && state.totalPages != null) stringResource(R.string.de, state.currentPage, state.totalPages) else null
-            val left = state.remainingMinutes?.let { timeLeft(it) }
-            val percent = "${(shown * 100).toInt()} %"
-            Text(
-                if (dragging) percent else listOfNotNull(page, percent, left).joinToString(" · "),
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.labelLarge,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    var dragged by remember { mutableStateOf<Float?>(null) }
+    val shown = dragged ?: state.progression.toFloat()
+
+    @Composable
+    fun Position(modifier: Modifier) = Text(positionLabel(state, shown, dragging = dragged != null), modifier, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+    @Composable
+    fun RowScope.Progress() {
+        VolumeButton(Icons.Filled.SkipPrevious, stringResource(R.string.volumen_anterior), state.previous, onOpenChapter)
+        Box(Modifier.weight(1f)) {
+            Slider(
+                value = shown.coerceIn(0f, 1f),
+                onValueChange = { dragged = it },
+                onValueChangeFinished = { dragged?.let { onSeek(it.toDouble()) }; dragged = null },
             )
-            IconButton(onClick = onBookmark, modifier = Modifier.size(44.dp)) {
-                Icon(
-                    if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                    if (bookmarked) stringResource(R.string.quitar_marcador) else stringResource(R.string.anadir_marcador),
-                    tint = if (bookmarked) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+            ChapterMarks(state.chapterMarks, Modifier.align(Alignment.BottomCenter))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { state.previous?.let { onOpenChapter(it.id) } }, enabled = state.previous != null, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Filled.SkipPrevious, stringResource(R.string.volumen_anterior))
+        VolumeButton(Icons.Filled.SkipNext, stringResource(R.string.siguiente_volumen), state.next, onOpenChapter)
+    }
+    if (compact) {
+        Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            OrientationButton(state.settings.orientation, onOrientation)
+            Progress()
+            Position(Modifier.padding(horizontal = 8.dp))
+            BookmarkButton(bookmarked, onBookmark)
+        }
+    } else {
+        Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OrientationButton(state.settings.orientation, onOrientation)
+                Position(Modifier.weight(1f))
+                BookmarkButton(bookmarked, onBookmark)
             }
-            Box(Modifier.weight(1f)) {
-                Slider(
-                    value = shown.coerceIn(0f, 1f),
-                    onValueChange = { dragging = true; value = it },
-                    onValueChangeFinished = { dragging = false; onSeek(value.toDouble()) },
-                )
-                ChapterMarks(state.chapterMarks, Modifier.align(Alignment.BottomCenter))
-            }
-            IconButton(onClick = { state.next?.let { onOpenChapter(it.id) } }, enabled = state.next != null, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Filled.SkipNext, stringResource(R.string.siguiente_volumen))
-            }
+            Row(verticalAlignment = Alignment.CenterVertically) { Progress() }
         }
     }
+}
+
+/** Página, avance y lo que falta. Al arrastrar solo se sabe a qué parte del libro se va: la página y el tiempo son los de ahora. */
+@Composable
+private fun positionLabel(state: BookUi, shown: Float, dragging: Boolean): String {
+    val percent = "${(shown * 100).toInt()} %"
+    if (dragging) return percent
+    val page = if (state.currentPage != null && state.totalPages != null) stringResource(R.string.de, state.currentPage, state.totalPages) else null
+    return listOfNotNull(page, percent, state.remainingMinutes?.let { timeLeft(it) }).joinToString(" · ")
+}
+
+@Composable
+private fun VolumeButton(icon: ImageVector, label: String, volume: ChapterEntity?, onOpen: (Long) -> Unit) =
+    IconButton(onClick = { volume?.let { onOpen(it.id) } }, enabled = volume != null, modifier = Modifier.size(44.dp)) { Icon(icon, label) }
+
+@Composable
+private fun BookmarkButton(bookmarked: Boolean, onBookmark: () -> Unit) = IconButton(onClick = onBookmark, modifier = Modifier.size(44.dp)) {
+    Icon(
+        if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+        if (bookmarked) stringResource(R.string.quitar_marcador) else stringResource(R.string.anadir_marcador),
+        tint = if (bookmarked) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+        modifier = Modifier.size(22.dp),
+    )
 }
 
 /** Dónde empieza cada capítulo, bajo la barra de avance. */

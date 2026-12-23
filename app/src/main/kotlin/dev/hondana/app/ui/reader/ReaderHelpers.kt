@@ -20,6 +20,11 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 
 /** Aplica el bloqueo de orientación elegido mientras el lector está abierto. */
 @Composable
@@ -95,3 +100,7 @@ internal fun RowScope.ReaderTitle(title: String, detail: String) = Column(Modifi
 /** Lo que falta para terminar, a ojo: en minutos o, a partir de una hora, en horas. */
 @Composable
 internal fun timeLeft(minutes: Int): String = if (minutes < 60) stringResource(R.string.m, minutes) else stringResource(R.string.h, (minutes + 30) / 60)
+
+/** Con el móvil en horizontal, la cámara y los botones de Android quedan a los lados: que no tapen el menú. */
+@Composable
+internal fun Modifier.besideSystemBars(): Modifier = windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
