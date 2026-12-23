@@ -1,6 +1,8 @@
 package dev.hondana.app.ui.theme
 
 import android.graphics.Bitmap
+import android.view.Window
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -9,10 +11,12 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.view.WindowCompat
 import dev.hondana.app.data.AppPalette
 import dev.hondana.app.data.AppPrefs
 import dev.hondana.app.data.ThemeMode
@@ -39,7 +43,19 @@ fun HondanaTheme(
 ) {
     val base = schemeFor(prefs.palette, dark)
     val scheme = if (dark && prefs.amoled) base.toAmoled() else base
+    SystemBarIcons(LocalActivity.current?.window, dark)
     MaterialTheme(colorScheme = scheme, content = content)
+}
+
+/** La hora, la batería y los botones de Android, claros u oscuros según el tema de la app, que puede no ser el del móvil. */
+@Composable
+internal fun SystemBarIcons(window: Window?, dark: Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f) = SideEffect {
+    window?.let {
+        WindowCompat.getInsetsController(it, it.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
 }
 
 /** Colores de una paleta. Por defecto en el modo, claro u oscuro, que ya tenga la app. */

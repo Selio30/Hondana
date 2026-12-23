@@ -1,7 +1,12 @@
 package dev.hondana.app
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.withResumed
+import dev.hondana.app.data.AppMessages
 import dev.hondana.app.data.HondanaFolder
 import dev.hondana.app.data.LibraryRepository
+import dev.hondana.app.data.SeriesRepository
 import dev.hondana.core.model.runCatchingCancellable
 import android.Manifest
 import android.content.Intent
@@ -23,6 +28,7 @@ import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.ProgressRepository
 import dev.hondana.app.data.SecurityPrefs
 import dev.hondana.app.data.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import dev.hondana.app.ui.LockScreen
 import androidx.activity.compose.setContent
@@ -80,6 +86,9 @@ class MainActivity : FragmentActivity() {
     private val progress: ProgressRepository by inject()
     private val downloads: DownloadRepository by inject()
     private val folder: HondanaFolder by inject()
+    private val series: SeriesRepository by inject()
+    private val messages: AppMessages by inject()
+    private val appScope: CoroutineScope by inject()
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private var security = SecurityPrefs()
 
@@ -98,12 +107,14 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         removeRestoredReaders()
         enableEdgeToEdge()
-        val hasDeepLink = intent?.action == LibraryUpdates.ACTION_OPEN_UPDATES ||
-            intent?.action == DownloadNotices.ACTION_OPEN_DOWNLOADS ||
-            intent?.action == ContinueWidget.ACTION_CONTINUE ||
-            intent?.action == Intent.ACTION_SEND ||
-            intent?.data != null
-        handleIntent(intent)
+        // Al girar el móvil, o si Android cerró la app y la recrea o se vuelve a ella desde las recientes, llega otra vez lo que ya se
+        // atendió: se importaría de nuevo el mismo archivo.
+        val request = intent?.takeIf { savedInstanceState == null && it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
+        val hasDeepLink = request?.data != null || request?.action in setOf(
+            LibraryUpdates.ACTION_OPEN_UPDATES, DownloadNotices.ACTION_OPEN_DOWNLOADS, DownloadNotices.ACTION_RESUME_DOWNLOADS,
+            ContinueWidget.ACTION_CONTINUE, Intent.ACTION_SEND,
+        )
+        handleIntent(request)
         lifecycleScope.launch {
             settings.security.collect { prefs ->
                 security = prefs
@@ -117,11 +128,14 @@ class MainActivity : FragmentActivity() {
             settings.app.collect { progress.incognito = it.incognito }
         }
         lifecycleScope.launch { askNotificationsOnFirstDownload() }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { messages.messages.collect { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() } }
+        }
         if (savedInstanceState == null && !hasDeepLink) {
             lifecycleScope.launch {
                 if (settings.app.first().openLastOnStart) {
                     library.observeContinueReading(1).first().firstOrNull()?.let { latest ->
-                        OpenRequests.continueSeries(db, latest.id)
+                        OpenRequests.continueSeries(db, latest.id, series::catchUp)
                     }
                 }
             }
@@ -173,6 +187,7 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         folder.refresh() // al volver de los ajustes de Android puede haber cambiado el permiso
         lifecycleScope.launch { runCatchingCancellable { downloads.resume() } }
+        lifecycleScope.launch { runCatchingCancellable { progress.resume() } }
     }
 
     /** El progreso de las descargas se ve en un aviso: el permiso se pide una vez, con la primera descarga. */
@@ -215,11 +230,17 @@ class MainActivity : FragmentActivity() {
             OpenRequests.downloads.value = true
             return
         }
+        if (intent?.action == DownloadNotices.ACTION_RESUME_DOWNLOADS) {
+            intent.action = null
+            OpenRequests.downloads.value = true
+            lifecycleScope.launch { withResumed { }; runCatchingCancellable { downloads.setPaused(false) } }
+            return
+        }
         if (intent?.action == ContinueWidget.ACTION_CONTINUE) {
             val seriesId = intent.getLongExtra(ContinueWidget.EXTRA_SERIES_ID, -1)
             intent.action = null
             // Sin capítulos por los que seguir se abre la ficha, que los carga: tocar el widget siempre lleva a esa serie.
-            if (seriesId >= 0) lifecycleScope.launch { if (!OpenRequests.continueSeries(db, seriesId)) OpenRequests.series.value = seriesId }
+            if (seriesId >= 0) lifecycleScope.launch { if (!OpenRequests.continueSeries(db, seriesId, series::catchUp)) OpenRequests.series.value = seriesId }
             return
         }
         if (intent?.action == Intent.ACTION_SEND) {
@@ -230,13 +251,12 @@ class MainActivity : FragmentActivity() {
             return
         }
         val uri = intent?.data ?: return
+        intent.data = null
         if (intent.action == Intent.ACTION_VIEW && uri.scheme == "content") {
-            // "Abrir con Hondana": se añade a la biblioteca.
-            intent.data = null
-            lifecycleScope.launch {
-                val message = runCatchingCancellable { local.import(uri) }
-                    .fold({ "Añadido a la biblioteca" }, { it.userMessage("No se pudo importar") })
-                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+            // "Abrir con Hondana": se añade a la biblioteca, aunque mientras tanto se gire el móvil.
+            appScope.launch {
+                messages.show("Importando…")
+                messages.show(runCatchingCancellable { local.import(uri) }.fold({ "Añadido a la biblioteca" }, { it.userMessage("No se pudo importar") }))
             }
             return
         }
@@ -246,7 +266,6 @@ class MainActivity : FragmentActivity() {
             lifecycleScope.launch { malLogin.complete(code, state) }
         }
         if (uri.scheme == "hondana" && uri.host == "anilist-auth") {
-            intent.data = null
             lifecycleScope.launch { aniListLogin.complete(uri) }
         }
     }

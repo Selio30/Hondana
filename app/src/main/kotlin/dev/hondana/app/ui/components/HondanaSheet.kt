@@ -25,7 +25,10 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import dev.hondana.app.ui.theme.SystemBarIcons
 import kotlinx.coroutines.flow.collectLatest
 
 /**
@@ -62,6 +65,7 @@ internal fun HondanaSheet(onDismiss: () -> Unit, lowered: Boolean = false, conte
         sheetState = state,
         contentWindowInsets = { BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Bottom) },
     ) {
+        SystemBarIcons((LocalView.current.parent as? DialogWindowProvider)?.window)
         if (lowered) {
             val screen = LocalConfiguration.current.screenHeightDp.dp
             Column(Modifier.heightIn(max = maxOf(screen * LOWERED, MIN_LOWERED)), content = content)

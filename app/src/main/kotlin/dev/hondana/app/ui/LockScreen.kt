@@ -1,14 +1,16 @@
 package dev.hondana.app.ui
 
+import androidx.compose.material3.Surface
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.BackHandler
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,22 +56,39 @@ fun authenticate(activity: FragmentActivity, title: String, onResult: (String?) 
     )
 }
 
+/**
+ * Tapa la app entera hasta que se desbloquee. Va en su propia ventana, encima de todo: las hojas y los diálogos que se dejaran abiertos
+ * también están en la suya, y si no quedarían a la vista y se podrían usar.
+ */
 @Composable
 fun LockScreen(onUnlocked: () -> Unit) {
     val activity = LocalActivity.current as FragmentActivity
+    Surface(Modifier.fillMaxSize()) { } // debajo también, para que no se vea nada mientras aparece la ventana
+    Dialog(
+        // Atrás con la app bloqueada no navega por debajo: la manda al fondo.
+        onDismissRequest = { activity.moveTaskToBack(true) },
+        properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) { LockContent(activity, onUnlocked) }
+}
+
+@Composable
+private fun LockContent(activity: FragmentActivity, onUnlocked: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val unlock = { authenticate(activity, "Desbloquear Hondana") { e -> if (e == null) onUnlocked() else error = e } }
-    LaunchedEffect(Unit) { unlock() }
-    // Atrás con la app bloqueada no navega por debajo: la manda al fondo.
-    BackHandler { activity.moveTaskToBack(true) }
-    Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(Icons.Default.Lock, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
-        Text(stringResource(R.string.hondana_esta_bloqueada), style = MaterialTheme.typography.titleLarge)
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(onClick = unlock) { Text(stringResource(R.string.desbloquear)) }
+    // Cada vez que se vuelve a la app, no solo la primera.
+    LifecycleStartEffect(Unit) {
+        unlock()
+        onStopOrDispose { }
+    }
+    Surface(Modifier.fillMaxSize()) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(Icons.Default.Lock, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.hondana_esta_bloqueada), style = MaterialTheme.typography.titleLarge)
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(onClick = unlock) { Text(stringResource(R.string.desbloquear)) }
+        }
     }
 }
