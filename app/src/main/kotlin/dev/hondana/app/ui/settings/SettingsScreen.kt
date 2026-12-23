@@ -1,9 +1,13 @@
 package dev.hondana.app.ui.settings
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +49,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.text.Normalizer
 import org.koin.androidx.compose.koinViewModel
 import androidx.compose.material.icons.filled.Info
 import dev.hondana.app.BuildConfig
@@ -155,50 +160,55 @@ fun SettingsScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+        // Cada sección empieza por arriba, y al volver la lista sigue donde estaba.
+        val listScroll = rememberScrollState()
+        val current = section
+        val scroll = if (current == null) listScroll else key(current) { rememberScrollState() }
+        Column(Modifier.padding(padding)) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            state.status?.let { msg ->
-                Text(
-                    msg,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).clickable { vm.clearStatus() },
-                )
-            }
-
-            if (section == null) {
-                val q = query.trim().lowercase()
-                val shown = SettingsSection.entries.filter {
-                    q.isEmpty() || it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q) || it.keywords.contains(q)
-                }
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    SECTION_GROUPS.forEach { (title, sections) ->
-                        val visible = sections.filter { it in shown }
-                        if (visible.isNotEmpty()) {
-                            OptionGroup(stringResource(title)) {
-                                visible.forEach { sec -> row { ActionRow(sec.title, sec.summary(state), icon = { IconBadge(sec.icon, sec.tone) }) { openSection(sec) } } }
-                            }
-                        }
-                    }
-                }
-                if (shown.isEmpty()) {
-                    Text(stringResource(R.string.no_hay_ajustes_que_coincidan_con, query), modifier = Modifier.padding(24.dp))
-                }
-            } else {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    when (section!!) {
-                        SettingsSection.APPEARANCE -> AppearanceSection(state, vm)
-                        SettingsSection.LIBRARY -> LibrarySection(state, vm)
-                        SettingsSection.READER -> ReaderSection(state, vm)
-                        SettingsSection.SERVERS -> ServersSection(state, vm, onLinkLibrary)
-                        SettingsSection.DOWNLOADS -> DownloadsSection(state, vm)
-                        SettingsSection.DATA -> DataSection(state, vm)
-                        SettingsSection.ABOUT -> AboutSection()
-                        SettingsSection.SECURITY -> SecuritySection(state, vm)
-                    }
+            // Fuera de lo que se desplaza: si no, al pulsar un botón de más abajo no se vería la respuesta.
+            state.status?.let { StatusBanner(it, onClose = { vm.clearStatus() }) }
+            Column(Modifier.verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                when (current) {
+                    null -> SectionList(state, query.trim(), openSection)
+                    SettingsSection.APPEARANCE -> AppearanceSection(state, vm)
+                    SettingsSection.LIBRARY -> LibrarySection(state, vm)
+                    SettingsSection.READER -> ReaderSection(state, vm)
+                    SettingsSection.SERVERS -> ServersSection(state, vm, onLinkLibrary)
+                    SettingsSection.DOWNLOADS -> DownloadsSection(state, vm)
+                    SettingsSection.DATA -> DataSection(state, vm)
+                    SettingsSection.ABOUT -> AboutSection()
+                    SettingsSection.SECURITY -> SecuritySection(state, vm)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SectionList(state: SettingsState, query: String, onOpen: (SettingsSection) -> Unit) {
+    val q = plain(query)
+    val shown = SettingsSection.entries.filter { s -> q.isEmpty() || listOf(s.title, s.subtitle, s.keywords).any { q in plain(it) } }
+    SECTION_GROUPS.forEach { (title, sections) ->
+        val visible = sections.filter { it in shown }
+        if (visible.isNotEmpty()) {
+            OptionGroup(stringResource(title)) {
+                visible.forEach { sec -> row { ActionRow(sec.title, sec.summary(state), icon = { IconBadge(sec.icon, sec.tone) }) { onOpen(sec) } } }
+            }
+        }
+    }
+    if (shown.isEmpty()) Text(stringResource(R.string.no_hay_ajustes_que_coincidan_con, query), modifier = Modifier.padding(8.dp))
+}
+
+/** Sin mayúsculas ni tildes, para buscar. */
+private fun plain(text: String): String = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
+/** Cómo ha ido lo último que se ha pedido. Se queda hasta que se cierra o se cambia de sección. */
+@Composable
+private fun StatusBanner(message: String, onClose: () -> Unit) = Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(message, Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
+        IconButton(onClick = onClose) { Icon(Icons.Default.Close, stringResource(R.string.cerrar)) }
     }
 }
 
@@ -209,6 +219,8 @@ internal fun Field(
     placeholder: String? = null,
     secret: Boolean = false,
     autofill: ContentType? = null,
+    /** Es una dirección: el teclado no mete espacios ni mayúsculas. */
+    address: Boolean = false,
     onChange: (String) -> Unit,
 ) {
     OutlinedTextField(
@@ -218,7 +230,11 @@ internal fun Field(
         placeholder = placeholder?.let { { Text(it) } },
         singleLine = true,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
+        keyboardOptions = when {
+            secret -> KeyboardOptions(keyboardType = KeyboardType.Password)
+            address -> KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false)
+            else -> KeyboardOptions.Default
+        },
         modifier = Modifier.fillMaxWidth().then(
             if (autofill != null) Modifier.semantics { contentType = autofill } else Modifier,
         ),

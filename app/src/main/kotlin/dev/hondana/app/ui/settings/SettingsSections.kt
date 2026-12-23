@@ -73,6 +73,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,6 +100,7 @@ import dev.hondana.app.ui.canLock
 import dev.hondana.app.ui.components.ActionRow
 import dev.hondana.app.ui.components.BadgeTone
 import dev.hondana.app.ui.components.ChoiceRow
+import dev.hondana.app.ui.components.ConfirmDialog
 import dev.hondana.app.ui.components.IconBadge
 import dev.hondana.app.ui.components.OptionGroup
 import dev.hondana.app.ui.components.OptionRow
@@ -319,14 +321,14 @@ internal fun ServersSection(state: SettingsState, vm: SettingsViewModel, onLinkL
     OptionGroup(stringResource(R.string.servidores)) {
         row {
             ServerRow(stringResource(R.string.kavita), f.kavitaUrl, Icons.AutoMirrored.Filled.MenuBook, BadgeTone.PRIMARY, open == KAVITA, { toggle(KAVITA) }) {
-                Field(stringResource(R.string.url), f.kavitaUrl, stringResource(R.string.ejemplo_url_kavita)) { v -> vm.edit { it.copy(kavitaUrl = v) } }
+                Field(stringResource(R.string.url), f.kavitaUrl, stringResource(R.string.ejemplo_url_kavita), address = true) { v -> vm.edit { it.copy(kavitaUrl = v) } }
                 Field(stringResource(R.string.api_key), f.kavitaApiKey, secret = true, autofill = ContentType.Password) { v -> vm.edit { it.copy(kavitaApiKey = v) } }
                 SaveButton(vm)
             }
         }
         row {
             ServerRow(stringResource(R.string.suwayomi_server), f.suwayomiUrl, Icons.Default.CloudDownload, BadgeTone.SECONDARY, open == SUWAYOMI, { toggle(SUWAYOMI) }) {
-                Field(stringResource(R.string.url), f.suwayomiUrl, stringResource(R.string.ejemplo_url_suwayomi)) { v -> vm.edit { it.copy(suwayomiUrl = v) } }
+                Field(stringResource(R.string.url), f.suwayomiUrl, stringResource(R.string.ejemplo_url_suwayomi), address = true) { v -> vm.edit { it.copy(suwayomiUrl = v) } }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("LOGIN" to stringResource(R.string.login_simple_ui), "BASIC_AUTH" to stringResource(R.string.basic_auth)).forEach { (mode, label) ->
                         FilterChip(f.suwayomiAuth == mode, { vm.edit { it.copy(suwayomiAuth = mode) } }, label = { Text(label) })
@@ -339,7 +341,7 @@ internal fun ServersSection(state: SettingsState, vm: SettingsViewModel, onLinkL
         }
         row {
             ServerRow(stringResource(R.string.buscador_manga_add), f.finderUrl, Icons.Default.TravelExplore, BadgeTone.SECONDARY, open == FINDER, { toggle(FINDER) }) {
-                Field(stringResource(R.string.url), f.finderUrl) { v -> vm.edit { it.copy(finderUrl = v) } }
+                Field(stringResource(R.string.url), f.finderUrl, address = true) { v -> vm.edit { it.copy(finderUrl = v) } }
                 Field(stringResource(R.string.usuario), f.finderUser, autofill = ContentType.Username) { v -> vm.edit { it.copy(finderUser = v) } }
                 Field(stringResource(R.string.contrasena), f.finderPassword, secret = true, autofill = ContentType.Password) { v -> vm.edit { it.copy(finderPassword = v) } }
                 SaveButton(vm)
@@ -416,6 +418,7 @@ private fun AccountRow(id: String, name: String, available: Boolean, loggedIn: B
 internal fun DownloadsSection(state: SettingsState, vm: SettingsViewModel) {
     val d = state.downloads
     val no = stringResource(R.string.no)
+    var confirmDelete by remember { mutableStateOf(false) }
     OptionGroup(stringResource(R.string.descargas)) {
         row { SwitchRow(stringResource(R.string.descargar_solo_con_wi_fi), stringResource(R.string.si_lo_desactivas_tambien_con_datos), Icons.Default.Wifi, d.onlyWifi) { v -> vm.setDownloads { it.copy(onlyWifi = v) } } }
         row {
@@ -453,10 +456,16 @@ internal fun DownloadsSection(state: SettingsState, vm: SettingsViewModel) {
                 title = stringResource(R.string.capitulos_descargados),
                 subtitle = state.downloadsBytes?.let(::formatBytes) ?: "…",
                 icon = { RowIcon(Icons.Default.SaveAlt) },
-                trailing = { TextButton(onClick = vm::deleteAllDownloads, enabled = (state.downloadsBytes ?: 0) > 0) { Text(stringResource(R.string.borrar_todo)) } },
+                trailing = { TextButton(onClick = { confirmDelete = true }, enabled = !state.busy && (state.downloadsBytes ?: 0) > 0) { Text(stringResource(R.string.borrar_todo)) } },
             )
         }
         row { ActionRow(stringResource(R.string.limpiar_cache_de_imagenes_y_libros), icon = { RowIcon(Icons.Default.CleaningServices) }, arrow = false) { vm.clearCache() } }
+    }
+    if (confirmDelete) {
+        ConfirmDialog(
+            stringResource(R.string.borrar_todas_las_descargas), stringResource(R.string.borrar_todas_las_descargas_detalle, formatBytes(state.downloadsBytes ?: 0)),
+            stringResource(R.string.borrar_todo), onConfirm = { vm.deleteAllDownloads() }, onDismiss = { confirmDelete = false },
+        )
     }
 }
 

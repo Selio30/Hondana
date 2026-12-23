@@ -6,6 +6,7 @@ import dev.hondana.app.data.Backups
 import dev.hondana.app.data.Caches
 import dev.hondana.app.data.DownloadMover
 import dev.hondana.app.data.HondanaFolder
+import dev.hondana.app.data.ProgressRepository
 import dev.hondana.core.model.runCatchingCancellable
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -22,6 +23,7 @@ import dev.hondana.app.data.LibraryPrefs
 import dev.hondana.app.data.LocalFolder
 import dev.hondana.app.data.MalLoginCoordinator
 import dev.hondana.app.data.AniListLoginCoordinator
+import dev.hondana.core.network.isValidBaseUrl
 import dev.hondana.tracker.anilist.AniListTracker
 import dev.hondana.app.data.MangaSettings
 import dev.hondana.app.data.SecurityPrefs
@@ -33,6 +35,7 @@ import dev.hondana.app.data.userMessage
 import dev.hondana.core.database.CategoryEntity
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.tracker.mal.MalTracker
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -90,6 +93,8 @@ class SettingsViewModel(
     private val localFolder: LocalFolder,
     private val db: HondanaDatabase,
     private val contentResolver: ContentResolver,
+    private val progress: ProgressRepository,
+    private val appScope: CoroutineScope,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsState())
@@ -120,12 +125,16 @@ class SettingsViewModel(
         refreshDownloadsSize()
         viewModelScope.launch {
             malLogin.message.collect { msg ->
-                if (msg != null) _state.update { it.copy(status = msg, malLoggedIn = mal.isLoggedIn()) }
+                if (msg == null) return@collect
+                _state.update { it.copy(status = msg, malLoggedIn = mal.isLoggedIn()) }
+                malLogin.messageShown()
             }
         }
         viewModelScope.launch {
             aniListLogin.message.collect { msg ->
-                if (msg != null) _state.update { it.copy(status = msg, aniListLoggedIn = aniList.isLoggedIn()) }
+                if (msg == null) return@collect
+                _state.update { it.copy(status = msg, aniListLoggedIn = aniList.isLoggedIn()) }
+                aniListLogin.messageShown()
             }
         }
     }
@@ -181,24 +190,28 @@ class SettingsViewModel(
                 return@launch
             }
         }
-        setAutoBackup { it.copy(folderUri = uri?.toString()) }
+        setAutoBackup { it.copy(folderUri = uri?.toString(), lastError = null) }
     }
 
     /** Guarda y prueba la conexión con cada servidor configurado. */
     fun saveAndTest() = viewModelScope.launch {
-        settings.save(_state.value.form)
+        val form = _state.value.form
+        val wrong = listOf("Kavita" to form.kavitaUrl, "Suwayomi" to form.suwayomiUrl, "el buscador" to form.finderUrl)
+            .firstOrNull { (_, url) -> url.isNotBlank() && !isValidBaseUrl(url) }
+        if (wrong != null) {
+            _state.update { it.copy(status = "La dirección de ${wrong.first} no es válida: «${wrong.second}». No se ha guardado nada.") }
+            return@launch
+        }
+        settings.save(form)
         _state.update { it.copy(status = "Probando conexión…") }
-        val active = sources.sources.first { list -> list.size == expectedSources() }
+        progress.resume()
+        val active = sources.sourcesFor(settings.current())
         val checks = active.map { it.name to it.ping() } +
             if (finder.configured.first()) listOf("Buscador" to finder.check()) else emptyList()
         val report = checks.joinToString("\n") { (name, result) ->
             result.fold({ "✓ $name: conectado" }, { "✗ $name: ${it.userMessage()}" })
         }
         _state.update { it.copy(status = report.ifEmpty { "No hay servidores configurados" }) }
-    }
-
-    private fun expectedSources(): Int = with(_state.value.form) {
-        (if (kavitaUrl.isNotBlank() && kavitaApiKey.isNotBlank()) 1 else 0) + (if (suwayomiUrl.isNotBlank()) 1 else 0)
     }
 
     /** Al guardarse, HondanaApp reprograma la comprobación periódica. */
@@ -210,7 +223,8 @@ class SettingsViewModel(
         settings.saveSecurity(transform(_state.value.security))
     }
 
-    private fun busy(work: suspend () -> String) = viewModelScope.launch {
+    /** Un trabajo largo: se termina aunque se salga de Ajustes. Restaurar una copia a medias la dejaría a medias. */
+    private fun busy(work: suspend () -> String) = appScope.launch {
         _state.update { it.copy(busy = true) }
         val message = runCatchingCancellable { work() }.getOrElse { it.userMessage() }
         _state.update { it.copy(busy = false, status = message) }
@@ -239,16 +253,13 @@ class SettingsViewModel(
         if (r.failed.isNotEmpty()) append(". No se pudieron importar: ${r.failed.take(3).joinToString()}${if (r.failed.size > 3) "…" else ""}")
     }
 
-    fun deleteAllDownloads() = viewModelScope.launch {
+    fun deleteAllDownloads() = busy {
         downloads.deleteAll()
-        _state.update { it.copy(status = "Descargas borradas") }
         refreshDownloadsSize()
+        "Descargas borradas"
     }
 
-    fun clearCache() = viewModelScope.launch {
-        val status = runCatchingCancellable { caches.clear() }.fold({ "Caché limpiada: ${formatBytes(it)}" }, { "No se pudo limpiar la caché: ${it.userMessage()}" })
-        _state.update { it.copy(status = status) }
-    }
+    fun clearCache() = busy { "Caché limpiada: ${formatBytes(caches.clear())}" }
 
     fun refreshDownloadsSize() = viewModelScope.launch {
         _state.update { it.copy(downloadsBytes = downloads.usedBytes()) }

@@ -1,5 +1,6 @@
 package dev.hondana.app.ui
 
+import androidx.compose.material.icons.filled.KeyOff
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,8 @@ fun MoreScreen(
     onSettings: () -> Unit,
     /** Versión nueva que se puede instalar; null = ninguna. */
     update: String?,
+    /** La clave de GitHub ha dejado de valer: no se enteraría de las versiones nuevas. */
+    badKey: Boolean,
     onUpdate: () -> Unit,
     settings: SettingsRepository = koinInject(),
 ) {
@@ -56,6 +59,13 @@ fun MoreScreen(
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            if (badKey) {
+                OptionGroup {
+                    row {
+                        ActionRow(stringResource(R.string.la_clave_de_github_no_vale), stringResource(R.string.la_clave_de_github_no_vale_detalle), icon = { IconBadge(Icons.Default.KeyOff, BadgeTone.NEUTRAL) }, onClick = onUpdate)
+                    }
+                }
+            }
             if (update != null) {
                 OptionGroup {
                     row {

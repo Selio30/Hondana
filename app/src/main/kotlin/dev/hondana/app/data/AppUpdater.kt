@@ -40,7 +40,8 @@ sealed interface UpdateState {
 
     /** Descargada: Android la está instalando o espera la confirmación. */
     data class Installing(val release: AppRelease) : UpdateState
-    data class Failed(val message: String) : UpdateState
+    /** [badKey]: GitHub ya no acepta la clave, y hasta que se cambie no se sabrá si hay versiones nuevas. */
+    data class Failed(val message: String, val badKey: Boolean = false) : UpdateState
 }
 
 /**
@@ -60,17 +61,22 @@ class AppUpdater(
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
     private var job: Job? = null
+
+    /** La que ya está descargada y comprobada: si no se confirma la instalación a la primera, no hace falta bajarla otra vez. */
+    private var ready: Pair<AppRelease, File>? = null
     private val folder get() = File(context.cacheDir, "update")
 
     /** Al abrir la app, como mucho una vez al día y solo si hay clave. Si falla no molesta. */
     fun checkDaily(now: Long = System.currentTimeMillis()) {
         scope.launch {
-            withContext(Dispatchers.IO) { folder.deleteRecursively() } // la que ya se instaló
-            if (settings.updateToken.first().isBlank() || now - settings.lastUpdateCheck() < DAY_MS) return@launch
-            runCatchingCancellable { find() }.onSuccess {
-                settings.saveLastUpdateCheck(now)
-                if (it != null && _state.value == UpdateState.Idle) _state.value = UpdateState.Available(it)
-            }
+            runCatchingCancellable {
+                withContext(Dispatchers.IO) { folder.deleteRecursively() } // la que ya se instaló
+                if (settings.updateToken.first().isBlank() || now - settings.lastUpdateCheck() < DAY_MS) return@launch
+                val found = find()
+                // Si hay una, hasta que se instale se vuelve a mirar cada vez que se abre la app: si no, al cerrarla se olvidaría.
+                if (found == null) settings.saveLastUpdateCheck(now)
+                else if (_state.value == UpdateState.Idle) _state.value = UpdateState.Available(found)
+            }.onFailure { if (it is GithubAccessException && _state.value == UpdateState.Idle) failed(it) }
         }
     }
 
@@ -80,7 +86,8 @@ class AppUpdater(
     }
 
     fun install(release: AppRelease) = run {
-        val apk = download(release) { _state.value = UpdateState.Downloading(release, it) }
+        val apk = ready?.takeIf { (of, file) -> of == release && file.length() == release.size }?.second
+            ?: download(release) { _state.value = UpdateState.Downloading(release, it) }.also { ready = release to it }
         _state.value = UpdateState.Installing(release)
         runCatchingCancellable { beforeInstall() } // si no se puede, no es motivo para quedarse sin actualizar
         withContext(Dispatchers.IO) { commit(apk) }
@@ -88,7 +95,11 @@ class AppUpdater(
 
     private fun run(block: suspend () -> Unit) {
         if (job?.isActive == true) return
-        job = scope.launch { runCatchingCancellable { block() }.onFailure { failed(it.userMessage()) } }
+        job = scope.launch { runCatchingCancellable { block() }.onFailure(::failed) }
+    }
+
+    private fun failed(error: Throwable) {
+        _state.value = UpdateState.Failed(error.userMessage(), badKey = error is GithubAccessException)
     }
 
     internal fun failed(message: String) {
@@ -138,7 +149,7 @@ class AppUpdater(
             .build()
         return withContext(Dispatchers.IO) {
             client.newCall(request).execute().use { response ->
-                if (response.code in setOf(401, 403, 404)) throw IOException("GitHub no da acceso: revisa la clave o si ha caducado")
+                if (response.code in setOf(401, 403, 404)) throw GithubAccessException()
                 if (!response.isSuccessful) throw IOException("GitHub HTTP ${response.code}")
                 read(response)
             }
@@ -152,6 +163,7 @@ class AppUpdater(
             setAppPackageName(context.packageName)
             setSize(apk.length())
         }
+        installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } } // las que se quedaran sin confirmar
         val id = installer.createSession(params)
         installer.openSession(id).use { session ->
             session.openWrite("hondana.apk", 0, apk.length()).use { out ->
@@ -180,6 +192,8 @@ class AppUpdater(
         private fun numbers(version: String) = version.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
     }
 }
+
+private class GithubAccessException : IOException("GitHub no da acceso: revisa la clave o si ha caducado")
 
 @Serializable
 private data class GithubRelease(

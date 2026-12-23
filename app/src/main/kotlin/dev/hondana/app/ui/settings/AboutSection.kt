@@ -94,6 +94,9 @@ private fun Updates(updater: AppUpdater = koinInject(), settings: SettingsReposi
         is UpdateState.Installing -> {
             Text(stringResource(R.string.instalando_version, s.release.version))
             LinearProgressIndicator(Modifier.fillMaxWidth())
+            // Android pide confirmarlo, y si se deja pasar no avisa: sin esto se quedaría así para siempre.
+            Text(stringResource(R.string.volver_a_instalar), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = { updater.install(s.release) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.volver_a_intentarlo)) }
         }
         UpdateState.Checking -> {
             Text(stringResource(R.string.buscando_actualizacion))

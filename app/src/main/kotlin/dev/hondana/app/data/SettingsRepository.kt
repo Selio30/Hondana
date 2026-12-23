@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
@@ -47,7 +48,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
             finderPassword = p[FINDER_PASS]?.let(cipher::decrypt).orEmpty(),
             suwayomiAuth = p[SUWA_AUTH] ?: "LOGIN",
         )
-    }
+    }.distinctUntilChanged() // todos los ajustes van en el mismo archivo: cambiar el brillo no puede cerrar la sesión de los servidores
 
     suspend fun current(): ServerSettings = servers.first()
 
@@ -128,12 +129,17 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         context.settingsStore.edit { it[DOWNLOADS_PAUSED] = paused }
     }
 
-    /** Ya se ha explicado para qué es la carpeta «Hondana». Si se dijo que no, se puede activar en Ajustes. */
-    val folderAsked: Flow<Boolean> = context.settingsStore.data.map { it[FOLDER_ASKED] == true }
+    /**
+     * Ya se ha explicado para qué es la carpeta «Hondana». Si se dijo que no, se puede activar en Ajustes. Vale para esta instalación: al
+     * reinstalar, Google recupera los ajustes pero no el permiso, y sin él no se leería lo que ya está descargado.
+     */
+    val folderAsked: Flow<Boolean> = context.settingsStore.data.map { it[FOLDER_ASKED] == installedAt }
 
     suspend fun setFolderAsked() {
-        context.settingsStore.edit { it[FOLDER_ASKED] = true }
+        context.settingsStore.edit { it[FOLDER_ASKED] = installedAt }
     }
+
+    private val installedAt: Long by lazy { context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime }
 
     /** Apunta que se ha pedido permiso para los avisos. Devuelve false si ya se había pedido antes. */
     suspend fun claimNotificationRequest(): Boolean {
@@ -165,21 +171,6 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         }
     }
 
-    /** Descargas: solo con Wi-Fi (por defecto) o con cualquier red. */
-    val downloadOnlyWifi: Flow<Boolean> = context.settingsStore.data.map { it[DOWNLOAD_WIFI] ?: true }
-
-    suspend fun setDownloadOnlyWifi(value: Boolean) {
-        context.settingsStore.edit { it[DOWNLOAD_WIFI] = value }
-    }
-
-    /** Borra automáticamente las descargas de lo ya leído (salvo lo último leído de cada serie). */
-    val deleteAfterRead: Flow<Boolean> = context.settingsStore.data.map { it[DELETE_READ] ?: false }
-
-    suspend fun setDeleteAfterRead(value: Boolean) {
-        context.settingsStore.edit { it[DELETE_READ] = value }
-    }
-
-    /** Cifra los secretos que una versión anterior guardó en claro. Se llama al arrancar la app. */
     /** Clave de GitHub para buscar versiones nuevas de la app; vacía si no hay. */
     val updateToken: Flow<String> = context.settingsStore.data.map { it[GITHUB_TOKEN]?.let(cipher::decrypt).orEmpty() }
 
@@ -193,6 +184,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         context.settingsStore.edit { it[LAST_UPDATE_CHECK] = at }
     }
 
+    /** Cifra los secretos que una versión anterior guardó en claro. Se llama al arrancar la app. */
     suspend fun encryptLegacySecrets() {
         context.settingsStore.edit { p ->
             for (key in listOf(KAVITA_KEY, SUWA_PASS)) {
@@ -239,7 +231,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         val DOWNLOADS = stringPreferencesKey("download_prefs")
         val DOWNLOADS_PAUSED = booleanPreferencesKey("downloads_paused")
         val NOTIFICATIONS_ASKED = booleanPreferencesKey("notifications_asked")
-        val FOLDER_ASKED = booleanPreferencesKey("folder_asked")
+        val FOLDER_ASKED = longPreferencesKey("folder_asked_install")
         val AUTO_BACKUP = stringPreferencesKey("auto_backup_prefs")
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }
