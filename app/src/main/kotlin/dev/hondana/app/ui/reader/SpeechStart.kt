@@ -46,7 +46,16 @@ internal object SpeechStart {
         if (wanted.isEmpty()) return expected
         val texts = paragraphs.map(::letters)
         return texts.indices.mapNotNull { first -> blockEnd(texts, first, wanted)?.let { last -> expected.coerceIn(first, last) } }
-            .minByOrNull { abs(it - expected) } ?: expected
+            .minByOrNull { abs(it - expected) } ?: holding(texts, wanted.take(ENOUGH), expected) ?: expected
+    }
+
+    /** El párrafo en el que empiezan esas palabras: por dónde se quedó la voz o la primera línea de una página. */
+    private fun holding(texts: List<String>, words: String, expected: Int): Int? {
+        val all = texts.joinToString("")
+        val starts = texts.runningFold(0) { at, text -> at + text.length }
+        return generateSequence(all.indexOf(words)) { all.indexOf(words, it + 1) }.takeWhile { it >= 0 }
+            .map { at -> texts.indices.last { starts[it] <= at && texts[it].isNotEmpty() } }
+            .minByOrNull { abs(it - expected) }
     }
 
     /** Último párrafo del bloque que empieza en [first] y cuyo texto es exactamente [wanted], o null. */
@@ -63,4 +72,7 @@ internal object SpeechStart {
 
     /** Solo letras y números: el lector y el motor no parten igual los espacios ni los signos. */
     private fun letters(text: String) = text.filter(Char::isLetterOrDigit)
+
+    /** Letras que bastan para reconocer un sitio: con más, una llamada a una nota ya no dejaría encontrarlo. */
+    private const val ENOUGH = 40
 }

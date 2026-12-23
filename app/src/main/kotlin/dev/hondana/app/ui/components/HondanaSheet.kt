@@ -11,14 +11,17 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -66,14 +69,20 @@ internal fun HondanaSheet(onDismiss: () -> Unit, lowered: Boolean = false, conte
         contentWindowInsets = { BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Bottom) },
     ) {
         SystemBarIcons((LocalView.current.parent as? DialogWindowProvider)?.window)
-        if (lowered) {
-            val screen = LocalConfiguration.current.screenHeightDp.dp
-            Column(Modifier.heightIn(max = maxOf(screen * LOWERED, MIN_LOWERED)), content = content)
-        } else {
-            content()
+        CompositionLocalProvider(LocalSheet provides state) {
+            if (lowered) {
+                val screen = LocalConfiguration.current.screenHeightDp.dp
+                Column(Modifier.heightIn(max = maxOf(screen * LOWERED, MIN_LOWERED)), content = content)
+            } else {
+                content()
+            }
         }
     }
 }
+
+/** La hoja en la que está esto, o null. */
+@OptIn(ExperimentalMaterial3Api::class)
+internal val LocalSheet = staticCompositionLocalOf<SheetState?> { null }
 
 /** Parte de la pantalla que ocupa una hoja baja, sin contar la barra para arrastrarla ni los botones de Android. */
 private const val LOWERED = 0.45f

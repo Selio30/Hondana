@@ -25,6 +25,12 @@ class SpeechStartTest {
         assertEquals(4, SpeechStart.pick(chapter, block, progression = 1.0))
     }
 
+    @Test fun `por la frase en la que se quedó, aunque esté a mitad de un párrafo`() {
+        assertEquals(1, SpeechStart.pick(chapter, "un faro.", progression = 0.9))
+        assertEquals("las palabras pueden seguir en el siguiente", 1, SpeechStart.pick(chapter, "un faro. —¿Quién va? Nadie", progression = 0.9))
+        assertEquals(4, SpeechStart.pick(chapter, "va?", progression = 0.8))
+    }
+
     @Test fun `si no se encuentra el texto se guía por el avance`() {
         assertEquals(3, SpeechStart.pick(chapter, "Esto no está", progression = 0.5))
         assertEquals(3, SpeechStart.pick(chapter, null, progression = 0.5))

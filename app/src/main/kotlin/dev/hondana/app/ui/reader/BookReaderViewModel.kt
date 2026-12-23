@@ -151,8 +151,21 @@ class BookReaderViewModel(
     /** Dónde está el final, mientras se siga en él. */
     private var endPlace: Locator? = null
 
-    /** Páginas del archivo que se está viendo, si se lee por páginas. */
-    private var pagesInResource: Int? = null
+    /** La página que se ve, con sus primeras palabras. */
+    private var shown: Locator? = null
+
+    /** Por dónde se va, con las primeras palabras de la página si ya se saben: la encuentran aunque el libro se reparta de otra forma. */
+    val readingPlace: Locator? get() = locator.value?.let(::withWords)
+
+    private fun withWords(value: Locator) = value.takeIf { it.text.highlight != null } ?: shown?.takeIf { it.isSamePlace(value) } ?: value
+
+    fun onPlace(value: Locator) { shown = value }
+
+    /** Las últimas palabras por las que se iba, aunque la página ya sea otra: recién girado el móvil se sigue leyendo por ellas. */
+    val lastPlace: Locator? get() = shown
+
+    /** Página que se ve (desde 0), las que tiene su archivo y cuál es, si se lee por páginas. */
+    private var pageInResource: Triple<Int, Int, Url>? = null
 
     private val speech = BookSpeech(app, viewModelScope, onNotice = { notice -> _state.update { it.copy(message = notice) } }, onEnd = ::onReachedEnd)
     val speechUtterance: StateFlow<Locator?> = speech.utterance
@@ -332,7 +345,7 @@ class BookReaderViewModel(
 
     /** Antes de ir a otra parte del libro ([to]): recuerda la página actual para poder volver. */
     internal fun beforeJump(kind: JumpKind, to: Url) {
-        val here = locator.value ?: return
+        val here = readingPlace ?: return
         // A partir de aquí el punto de lectura no se mueve: se guarda ya, sin esperar al retardo normal.
         if (kind == JumpKind.LINK) viewModelScope.launch { save(here) }
         jumps.jump(place(here), kind, to.chapter(), now())
@@ -376,28 +389,25 @@ class BookReaderViewModel(
         locator.value = value
     }
 
-    /** Página [page] (desde 0) de las [pages] que tiene el archivo que se está viendo. */
-    fun onPage(page: Int, pages: Int) {
-        pagesInResource = pages
-        currentPageIndex = page
-    }
-
-    private var currentPageIndex: Int? = null
+    /** Página [page] (desde 0) de las [pages] que tiene el archivo [file]. */
+    fun onPage(file: Url, page: Int, pages: Int) { pageInResource = Triple(page, pages, file.removeFragment()) }
 
     /** Se está en la última página del libro: al pasar otra ya no hay más. null: no se sabe. */
     fun onLastPage(): Boolean? {
-        val publication = _state.value.publication ?: return null
         val here = locator.value ?: return null
-        val page = currentPageIndex ?: return null
-        val pages = pagesInResource ?: return null
-        return publication.readingOrderIndex(here) == publication.readingOrder.lastIndex && page >= pages - 1
+        val (page, pages, file) = pageInResource ?: return null
+        // Recién llegado a un archivo, lo que se sabe es aún del anterior.
+        if (file != here.href.removeFragment()) return null
+        return onLastResource() && page >= pages - 1
     }
 
     /** Se está en el último archivo del libro. */
-    fun onLastResource(): Boolean {
-        val publication = _state.value.publication ?: return false
-        return locator.value?.let(publication::readingOrderIndex) == publication.readingOrder.lastIndex
-    }
+    fun onLastResource(): Boolean = resourceIndex()?.let { it == _state.value.publication?.readingOrder?.lastIndex } == true
+
+    /** Se está en el primer archivo del libro. */
+    fun onFirstResource(): Boolean = resourceIndex() == 0
+
+    private fun resourceIndex(): Int? = locator.value?.let { here -> _state.value.publication?.readingOrderIndex(here) }
 
     /** Leyendo hacia abajo se ha llegado al final del todo. Se apunta, pero sin el resumen: aún se están leyendo las últimas líneas. */
     fun onBottomReached() {
@@ -465,7 +475,7 @@ class BookReaderViewModel(
     /** El marcador de la página que se ve. Se compara dentro del capítulo: el avance del libro entero es el mismo en varias páginas. */
     fun bookmarkAt(current: Locator?, list: List<AnnotationEntity>): AnnotationEntity? {
         val start = current?.locations?.progression ?: return null
-        val page = 1.0 / (pagesInResource?.takeIf { it > 0 && !_state.value.settings.scroll } ?: PAGES_WHEN_UNKNOWN)
+        val page = 1.0 / (pageInResource?.second?.takeIf { it > 0 && !_state.value.settings.scroll } ?: PAGES_WHEN_UNKNOWN)
         return list.firstOrNull { a ->
             a.kind == Quotes.BOOKMARK && a.toLocator()?.let { l ->
                 val at = l.locations.progression ?: return@let false
@@ -475,7 +485,7 @@ class BookReaderViewModel(
     }
 
     fun toggleBookmark(at: Locator?) = viewModelScope.launch {
-        val current = at ?: locator.value ?: return@launch
+        val current = (at ?: locator.value ?: return@launch).let(::withWords)
         val existing = bookmarkAt(current, annotations.value)
         if (existing != null) {
             db.annotationDao().delete(existing.id)
@@ -484,7 +494,7 @@ class BookReaderViewModel(
             db.annotationDao().insert(
                 AnnotationEntity(
                     chapterId = chapterId, kind = Quotes.BOOKMARK, locator = current.toJSON().toString(),
-                    text = current.text.highlight?.trim().orEmpty().ifEmpty { _state.value.sectionTitle.orEmpty() },
+                    text = current.text.highlight.orEmpty().replace(SPACES, " ").trim().ifEmpty { _state.value.sectionTitle.orEmpty() },
                     createdAtEpochMs = System.currentTimeMillis(),
                 ),
             )
@@ -587,7 +597,7 @@ class BookReaderViewModel(
         val holdsEnd = jumps.holdsEnd
         val publication = _state.value.publication ?: return
         val chapter = db.chapterDao().get(chapterId) ?: return
-        db.chapterDao().updateLocator(chapter.id, value.toJSON().toString())
+        db.chapterDao().updateLocator(chapter.id, withWords(value).toJSON().toString())
         if (holdsProgress) return
 
         val size = publication.readingOrder.size
@@ -618,6 +628,8 @@ private fun Locator.isSamePlace(other: Locator): Boolean =
 
 /** Menos que esto es el mismo sitio: el navegador redondea al abrir. */
 private const val SAME_PLACE = 0.0005
+
+private val SPACES = Regex("\\s+")
 
 /** Cada cuánto se guarda por dónde va la voz. */
 private const val SPOKEN_SAVE_MS = 5_000L
