@@ -652,4 +652,7 @@
     <string name="carpeta_hondana_explicacion">Tus descargas y tus copias de seguridad se guardan en la carpeta «Hondana» del móvil. Se ven desde el explorador de archivos y no se pierden al desinstalar la app.\n\nPara escribir ahí, Android pide dar «Acceso a todos los archivos».</string>
     <string name="carpeta_hondana_lista">Listo: lo que descargues y las copias de seguridad irán a la carpeta «Hondana».</string>
     <string name="ahora_no">Ahora no</string>
+    <string name="uno_menos">Uno menos</string>
+    <string name="uno_mas">Uno más</string>
+    <string name="ajustar_lo_leido_en_hondana">Marcar también en Hondana lo leído justo hasta ahí</string>
 </resources>

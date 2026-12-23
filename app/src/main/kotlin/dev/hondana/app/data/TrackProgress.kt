@@ -17,6 +17,25 @@ object TrackProgress {
 
     data class Read(val chapters: Int, val volumes: Int)
 
+    /** Por qué se cuenta una serie: las novelas de Kavita solo tienen volúmenes. */
+    fun byVolumes(chapters: List<ChapterEntity>): Boolean = chapters.none { it.number > 0f && it.number < MAX_REAL_NUMBER } && chapters.any { isRealVolume(it.volume) }
+
+    /**
+     * Lo que hay que cambiar para que lo leído llegue justo hasta [upTo]: los capítulos (o volúmenes) que faltan por marcar y los
+     * que sobran. Las partes de un capítulo (305.1, 305.2) van con él, y el prólogo (0) con el primero.
+     */
+    fun changes(chapters: List<ChapterEntity>, upTo: Int): Changes {
+        val volumes = byVolumes(chapters)
+        val (read, unread) = chapters.mapNotNull { c -> (if (volumes) c.volume else c.number)?.takeIf { it >= 0f && it < MAX_REAL_NUMBER }?.let { it.toInt() to c } }
+            .partition { (_, chapter) -> chapter.isRead }
+        return Changes(
+            missing = unread.filter { (position, _) -> upTo > 0 && position <= upTo }.map { it.second },
+            extra = read.filter { (position, _) -> position > upTo }.map { it.second },
+        )
+    }
+
+    data class Changes(val missing: List<ChapterEntity>, val extra: List<ChapterEntity>)
+
     private const val MAX_REAL_NUMBER = 10_000f
 
     fun isRealVolume(volume: Float?): Boolean = volume != null && volume > 0f && volume < MAX_REAL_NUMBER

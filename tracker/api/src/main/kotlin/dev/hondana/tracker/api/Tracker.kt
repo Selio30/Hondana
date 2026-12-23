@@ -68,3 +68,20 @@ fun TrackEntry.advancedBy(chaptersRead: Int, volumesRead: Int, today: String): T
         finishDate = if (newStatus == TrackStatus.COMPLETED) finishDate ?: today else finishDate,
     )
 }
+
+/**
+ * La entrada con el progreso que se le diga, aunque sea menor. Si estaba completada y ya no llega al final, vuelve a «leyendo»;
+ * si estaba pendiente y ya se ha empezado, también.
+ */
+fun TrackEntry.at(chaptersRead: Int, volumesRead: Int, today: String): TrackEntry {
+    val started = chaptersRead > 0 || volumesRead > 0
+    val short = if ((totalChapters ?: 0) > 0) chaptersRead < totalChapters!! else volumesRead < (totalVolumes ?: 0)
+    val reading = status == TrackStatus.COMPLETED && short || status == TrackStatus.PLAN_TO_READ && started
+    return copy(
+        chaptersRead = chaptersRead,
+        volumesRead = volumesRead,
+        status = if (reading) TrackStatus.READING else status,
+        startDate = startDate ?: today.takeIf { started },
+        finishDate = finishDate.takeUnless { reading },
+    )
+}
