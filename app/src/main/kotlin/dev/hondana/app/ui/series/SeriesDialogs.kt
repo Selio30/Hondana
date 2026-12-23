@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.series
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
@@ -149,7 +150,7 @@ fun SeriesNotesDialog(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var notes by remember(initialNotes) { mutableStateOf(initialNotes) }
+    var notes by rememberSaveable(initialNotes) { mutableStateOf(initialNotes) } // girar el móvil no puede perder lo que se está escribiendo
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.notas_de_la_serie)) },
@@ -177,10 +178,10 @@ fun EditMetadataDialog(
     onSave: (title: String, authors: String, genres: String, summary: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var title by remember(series.id) { mutableStateOf(series.title) }
-    var authors by remember(series.id) { mutableStateOf(series.authors) }
-    var genres by remember(series.id) { mutableStateOf(series.genres) }
-    var summary by remember(series.id) { mutableStateOf(series.summary.orEmpty()) }
+    var title by rememberSaveable(series.id) { mutableStateOf(series.title) }
+    var authors by rememberSaveable(series.id) { mutableStateOf(series.authors) }
+    var genres by rememberSaveable(series.id) { mutableStateOf(series.genres) }
+    var summary by rememberSaveable(series.id) { mutableStateOf(series.summary.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.editar_informacion)) },

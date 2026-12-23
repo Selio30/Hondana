@@ -1,12 +1,13 @@
 package dev.hondana.app.ui.library
 
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
 import android.os.Build
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -114,21 +115,24 @@ fun LibraryScreen(
     val selecting = selectedIds.isNotEmpty()
     val context = LocalContext.current
 
+    val search: (Boolean) -> Unit = { searching = it; if (!it) vm.setQuery("") }
     LaunchedEffect(Unit) {
         OpenRequests.genre.filterNotNull().collect { g ->
             OpenRequests.genre.value = null
+            search(false) // si no, solo saldrían las que además coincidan con lo que se buscaba
             vm.setGenre(g)
             vm.setCategory(null)
             vm.setExplore(LibraryExplore.SERIES)
         }
     }
 
-    val search: (Boolean) -> Unit = { searching = it; if (!it) vm.setQuery("") }
-    BackHandler(enabled = selecting || searching || state.exploreGroup != null) {
+    BackHandler(enabled = selecting || searching || state.genre != null || state.explore != LibraryExplore.SERIES) {
         when {
             selecting -> selectedIds = emptySet()
             searching -> search(false)
-            else -> vm.setExploreGroup(null)
+            state.exploreGroup != null -> vm.setExploreGroup(null)
+            state.genre != null -> vm.setGenre(null)
+            else -> vm.setExplore(LibraryExplore.SERIES)
         }
     }
 
@@ -144,12 +148,8 @@ fun LibraryScreen(
 
     val openFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        scope.launch {
-            Toast.makeText(context, "Importando…", Toast.LENGTH_SHORT).show()
-            val (message, seriesId) = vm.import(uris)
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-            seriesId?.let(onOpenSeries)
-        }
+        val import = vm.import(uris)
+        scope.launch { import.await()?.let(onOpenSeries) } // solo si se sigue en la biblioteca
     }
 
     val prefs = state.prefs
@@ -157,14 +157,16 @@ fun LibraryScreen(
     val tabItems = remember(state.categories) { listOf<Pair<Long?, String>>(null to "Todas") + state.categories.map { it.id to it.name } }
     val pagerState = rememberPagerState(initialPage = 0) { tabItems.size.coerceAtLeast(1) }
 
-    LaunchedEffect(state.category, tabItems) {
-        if (useTabs) {
-            val idx = tabItems.indexOfFirst { it.first == state.category }.coerceAtLeast(0)
-            if (idx != pagerState.currentPage) pagerState.scrollToPage(idx)
-        }
+    val searchHidden = state.searchHidden
+    val nothingFound = state.query.isNotBlank() && state.series.isEmpty()
+    // Cuando no sale nada en su lugar hay un aviso, y unas páginas que no están en pantalla no se pueden mover.
+    val showPager = useTabs && !state.noSources && !nothingFound
+    val categoryTab = tabItems.indexOfFirst { it.first == state.category }.coerceAtLeast(0)
+    LaunchedEffect(state.category, tabItems, showPager) {
+        if (showPager && categoryTab != pagerState.currentPage) pagerState.scrollToPage(categoryTab)
     }
-    LaunchedEffect(pagerState.currentPage, useTabs) {
-        if (useTabs) {
+    LaunchedEffect(pagerState.currentPage, showPager) {
+        if (showPager) {
             val targetCat = tabItems.getOrNull(pagerState.currentPage)?.first
             if (targetCat != state.category) vm.setCategory(targetCat)
         }
@@ -180,11 +182,11 @@ fun LibraryScreen(
                     },
                     title = { Text("${selectedIds.size}") },
                     actions = {
-                        IconButton(onClick = { selectedIds = state.series.map { it.series.id }.toSet() }) {
+                        IconButton(onClick = { selectedIds = state.shown.map { it.series.id }.toSet() }) {
                             Icon(Icons.Default.SelectAll, stringResource(R.string.seleccionar_todo))
                         }
                         IconButton(onClick = {
-                            val allIds = state.series.map { it.series.id }.toSet()
+                            val allIds = state.shown.map { it.series.id }.toSet()
                             selectedIds = allIds - selectedIds
                         }) { Icon(Icons.Default.FlipToBack, stringResource(R.string.invertir_seleccion)) }
                         IconButton(onClick = { organizeTarget = selectedIds.toList() }) {
@@ -253,15 +255,16 @@ fun LibraryScreen(
         Column(Modifier.padding(padding).fillMaxSize()) {
             // Pestañas deslizables de categorías (estilo Mihon)
             if (useTabs) {
+                val selectedTab = (if (showPager) pagerState.currentPage else categoryTab).coerceIn(0, tabItems.lastIndex)
                 PrimaryScrollableTabRow(
-                    selectedTabIndex = pagerState.currentPage.coerceIn(0, tabItems.lastIndex),
+                    selectedTabIndex = selectedTab,
                     edgePadding = 12.dp,
                 ) {
                     tabItems.forEachIndexed { index, (catId, name) ->
                         val count = if (prefs.showTabCount) " (${state.countForCategory(catId)})" else ""
                         Tab(
-                            selected = pagerState.currentPage == index,
-                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                            selected = selectedTab == index,
+                            onClick = { if (showPager) scope.launch { pagerState.animateScrollToPage(index) } else vm.setCategory(catId) },
                             text = { Text("$name$count", maxLines = 1) },
                         )
                     }
@@ -304,14 +307,19 @@ fun LibraryScreen(
                     return@PullToRefreshBox
                 }
 
-                if (state.hiddenByFilters) {
-                    EmptyState(Icons.Default.FilterAltOff, stringResource(R.string.la_ocultan_los_filtros, state.query.trim())) {
-                        Button(onClick = { vm.updatePrefs { it.withoutFilters() } }) { Text(stringResource(R.string.quitar_los_filtros)) }
+                if (searchHidden != null) {
+                    val (text, button) = when (searchHidden) {
+                        Hidden.PLACE -> R.string.esta_en_otra_parte to R.string.ver_toda_la_biblioteca
+                        Hidden.FILTERS -> R.string.la_ocultan_los_filtros to R.string.quitar_los_filtros
+                        Hidden.ADULT -> R.string.la_oculta_mas_18 to R.string.mostrar_las_mas_18
+                    }
+                    EmptyState(Icons.Default.FilterAltOff, stringResource(text, state.query.trim())) {
+                        Button(onClick = vm::revealSearch) { Text(stringResource(button)) }
                     }
                     return@PullToRefreshBox
                 }
 
-                if (state.query.isNotBlank() && state.series.isEmpty()) {
+                if (nothingFound) {
                     EmptyState(Icons.Default.Search, stringResource(R.string.no_hay_x_en_tu_biblioteca, state.query.trim())) {
                         Button(onClick = { onFind(state.query.trim()) }) { Text(stringResource(R.string.buscar_para_descargar)) }
                     }
@@ -361,11 +369,8 @@ fun LibraryScreen(
                         )
                     }
                 } else {
-                    val items = if (state.exploreGroup != null) {
-                        filterByExploreGroup(state.series, state.explore, state.exploreGroup!!)
-                    } else state.series
                     LibraryGrid(
-                        items = items,
+                        items = state.shown,
                         state = state,
                         catId = state.category,
                         selectedIds = selectedIds,
@@ -403,12 +408,16 @@ fun LibraryScreen(
     }
 
     organizeTarget?.let { ids ->
-        val single = ids.singleOrNull()?.let { id -> state.allSeries.firstOrNull { it.series.id == id } }
+        val chosen = state.allSeries.filter { it.series.id in ids }
+        val statuses = chosen.map { it.series.readingStatus }.distinct()
+        val someCategories = chosen.flatMapTo(HashSet()) { it.categories }
         OrganizeSheet(
-            status = single?.series?.readingStatus,
+            status = statuses.singleOrNull(),
+            mixedStatus = statuses.size > 1,
             categories = state.categories,
-            selected = single?.categories.orEmpty(),
-            adult = state.allSeries.filter { it.series.id in ids }.let { list -> list.isNotEmpty() && list.all { it.series.isAdult } },
+            selected = someCategories.filterTo(HashSet()) { c -> chosen.all { c in it.categories } },
+            partial = someCategories,
+            adult = chosen.isNotEmpty() && chosen.all { it.series.isAdult },
             onAdult = { vm.batchSetAdult(ids, it) },
             onStatus = { st -> vm.batchSetStatus(ids, st) },
             onToggle = { catId, member -> vm.batchAssignCategory(ids, catId, member) },
@@ -453,8 +462,10 @@ private fun SearchPill(active: Boolean, query: String, onQuery: (String) -> Unit
                 Text(stringResource(R.string.buscar_series), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (active) {
+                val keyboard = LocalSoftwareKeyboardController.current
                 BasicTextField(
                     query, onQuery, Modifier.fillMaxWidth().focusRequester(focus),
+                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }), // ya se busca al escribir: que deje ver lo que ha salido
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                     cursorBrush = SolidColor(colors.primary),

@@ -153,7 +153,7 @@ internal fun LibraryGrid(
         if (items.isEmpty() && !state.refreshing) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
-                    if (state.query.isNotBlank() || prefs.hasFilters || catId != null || state.genre != null)
+                    if (state.query.isNotBlank() || prefs.hasFilters || prefs.kind != null || catId != null || state.genre != null)
                         stringResource(R.string.nada_coincide_con_la_busqueda_o)
                     else stringResource(R.string.la_biblioteca_esta_vacia),
                     style = MaterialTheme.typography.bodyMedium,
@@ -167,7 +167,7 @@ internal fun LibraryGrid(
                 prefs = prefs,
                 selected = item.series.id in selectedIds,
                 selecting = selecting,
-                showSource = prefs.badgeSource && (state.sources.size > 1 || item.series.sourceId == LocalLibrary.SOURCE_ID),
+                showSource = if (item.series.sourceId == LocalLibrary.SOURCE_ID) prefs.badgeLocal else prefs.badgeSource && state.sources.size > 1,
                 travels = visible,
                 onClick = { TappedCover.remember(item.series.id, item.series.cover); onOpenSeries(item.series.id) },
                 onLongClick = { onLongClickSeries(item.series.id) },
@@ -224,7 +224,7 @@ internal fun SeriesTile(
                 val detail = listOfNotNull(
                     s.authors.takeIf { it.isNotBlank() },
                     if (s.kind == MediaKind.MANGA) stringResource(R.string.manga) else stringResource(R.string.novela),
-                    sourceLabel(s.sourceId),
+                    sourceLabel(s.sourceId).takeIf { showSource },
                     s.readingStatus?.label(),
                 ).joinToString(" · ")
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -280,7 +280,7 @@ internal fun SeriesTile(
                     CornerIcons(
                         favorite = s.favorite,
                         downloaded = prefs.badgeDownloaded && item.downloadedCount > 0 && s.sourceId != LocalLibrary.SOURCE_ID,
-                        source = if (showSource || prefs.badgeLocal && s.sourceId == LocalLibrary.SOURCE_ID) LibraryViewModel.sourceShort(s.sourceId) else null,
+                        source = if (showSource) LibraryViewModel.sourceShort(s.sourceId) else null,
                         modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
                     )
                 }

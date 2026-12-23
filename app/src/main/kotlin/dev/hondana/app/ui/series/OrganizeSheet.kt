@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.series
 
+import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.ui.state.ToggleableState
 import dev.hondana.app.R
 import dev.hondana.app.ui.components.HondanaSheet
 import androidx.compose.ui.res.stringResource
@@ -17,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,12 +39,13 @@ import dev.hondana.core.model.ReadingStatus
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.layout.size
 
-/** Estado de lectura y categorías de una serie (y alta/baja de categorías). */
+/** Estado de lectura y categorías de una serie, o de varias a la vez (y alta/baja de categorías). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OrganizeSheet(
     status: ReadingStatus?,
     categories: List<CategoryEntity>,
+    /** Categorías en las que están todas. */
     selected: Set<Long>,
     adult: Boolean,
     onAdult: (Boolean) -> Unit,
@@ -52,6 +54,10 @@ fun OrganizeSheet(
     onCreate: (String) -> Unit,
     onDelete: (Long) -> Unit,
     onDismiss: () -> Unit,
+    /** Son varias y cada una tiene un estado: no se marca ninguno. */
+    mixedStatus: Boolean = false,
+    /** Categorías en las que está alguna. */
+    partial: Set<Long> = selected,
 ) {
     HondanaSheet(onDismiss) {
         Column(
@@ -60,7 +66,7 @@ fun OrganizeSheet(
         ) {
             Text(stringResource(R.string.estado_de_lectura), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(status == null, { onStatus(null) }, label = { Text(stringResource(R.string.sin_estado)) })
+                FilterChip(status == null && !mixedStatus, { onStatus(null) }, label = { Text(stringResource(R.string.sin_estado)) })
                 ReadingStatus.entries.forEach { st -> FilterChip(status == st, { onStatus(st) }, label = { Text(st.label()) }) }
             }
             Text(stringResource(R.string.contenido), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
@@ -70,7 +76,10 @@ fun OrganizeSheet(
             categories.forEach { c ->
                 val checked = c.id in selected
                 Row(Modifier.fillMaxWidth().clickable { onToggle(c.id, !checked) }, verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = checked, onCheckedChange = { onToggle(c.id, it) })
+                    TriStateCheckbox(
+                        state = if (checked) ToggleableState.On else if (c.id in partial) ToggleableState.Indeterminate else ToggleableState.Off,
+                        onClick = { onToggle(c.id, !checked) },
+                    )
                     Text(c.name, Modifier.weight(1f))
                     var confirm by remember { mutableStateOf(false) }
                     if (confirm) {

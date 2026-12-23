@@ -1,5 +1,8 @@
 package dev.hondana.app.ui.series
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -80,13 +83,10 @@ internal fun ChapterRow(
     onLongClick: () -> Unit,
     onToggleRead: () -> Unit,
     onToggleBookmark: () -> Unit,
-    onMarkPrevious: () -> Unit,
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onDeleteDownload: () -> Unit,
 ) {
-    var menu by remember { mutableStateOf(false) }
-
     fun triggerSwipe(action: SwipeAction) {
         when (action) {
             SwipeAction.BOOKMARK -> onToggleBookmark()
@@ -98,21 +98,28 @@ internal fun ChapterRow(
         }
     }
 
+    // El estado se queda con la primera función que recibe: tiene que llamar a la de ahora, o el segundo deslizamiento repetiría lo que
+    // hizo el primero en vez de deshacerlo. Y la llama varias veces mientras se arrastra: cuenta una, hasta que la fila vuelve a su sitio.
+    var acted by remember { mutableStateOf(false) }
+    val swiped by rememberUpdatedState { target: SwipeToDismissBoxValue ->
+        when (target) {
+            SwipeToDismissBoxValue.StartToEnd -> triggerSwipe(swipeStart)
+            SwipeToDismissBoxValue.EndToStart -> triggerSwipe(swipeEnd)
+            SwipeToDismissBoxValue.Settled -> Unit
+        }
+    }
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { target ->
-            when (target) {
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    if (swipeStart != SwipeAction.OFF) triggerSwipe(swipeStart)
-                    false
-                }
-                SwipeToDismissBoxValue.EndToStart -> {
-                    if (swipeEnd != SwipeAction.OFF) triggerSwipe(swipeEnd)
-                    false
-                }
-                SwipeToDismissBoxValue.Settled -> false
+            if (target != SwipeToDismissBoxValue.Settled && !acted) {
+                acted = true
+                swiped(target)
             }
+            false
         },
     )
+    LaunchedEffect(dismissState) {
+        snapshotFlow { dismissState.dismissDirection == SwipeToDismissBoxValue.Settled }.collect { if (it) acted = false }
+    }
 
     val rowContent: @Composable () -> Unit = {
         val scheme = MaterialTheme.colorScheme
@@ -159,24 +166,6 @@ internal fun ChapterRow(
                         if (chapter.isRead) stringResource(R.string.marcar_como_no_leido) else stringResource(R.string.marcar_como_leido),
                         tint = scheme.onSurfaceVariant,
                     )
-                }
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.marcar_anteriores_como_leidos)) }, onClick = { menu = false; onMarkPrevious() })
-                DropdownMenuItem(
-                    text = { Text(if (chapter.bookmarked) stringResource(R.string.quitar_marcador) else stringResource(R.string.anadir_marcador)) },
-                    onClick = { menu = false; onToggleBookmark() },
-                )
-                DropdownMenuItem(
-                    text = { Text(if (chapter.isRead) stringResource(R.string.marcar_como_no_leido) else stringResource(R.string.marcar_como_leido)) },
-                    onClick = { menu = false; onToggleRead() },
-                )
-                if (chapter.sourceId != LocalLibrary.SOURCE_ID) {
-                    if (chapter.downloadedPath != null) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.borrar_descarga)) }, onClick = { menu = false; onDeleteDownload() })
-                    } else if (download == null || download is DownloadState.Failed) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.descargar)) }, onClick = { menu = false; onDownload() })
-                    }
                 }
             }
         }
@@ -263,7 +252,7 @@ private fun chapterDetail(chapter: ChapterEntity): String? {
     val pages = chapter.pageCount ?: 0
     return listOfNotNull(
         when {
-            TrackProgress.isRealVolume(chapter.volume) -> stringResource(R.string.vol, chapter.volume!!.toInt())
+            TrackProgress.isRealVolume(chapter.volume) || chapter.volume == 0f -> stringResource(R.string.vol, chapter.volume.toString().removeSuffix(".0"))
             chapter.volume != null -> stringResource(R.string.extra)
             else -> null
         },
