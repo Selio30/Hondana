@@ -52,7 +52,9 @@ internal suspend fun OkHttpClient.aniList(endpoint: String, query: String, varia
 
 private fun Response.data(): JsonObject {
     if (code == 401) throw AniListNotLoggedInException()
-    val json = HondanaJson.parseToJsonElement(body.string()).jsonObject
+    // Caído o detrás de un muro contesta con una página web, no con JSON.
+    val json = runCatching { HondanaJson.parseToJsonElement(body.string()).jsonObject }.getOrNull()
+        ?: throw IOException(if (isSuccessful) "AniList ha contestado algo que no se entiende" else "AniList: HTTP $code")
     val errors = json["errors"]?.takeIf { it !is JsonNull }?.jsonArray
     if (!isSuccessful || !errors.isNullOrEmpty()) {
         val message = errors?.firstOrNull()?.obj()?.string("message")

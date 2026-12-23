@@ -35,17 +35,22 @@ object BookProgress {
         return i.coerceIn(0, readingOrderSize - 1)
     }
 
-    fun isCompleted(totalProgression: Double?): Boolean = (totalProgression ?: 0.0) >= COMPLETED_THRESHOLD
+    /**
+     * Si se ha llegado al final. El avance de Readium no llega nunca a 1: es el principio de la posición en la que se está. En un volumen
+     * corto la última empieza bastante antes del 99 %, así que también cuenta estar en ella ([position] de [positions]).
+     */
+    fun isCompleted(totalProgression: Double?, position: Int? = null, positions: Int? = null): Boolean =
+        (totalProgression ?: 0.0) >= COMPLETED_THRESHOLD || position != null && positions != null && positions > 1 && position >= positions
 
     /**
      * Dónde abrir el libro.
      * - Si hay posición exacta guardada en el móvil y no va por detrás del servidor, se usa esa.
      * - Si el servidor va por delante (se leyó en otro dispositivo), se abre al principio de ese recurso.
-     * - Un volumen ya leído sin posición guardada se abre desde el principio.
+     * - Un volumen ya leído se abre por donde se esté releyendo o, si no, desde el principio: su página en el servidor es la última.
      */
     fun resume(localIndex: Int?, serverIndex: Int, isRead: Boolean): Resume = when {
+        isRead -> if (localIndex != null) Resume.Local else Resume.Start
         localIndex != null && localIndex >= serverIndex -> Resume.Local
-        isRead && localIndex == null -> Resume.Start
         serverIndex > 0 -> Resume.ServerResource(serverIndex)
         localIndex != null -> Resume.Local
         else -> Resume.Start

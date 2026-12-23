@@ -19,6 +19,18 @@ class ReadingStatsTest {
     }
 
     @Test
+    fun `el móvil olvidado encima de la mesa no suma, y escuchando con la pantalla apagada sí`() {
+        val clock = ReadingClock(idleMs = 5 * 60_000)
+        clock.resume(0)
+        clock.pause(3 * 60 * 60_000L) // tres horas abierto sin pasar página
+        assertEquals(5 * 60_000L, clock.drain().first)
+        clock.pause(4 * 60 * 60_000L)
+        assertEquals("cerrado no cuenta nada", 0L, clock.drain().first)
+        repeat(11) { minute -> clock.activity(5 * 60 * 60_000L + minute * 60_000L) } // cada minuto, mientras habla
+        assertEquals(10 * 60_000L, clock.drain().first)
+    }
+
+    @Test
     fun `rachas, totales y series más leídas`() {
         val today = LocalDate.of(2026, 12, 21)
         val d = today.toEpochDay()

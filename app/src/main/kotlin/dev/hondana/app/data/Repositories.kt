@@ -9,12 +9,14 @@ import dev.hondana.core.database.SeriesWithUnread
 import dev.hondana.core.database.SyncQueueEntity
 import dev.hondana.core.model.ReadingMode
 import dev.hondana.source.api.MediaSource
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 class LibraryRepository(
     private val db: HondanaDatabase,
@@ -93,6 +95,8 @@ class SeriesRepository(
     private val progress: ProgressRepository,
     private val covers: VolumeCovers? = null,
 ) {
+    private val asked = ConcurrentHashMap<Long, Long>()
+
     fun observeSeries(id: Long): Flow<SeriesEntity?> = db.seriesDao().observe(id)
 
     fun observeChapters(seriesId: Long): Flow<List<ChapterEntity>> = db.chapterDao().observeForSeries(seriesId)
@@ -102,6 +106,7 @@ class SeriesRepository(
         val series = db.seriesDao().get(seriesId) ?: error("Serie no encontrada")
         if (series.sourceId == LocalLibrary.SOURCE_ID) return // archivo del móvil: no hay nada que refrescar
         val source = sources.await(series.sourceId) ?: error("Fuente ${series.sourceId} no configurada")
+        val asked = System.currentTimeMillis()
         val detail = source.getSeriesDetail(series.key)
         val remoteChapters = source.getChapters(series.key).map { it.toEntity(seriesId) }
 
@@ -119,11 +124,35 @@ class SeriesRepository(
                 detailsSyncedAtEpochMs = System.currentTimeMillis(),
             )
         }
-        val pending = db.syncQueueDao().pending(limit = 10_000).mapTo(HashSet()) { it.chapterId }
+        // También lo que haya cambiado mientras contestaba el servidor, aunque ya se le haya enviado: su respuesta puede ser la de antes.
+        val pending = db.syncQueueDao().pending(limit = Int.MAX_VALUE).mapTo(HashSet()) { it.chapterId } + progress.changedSince(asked)
         db.chapterDao().syncSeries(seriesId, remoteChapters) { local, remote ->
             mergeChapter(local, remote, hasPendingLocalChange = local.id in pending)
         }
         covers?.refresh(seriesId)
+    }
+
+    /**
+     * Antes de seguir leyendo: trae lo que se haya leído en otro sitio, para no abrir por una página vieja. No hace esperar: si se
+     * miró hace nada no se repite, y si el servidor tarda se abre con lo que haya en el móvil.
+     */
+    suspend fun catchUp(seriesId: Long) {
+        val now = System.currentTimeMillis()
+        val synced = db.seriesDao().get(seriesId)?.detailsSyncedAtEpochMs ?: 0
+        if (now - maxOf(synced, asked[seriesId] ?: 0) < CAUGHT_UP_MS) return
+        asked[seriesId] = now // también si no contesta: que abrir el lector no espere dos veces
+        withTimeoutOrNull(CATCH_UP_LIMIT_MS) { runCatchingCancellable { refresh(seriesId) } }
+    }
+
+    /**
+     * Trae la ficha y los capítulos de las series que aún no se han abierto. La lista del servidor no los trae, y sin ellos no se sabe
+     * si una serie es +18 ni qué le queda por leer. De pocas en pocas; si alguna falla, se volverá a probar la próxima vez.
+     */
+    suspend fun loadNew() = coroutineScope {
+        for (group in db.seriesDao().library().filter { it.detailsSyncedAtEpochMs == null && it.sourceId != LocalLibrary.SOURCE_ID }.chunked(PARALLEL)) {
+            val errors = group.map { s -> async { runCatchingCancellable { refresh(s.id) }.exceptionOrNull() } }.awaitAll()
+            if (errors.all { it?.isServerDown() == true }) break
+        }
     }
 
     suspend fun setReadingMode(seriesId: Long, mode: ReadingMode?) = db.seriesDao().setReadingMode(seriesId, mode)
@@ -132,9 +161,15 @@ class SeriesRepository(
         db.chapterDao().setRead(chapters.map { it.id }, read)
         chapters.forEach { ch ->
             val pages = if (read) ch.pageCount ?: ch.lastPageRead else 0
-            progress.enqueue(ch.id, pages, read)
+            progress.enqueue(ch, pages, read)
         }
         chapters.mapTo(HashSet()) { it.seriesId }.forEach { covers?.refresh(it) }
+    }
+
+    private companion object {
+        const val PARALLEL = 4
+        const val CAUGHT_UP_MS = 2 * 60_000L
+        const val CATCH_UP_LIMIT_MS = 1_500L
     }
 }
 
@@ -149,29 +184,37 @@ class ProgressRepository(
     @Volatile
     var incognito: Boolean = false
 
+    /** Cuándo ha cambiado por última vez el progreso de cada capítulo. */
+    private val changes = ConcurrentHashMap<Long, Long>()
+
+    fun changedSince(time: Long): Set<Long> = changes.filterValues { it >= time }.keys
+
     suspend fun save(chapter: ChapterEntity, pagesRead: Int, completed: Boolean) {
         if (incognito) return
         val now = System.currentTimeMillis()
         val read = completed || chapter.isRead
         db.chapterDao().updateProgress(chapter.id, pagesRead, read, now)
         db.seriesDao().touchRead(chapter.seriesId, now)
-        enqueue(chapter.id, pagesRead, read)
+        enqueue(chapter, pagesRead, read)
         covers?.refresh(chapter.seriesId)
     }
 
-    suspend fun enqueue(chapterId: Long, pagesRead: Int, completed: Boolean) {
+    suspend fun enqueue(chapter: ChapterEntity, pagesRead: Int, completed: Boolean) {
         val now = System.currentTimeMillis()
-        db.syncQueueDao().enqueue(
-            SyncQueueEntity(chapterId = chapterId, target = TARGET_SERVER, page = pagesRead, completed = completed, createdAtEpochMs = now),
+        changes[chapter.id] = now
+        suspend fun add(target: String) = db.syncQueueDao().enqueue(
+            SyncQueueEntity(chapterId = chapter.id, target = target, page = pagesRead, completed = completed, createdAtEpochMs = now),
         )
-        // Al terminar un capítulo o volumen, avisa también a los trackers (MAL solo avanza, así que
-        // desmarcar no se envía). El worker descarta el aviso si la serie no está vinculada.
-        if (completed) {
-            db.syncQueueDao().enqueue(
-                SyncQueueEntity(chapterId = chapterId, target = TrackRepository.MAL, page = pagesRead, completed = true, createdAtEpochMs = now),
-            )
-        }
+        add(TARGET_SERVER)
+        // Al terminar un capítulo o volumen, avisa también a los servicios en los que esté la serie (solo avanzan, así que desmarcar no se
+        // envía). Si no hay sesión, el aviso espera a que se vuelva a entrar.
+        if (completed) db.trackLinkDao().forSeries(chapter.seriesId).forEach { add(it.tracker) }
         scheduler.schedule()
+    }
+
+    /** Envía lo que se quedara pendiente. Se llama al abrir la app y al volver a entrar en un servidor o servicio. */
+    suspend fun resume() {
+        if (db.syncQueueDao().pending(limit = 1).isNotEmpty()) scheduler.schedule()
     }
 
     companion object {

@@ -5,6 +5,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -18,12 +19,14 @@ import org.koin.compose.koinInject
 
 /**
  * Registra el tiempo de lectura de la serie para las estadísticas. [position] cambia al pasar
- * página; solo cuenta mientras el lector está en primer plano y hay actividad.
+ * página; solo cuenta mientras el lector está en primer plano y hay actividad, o mientras [listening] (la lectura en voz alta
+ * sigue con la pantalla apagada).
  */
 @Composable
 fun TrackReading(
     seriesId: Long,
     position: Any?,
+    listening: () -> Boolean = { false },
     tracker: ReadingTracker = koinInject(),
     settings: SettingsRepository = koinInject(),
 ) {
@@ -56,11 +59,12 @@ fun TrackReading(
         clock.activity(System.currentTimeMillis(), page = !first[0])
         first[0] = false
     }
-    // Se guarda cada minuto por si la app se cierra de golpe.
+    // Se guarda cada minuto por si la app se cierra de golpe. Tener el libro abierto no es actividad; escucharlo, sí.
+    val heard by rememberUpdatedState(listening)
     LaunchedEffect(seriesId) {
         while (true) {
             delay(60_000)
-            clock.activity(System.currentTimeMillis())
+            if (heard()) clock.activity(System.currentTimeMillis())
             tracker.flush(seriesId, clock)
         }
     }

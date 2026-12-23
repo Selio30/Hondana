@@ -76,18 +76,19 @@ class TrackRepositoryTest {
         val changes = TrackProgress.changes(chapters(), upTo = 305)
         assertEquals(listOf(306f, 311f, 312f), changes.extra.map { it.number }.sorted())
         db.chapterDao().setRead(changes.extra.map { it.id }, false)
-        tracks.syncAll(series)
+        listOf("mal", "anilist").forEach { tracks.sync(it, series) }
         assertEquals(305, mal.entry.chaptersRead)
 
         // Y al acabar el siguiente capítulo, avanza como siempre.
         db.chapterDao().setRead(chapters().filter { it.number == 306f }.map { it.id }, true)
-        tracks.syncAll(series)
+        listOf("mal", "anilist").forEach { tracks.sync(it, series) }
         assertEquals(listOf(306, 306), listOf(mal, aniList).map { it.entry.chaptersRead })
     }
 
     @Test fun `si un servicio falla se avisa, pero el otro queda corregido`() = runBlocking {
         mal.broken = true
-        assertEquals("sin conexión", runCatching { tracks.setProgress(series, 305, null) }.exceptionOrNull()?.message)
+        val error = runCatching { tracks.setProgress(series, 305, null) }.exceptionOrNull() as TrackersFailedException
+        assertEquals("sin conexión" to listOf("mal"), error.message to error.names)
         assertEquals(listOf(312, 305), listOf(mal, aniList).map { it.entry.chaptersRead })
     }
 

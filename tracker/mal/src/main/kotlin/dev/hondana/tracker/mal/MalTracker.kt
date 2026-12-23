@@ -70,6 +70,7 @@ class MalTracker(
             totalVolumes = m.numVolumes?.takeIf { it > 0 },
             startDate = s?.startDate,
             finishDate = s?.finishDate,
+            rereading = s?.rereading == true,
         )
     }
 
@@ -88,8 +89,8 @@ class MalTracker(
             chaptersRead = toSend.chaptersRead,
             volumesRead = toSend.volumesRead,
             score = toSend.score,
-            startDate = toSend.startDate,
-            finishDate = toSend.finishDate,
+            startDate = toSend.startDate.toField(),
+            finishDate = toSend.finishDate.toField(),
         )
         return toSend.copy(
             status = result.status.toTrackStatus(),
@@ -129,7 +130,11 @@ class MalTracker(
         }
     }
 
+    /** MyAnimeList solo cambia lo que recibe: una fecha se quita enviándola vacía. Las que solo tienen año o mes no las admite de vuelta. */
+    private fun String?.toField(): String? = orEmpty().takeIf { it.isEmpty() || it.length == FULL_DATE }
+
     companion object {
+        private const val FULL_DATE = 10 // 2026-12-23
         private const val MAX_QUERY = 64
         private const val REFRESH_MARGIN_MS = 24 * 60 * 60 * 1000L
     }

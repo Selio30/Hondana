@@ -64,17 +64,20 @@ class AniListTracker(
     override suspend fun getEntry(remoteId: Long): TrackEntry {
         val media = graphql(ENTRY, buildJsonObject { put("id", remoteId) })["Media"]!!.jsonObject
         val list = media["mediaListEntry"]?.obj()
+        val score = list?.int("score") ?: 0
         return TrackEntry(
             remoteId = remoteId,
             title = media.title(),
             status = list?.string("status").toTrackStatus(),
             chaptersRead = list?.int("progress") ?: 0,
             volumesRead = list?.int("progressVolumes") ?: 0,
-            score = ((list?.int("score") ?: 0) + 5) / 10,
+            score = score.outOfTen(),
             totalChapters = media.int("chapters")?.takeIf { it > 0 },
             totalVolumes = media.int("volumes")?.takeIf { it > 0 },
             startDate = list?.get("startedAt")?.obj()?.fuzzyDate(),
             finishDate = list?.get("completedAt")?.obj()?.fuzzyDate(),
+            exactScore = score,
+            rereading = list?.string("status") == REPEATING,
         )
     }
 
@@ -86,13 +89,14 @@ class AniListTracker(
                 volumesRead = maxOf(entry.volumesRead, remote.volumesRead),
             )
         }
-        val status = requireNotNull(toSend.status.toAniList()) { "Usa logout/delete para quitar de la lista" }
+        val status = if (toSend.rereading) REPEATING else requireNotNull(toSend.status.toAniList()) { "Usa logout/delete para quitar de la lista" }
         val vars = buildJsonObject {
             put("mediaId", toSend.remoteId)
             put("status", status)
             put("progress", toSend.chaptersRead)
             put("progressVolumes", toSend.volumesRead)
-            put("scoreRaw", toSend.score.coerceIn(0, 10) * 10)
+            // Solo si se ha cambiado: si no, leer un capítulo redondearía un 8,5.
+            if (toSend.exactScore == null || toSend.score != toSend.exactScore?.outOfTen()) put("scoreRaw", toSend.score.coerceIn(0, 10) * 10)
             put("startedAt", fuzzyDateInput(toSend.startDate))
             put("completedAt", fuzzyDateInput(toSend.finishDate))
         }
@@ -101,7 +105,8 @@ class AniListTracker(
             status = saved.string("status").toTrackStatus(),
             chaptersRead = saved.int("progress") ?: toSend.chaptersRead,
             volumesRead = saved.int("progressVolumes") ?: toSend.volumesRead,
-            score = ((saved.int("score") ?: 0) + 5) / 10,
+            score = (saved.int("score") ?: 0).outOfTen(),
+            exactScore = saved.int("score") ?: 0,
         )
     }
 
@@ -118,6 +123,7 @@ class AniListTracker(
 
     companion object {
         const val ID = "anilist"
+        private const val REPEATING = "REPEATING"
         const val ENDPOINT = "https://graphql.anilist.co"
         private const val MAX_QUERY = 100
 
@@ -163,7 +169,7 @@ class AniListTracker(
             }"""
 
         internal fun String?.toTrackStatus(): TrackStatus = when (this) {
-            "CURRENT", "REPEATING" -> TrackStatus.READING
+            "CURRENT", REPEATING -> TrackStatus.READING
             "COMPLETED" -> TrackStatus.COMPLETED
             "PAUSED" -> TrackStatus.ON_HOLD
             "DROPPED" -> TrackStatus.DROPPED
@@ -201,6 +207,8 @@ class AniListTracker(
                 parts.getOrNull(2)?.let { put("day", it) }
             }
         }
+
+        private fun Int.outOfTen(): Int = (this + 5) / 10
 
         private fun JsonObject.title(): String = this["title"]?.obj()?.let { t ->
             t.string("userPreferred") ?: t.string("english") ?: t.string("romaji")

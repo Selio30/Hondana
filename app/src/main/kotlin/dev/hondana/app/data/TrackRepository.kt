@@ -9,6 +9,7 @@ import dev.hondana.tracker.api.TrackStatus
 import dev.hondana.tracker.api.Tracker
 import dev.hondana.tracker.api.advancedBy
 import dev.hondana.tracker.api.at
+import dev.hondana.tracker.api.with
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 import kotlinx.coroutines.flow.map
@@ -33,7 +34,9 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
     /** Ids de los trackers con sesión iniciada. */
     suspend fun loggedIn(): List<String> = all.filter { it.isLoggedIn() }.map { it.id }
 
-    suspend fun isLoggedIn(): Boolean = loggedIn().isNotEmpty()
+    suspend fun isLoggedIn(id: String): Boolean = byId[id]?.isLoggedIn() == true
+
+    suspend fun isLinked(tracker: String, seriesId: Long): Boolean = db.trackLinkDao().get(seriesId, tracker) != null
 
     fun observeLink(seriesId: Long, tracker: String): Flow<TrackLinkEntity?> = db.trackLinkDao().observe(seriesId, tracker)
 
@@ -50,7 +53,7 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
 
     /** Vincula la serie y sube lo que se haya leído en local si va por delante del tracker. */
     suspend fun link(tracker: String, seriesId: Long, remoteId: Long): TrackLinkEntity =
-        push(tracker, seriesId, tracker(tracker).entry(remoteId))
+        push(tracker, seriesId, tracker(tracker).entry(remoteId), linking = true)
 
     suspend fun unlink(tracker: String, seriesId: Long) = db.trackLinkDao().delete(seriesId, tracker)
 
@@ -70,37 +73,26 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
     }
 
     /** Guarda el enlace y, si lo leído en local va por delante de [remote], lo envía. */
-    private suspend fun push(tracker: String, seriesId: Long, remote: TrackEntry): TrackLinkEntity {
+    private suspend fun push(tracker: String, seriesId: Long, remote: TrackEntry, linking: Boolean = false): TrackLinkEntity {
         val read = TrackProgress.from(db.chapterDao().forSeries(seriesId))
         // Se guarda antes de enviar: si el envío falla, la serie ya queda vinculada y se reintenta.
         val link = save(tracker, seriesId, remote)
-        val ahead = remote.advancedBy(read.chapters, read.volumes, today()) ?: return link
+        val ahead = remote.advancedBy(read.chapters, read.volumes, today(), linking) ?: return link
         return save(tracker, seriesId, tracker(tracker).update(ahead, force = true))
     }
 
-    /** Envía el progreso a todos los trackers vinculados y con sesión. Falla si falla alguno (se reintenta). */
-    suspend fun syncAll(seriesId: Long) {
-        val errors = loggedIn().mapNotNull { id -> runCatchingCancellable { sync(id, seriesId) }.exceptionOrNull() }
-        errors.firstOrNull()?.let { throw it }
-    }
-
-    suspend fun setStatus(tracker: String, seriesId: Long, status: TrackStatus) = edit(tracker, seriesId) { entry ->
-        entry.copy(
-            status = status,
-            startDate = entry.startDate ?: today().takeIf { status == TrackStatus.READING },
-            finishDate = entry.finishDate ?: today().takeIf { status == TrackStatus.COMPLETED },
-        )
-    }
+    suspend fun setStatus(tracker: String, seriesId: Long, status: TrackStatus) = edit(tracker, seriesId) { it.with(status, today()) }
 
     /**
      * Corrige por dónde se va, también hacia atrás, en todos los trackers en los que esté la serie. Lo que sea null no cambia.
-     * Falla si falla alguno.
+     * Si alguno falla, los demás quedan corregidos y se lanza [TrackersFailedException].
      */
     suspend fun setProgress(seriesId: Long, chapters: Int?, volumes: Int?) {
         val errors = loggedIn().mapNotNull { id ->
-            runCatchingCancellable { edit(id, seriesId) { it.at(chapters ?: it.chaptersRead, volumes ?: it.volumesRead, today()) } }.exceptionOrNull()
+            runCatchingCancellable { edit(id, seriesId) { it.at(chapters ?: it.chaptersRead, volumes ?: it.volumesRead, today()) } }
+                .exceptionOrNull()?.let { nameOf(id) to it }
         }
-        errors.firstOrNull()?.let { throw it }
+        if (errors.isNotEmpty()) throw TrackersFailedException(errors.map { it.first }, errors.first().second)
     }
 
     suspend fun setScore(tracker: String, seriesId: Long, score: Int) = edit(tracker, seriesId) { it.copy(score = score.coerceIn(0, 10)) }
@@ -108,10 +100,9 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
     private suspend fun edit(tracker: String, seriesId: Long, transform: (TrackEntry) -> TrackEntry): TrackLinkEntity? {
         val link = db.trackLinkDao().get(seriesId, tracker) ?: return null
         val t = tracker(tracker)
-        var entry = t.entry(link.remoteId)
+        val entry = transform(t.entry(link.remoteId))
         // Si aún no está en la lista, se añade como "leyendo" para poder puntuarla.
-        if (entry.status == TrackStatus.NOT_IN_LIST) entry = entry.copy(status = TrackStatus.READING)
-        return save(tracker, seriesId, t.update(transform(entry), force = true))
+        return save(tracker, seriesId, t.update(if (entry.status == TrackStatus.NOT_IN_LIST) entry.copy(status = TrackStatus.READING) else entry, force = true))
     }
 
     private suspend fun save(tracker: String, seriesId: Long, entry: TrackEntry): TrackLinkEntity {
@@ -141,6 +132,9 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
         private fun today(): String = LocalDate.now().toString()
     }
 }
+
+/** No se pudo cambiar en estos servicios. */
+class TrackersFailedException(val names: List<String>, cause: Throwable) : java.io.IOException(cause.message, cause)
 
 fun TrackLinkEntity.trackStatus(): TrackStatus =
     TrackStatus.entries.firstOrNull { it.name == status } ?: TrackStatus.NOT_IN_LIST

@@ -105,4 +105,24 @@ class AniListTrackerTest {
             assertEquals("AniList: Not Found.", e.message)
         }
     }
+
+    private fun saved() = HondanaJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["variables"]!!.jsonObject
+
+    @Test fun `leer un capítulo no redondea la nota ni deshace una relectura`() = runTest {
+        respond("""{"data":{"Media":{"id":1,"chapters":120,"volumes":null,"title":{"userPreferred":"Frieren"},
+            "mediaListEntry":{"status":"REPEATING","progress":44,"progressVolumes":5,"score":85,"startedAt":null,"completedAt":null}}}}""")
+        repeat(2) { respond("""{"data":{"SaveMediaListEntry":{"status":"REPEATING","progress":45,"progressVolumes":5,"score":85}}}""") }
+        val entry = tracker.getEntry(1)
+        assertTrue(entry.rereading)
+        server.takeRequest()
+        val after = tracker.update(entry.copy(chaptersRead = 45), force = true)
+        saved().let { assertNull(it["scoreRaw"]); assertEquals("REPEATING", it["status"]!!.jsonPrimitive.content) }
+        tracker.update(after.copy(score = 6), force = true)
+        assertEquals("al cambiarla sí se envía", 60, saved()["scoreRaw"]!!.jsonPrimitive.int)
+    }
+
+    @Test fun `si AniList está caído se dice, sin tecnicismos`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(502).setBody("<html>Bad gateway</html>"))
+        assertEquals("AniList: HTTP 502", runCatching { tracker.getEntry(1) }.exceptionOrNull()?.message)
+    }
 }

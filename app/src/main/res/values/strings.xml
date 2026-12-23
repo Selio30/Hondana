@@ -326,14 +326,10 @@
     <string name="desplazamiento_automatico">Desplazamiento automático</string>
     <string name="quitar_marcador">Quitar marcador</string>
     <string name="marcar_capitulo">Marcar capítulo</string>
-    <string name="offx">offX</string>
-    <string name="offy">offY</string>
-    <string name="retry">%1$sretry=%2$s</string>
     <string name="falta_1_capitulo_entre_estos_dos">Falta 1 capítulo entre estos dos</string>
     <string name="faltan_capitulos_entre_estos_dos">Faltan %1$s capítulos entre estos dos</string>
     <string name="en_el_movil_se_lee_sin">En el móvil: se lee sin conexión</string>
     <string name="se_cargara_del_servidor">Se cargará del servidor</string>
-    <string name="readerbg">readerBg</string>
     <string name="archivo_local_no_encontrado">Archivo local no encontrado</string>
     <string name="general">General</string>
     <string name="apagado">Apagado</string>
@@ -639,4 +635,30 @@
     <string name="sentido_de_lectura">Sentido de lectura</string>
     <string name="sentido_de_lectura_detalle">Hacia dónde deslizas para pasar página. Si ves dos a la vez, en manga va antes la de la derecha y en cómic la de la izquierda. Una serie puede tener otro: se elige mientras se lee.</string>
     <string name="por_donde_empieza_la_pagina">Por dónde empieza la página</string>
+    <string name="los_que_quedan_ya_estan_leidos">Los capítulos que quedan ya están leídos</string>
+    <string name="se_salta_1_ya_leido">Se salta 1 que ya está leído</string>
+    <string name="se_saltan_ya_leidos">Se saltan %1$s que ya están leídos</string>
+    <string name="en_doble_pagina_se_ven_enteras">En doble página siempre se ven enteras.</string>
+    <string name="el_siguiente_no_se_pudo_cargar">No se pudo cargar: %1$s</string>
+    <string name="modo">Modo</string>
+    <string name="color">Color</string>
+    <string name="esta_en_otra_parte">«%1$s» está en tu biblioteca, pero no en lo que estás mirando.</string>
+    <string name="ver_toda_la_biblioteca">Buscar en toda</string>
+    <string name="la_oculta_mas_18">«%1$s» está en tu biblioteca, pero la oculta «Ocultar +18».</string>
+    <string name="mostrar_las_mas_18">Mostrar las +18</string>
+    <string name="borrar_todas_las_descargas">¿Borrar todas las descargas?</string>
+    <string name="borrar_todas_las_descargas_detalle">Son %1$s. Lo leído, las citas y la biblioteca no se tocan, pero para leer sin conexión habría que volver a bajarlo todo.</string>
+    <string name="cancelar_la_cola">¿Cancelar toda la cola?</string>
+    <string name="cancelar_la_cola_detalle">Lo que ya está en el móvil se queda. Lo que falta por bajar habría que volver a pedirlo.</string>
+    <string name="cancelar_todo_2">Cancelar todo</string>
+    <string name="dejarlo">Dejarlo</string>
+    <string name="quitar_x_de_la_biblioteca">¿Quitar «%1$s»?</string>
+    <string name="quitar_de_la_biblioteca_detalle">Se borra la copia que guarda Hondana, con lo leído y las citas. El archivo del que salió no se toca.</string>
+    <string name="copia_automatica_fallida">La última copia automática no se pudo guardar en la carpeta elegida: %1$s</string>
+    <string name="volver_a_instalar">Si no ha salido el aviso de Android o lo cerraste, puedes volver a pedirlo.</string>
+    <string name="volver_a_intentarlo">Volver a intentarlo</string>
+    <string name="la_clave_de_github_no_vale">No se pueden buscar versiones nuevas</string>
+    <string name="la_clave_de_github_no_vale_detalle">GitHub ya no acepta la clave: puede haber caducado</string>
+    <string name="no_se_puede_ensenar_la_ilustracion">No se puede enseñar esta ilustración</string>
+    <string name="borrar_la_cita_y_su_nota">¿Borrar la cita y su nota?</string>
 </resources>

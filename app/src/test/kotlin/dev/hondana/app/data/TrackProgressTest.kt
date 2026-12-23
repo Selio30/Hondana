@@ -1,6 +1,7 @@
 package dev.hondana.app.data
 
 import dev.hondana.core.database.ChapterEntity
+import dev.hondana.core.model.ChapterFormat
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -8,7 +9,7 @@ class TrackProgressTest {
 
     private var nextId = 1L
 
-    private fun ch(number: Float, volume: Float? = null, read: Boolean) = ChapterEntity(
+    private fun ch(number: Float, volume: Float? = null, read: Boolean, page: Int = 0, format: ChapterFormat = ChapterFormat.IMAGES) = ChapterEntity(
         id = nextId,
         seriesId = 1,
         sourceId = "s",
@@ -18,7 +19,8 @@ class TrackProgressTest {
         volume = volume,
         pageCount = 10,
         isRead = read,
-        lastPageRead = 0,
+        lastPageRead = page,
+        format = format,
     )
 
     @Test fun `sin nada leido no hay progreso`() {
@@ -79,5 +81,20 @@ class TrackProgressTest {
         assertEquals(true, TrackProgress.byVolumes(chapters))
         assertEquals(listOf(3f), TrackProgress.changes(chapters, upTo = 2).extra.map { it.volume })
         assertEquals(false, TrackProgress.byVolumes(listOf(ch(1f, volume = 1f, read = true))))
+    }
+
+    @Test fun `corregir hacia atrás también quita lo que está a medias más adelante`() {
+        val changes = TrackProgress.changes(listOf(ch(1f, read = true), ch(2f, read = true), ch(3f, read = false, page = 7), ch(4f, read = false)), upTo = 1)
+        assertEquals(listOf(2f, 3f), changes.extra.map { it.number })
+    }
+
+    @Test fun `una obra de un solo tomo sin número cuenta al terminarla`() {
+        assertEquals(TrackProgress.Read(0, 1), TrackProgress.from(listOf(ch(-100000f, read = true, format = ChapterFormat.EPUB))))
+        assertEquals(TrackProgress.Read(1, 0), TrackProgress.from(listOf(ch(0f, read = true))))
+        assertEquals(TrackProgress.Read(0, 0), TrackProgress.from(listOf(ch(-100000f, read = false, format = ChapterFormat.EPUB))))
+    }
+
+    @Test fun `el tomo 4 cuenta aunque falte el 4 y medio`() {
+        assertEquals(TrackProgress.Read(0, 4), TrackProgress.from(listOf(ch(-100000f, volume = 4f, read = true), ch(-100000f, volume = 4.5f, read = false))))
     }
 }
