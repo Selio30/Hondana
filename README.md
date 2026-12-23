@@ -65,7 +65,7 @@
 <details>
 <summary><b>Lector de manga</b></summary>
 
-- Lectura **de derecha a izquierda, de izquierda a derecha, vertical y webtoon**, con un perfil para cada serie.
+- Lectura **de derecha a izquierda, de izquierda a derecha, vertical y webtoon**, con un sentido para todo el manga y un perfil para cada serie.
 - Doble página, páginas apaisadas partidas o giradas, recorte de bordes y bloqueo de orientación.
 - Zonas de toque, teclas de volumen, desplazamiento automático y navegador vertical en webtoon.
 - Fondo a elegir, filtro de color y destello para pantallas de tinta electrónica.
@@ -93,7 +93,7 @@
 
 - Busca capítulos nuevos cada cierto tiempo, con las condiciones que elijas: Wi-Fi, cargando, solo series empezadas o ciertas categorías.
 - **Un aviso por serie**, con su portada y botones para marcar como leído o descargar.
-- Historial con lo último leído de cada serie.
+- Historial con lo último leído de cada serie. Una serie se puede quitar de él, de «Seguir leyendo» y de las estadísticas a la vez.
 - Tiempo de lectura, rachas, gráfico de los últimos 14 días y series más leídas.
 - Todas las citas y marcadores en una sección, con búsqueda y exportación a Markdown.
 
@@ -106,6 +106,7 @@
 - La cola no se pierde si Android cierra la app o se apaga el móvil, espera si el servidor está caído y explica por qué ha fallado un capítulo.
 - Se puede reordenar por capítulo o por serie.
 - Descarga anticipada al leer, descarga automática de lo nuevo, borrado de lo ya leído y límite de espacio.
+- Van a la carpeta **`Hondana/Descargas`** del móvil, por servidor, serie y capítulo. No se pierden al desinstalar la app, que las reconoce al volver a instalarla.
 - Otra pestaña enseña **lo que está bajando el servidor** y permite reanudarlo.
 
 </details>
@@ -115,6 +116,7 @@
 
 - Los dos a la vez y a la vista en la ficha, con estado, nota y avance.
 - El progreso se envía solo y nunca retrocede. Sin red, se guarda y se envía después.
+- Si el capítulo por el que vas no es correcto, se corrige tocándolo, y se ajusta a la vez en los dos servicios y en Hondana.
 - **Vincula toda la biblioteca de una vez**: propone cada serie en los dos servicios y tú eliges cuáles.
 
 </details>
@@ -132,7 +134,7 @@
 <summary><b>Archivos, copias y privacidad</b></summary>
 
 - Abre **EPUB, CBZ y PDF** del móvil, y una carpeta vigilada importa sola lo nuevo. Las subcarpetas y el `ComicInfo.xml` de los CBZ juntan los capítulos en su serie.
-- Copia de seguridad de toda la biblioteca, sin claves ni contraseñas, a mano o programada.
+- Copia de seguridad de toda la biblioteca, sin claves ni contraseñas, a mano y automática cada día. Va a **`Hondana/Copias`** o a la carpeta que elijas.
 - Claves cifradas con Android Keystore y compatibles con el autorrelleno de Bitwarden. HTTP sin cifrar solo en la red local; fuera de casa, HTTPS.
 - Bloqueo con huella, cara o PIN, contenido oculto en las apps recientes y **modo incógnito**.
 - Widgets de «Seguir leyendo», en cinco tamaños, y de novedades.
@@ -157,6 +159,7 @@ Ninguno es obligatorio: también se puede leer solo lo que haya en el móvil.
 1. Descarga el APK de la [última versión](../../releases/latest) e instálalo. Necesita **Android 16 o posterior**.
 2. En **Más → Ajustes → Servidores y seguimiento**, añade Kavita (dirección y API key), Suwayomi (dirección, usuario y contraseña) o los dos.
 3. En el mismo apartado puedes conectar MyAnimeList, AniList y manga-add.
+4. Al abrirla por primera vez pide «Acceso a todos los archivos», que es lo que Android exige para escribir en la carpeta `Hondana`. Sin él funciona igual, pero las descargas se borran al desinstalarla.
 
 A partir de ahí la app avisa cuando hay una versión nueva y la instala ella misma, desde **Ajustes → Acerca de Hondana**. Como el repositorio es privado, necesita una clave de GitHub de solo lectura.
 
