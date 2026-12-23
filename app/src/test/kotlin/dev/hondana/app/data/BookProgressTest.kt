@@ -56,4 +56,13 @@ class BookProgressTest {
         assertEquals(Resume.Start, BookProgress.resume(localIndex = null, serverIndex = 0, isRead = false))
         assertEquals(Resume.Start, BookProgress.resume(localIndex = null, serverIndex = 30, isRead = true))
     }
+
+    @Test fun `lo leído de un volumen es lo que esté más adelante, el móvil o el servidor`() {
+        val here = """{"href":"c4.xhtml","type":"application/xhtml+xml","locations":{"progression":0.2,"totalProgression":0.4}}"""
+        assertEquals(0.4, BookProgress.fraction(here, lastPageRead = 1, pageCount = 10), 1e-9)
+        assertEquals(0.7, BookProgress.fraction(here, lastPageRead = 7, pageCount = 10), 1e-9)
+        assertEquals("un archivo del móvil: no se sabe cuántos trozos tiene", 0.4, BookProgress.fraction(here, lastPageRead = 2, pageCount = null), 1e-9)
+        assertEquals(0.0, BookProgress.fraction(null, lastPageRead = 0, pageCount = null), 1e-9)
+        assertEquals(0.0, BookProgress.fraction("roto", lastPageRead = 0, pageCount = 10), 1e-9)
+    }
 }

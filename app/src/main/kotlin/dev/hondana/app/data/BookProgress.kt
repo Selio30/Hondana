@@ -1,6 +1,10 @@
 package dev.hondana.app.data
 
 import kotlin.math.roundToInt
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Traducción entre la posición en un EPUB y el progreso que guarda Kavita.
@@ -41,6 +45,15 @@ object BookProgress {
      */
     fun isCompleted(totalProgression: Double?, position: Int? = null, positions: Int? = null): Boolean =
         (totalProgression ?: 0.0) >= COMPLETED_THRESHOLD || position != null && positions != null && positions > 1 && position >= positions
+
+    /** Lo que se lleva leído de un volumen, de 0 a 1: por donde se vaya en el móvil ([locator]) o en el servidor, lo que esté más adelante. */
+    fun fraction(locator: String?, lastPageRead: Int, pageCount: Int?): Double {
+        val here = locator?.let { saved ->
+            runCatching { Json.parseToJsonElement(saved).jsonObject["locations"]?.jsonObject?.get("totalProgression")?.jsonPrimitive?.doubleOrNull }.getOrNull()
+        }
+        val server = pageCount?.takeIf { it > 0 }?.let { lastPageRead.toDouble() / it }
+        return maxOf(here ?: 0.0, server ?: 0.0).coerceIn(0.0, 1.0)
+    }
 
     /**
      * Dónde abrir el libro.

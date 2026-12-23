@@ -1,16 +1,23 @@
 package dev.hondana.app.ui.series
 
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import dev.hondana.app.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.hondana.app.ui.components.ConfirmDialog
 import dev.hondana.app.ui.components.SelectionBar
+import dev.hondana.app.ui.components.focusOnShow
 import dev.hondana.core.model.runCatchingCancellable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
@@ -68,7 +75,6 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -212,7 +218,7 @@ fun SeriesScreen(
 
         val listState = rememberLazyListState()
         val density = LocalDensity.current
-        val started = state.chapters.any { it.isRead || it.lastPageRead > 0 }
+        val started = state.chapters.any { it.isRead || it.lastPageRead > 0 || it.fractionRead() > 0f }
         val pastHeader by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
         val headerScrolled by remember {
             derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 200 }
@@ -263,12 +269,19 @@ fun SeriesScreen(
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor),
                         title = {
                             if (searchingChapters) {
-                                OutlinedTextField(
+                                val keyboard = LocalSoftwareKeyboardController.current
+                                TextField(
                                     value = state.chapterQuery,
                                     onValueChange = vm::setChapterQuery,
-                                    placeholder = { Text(stringResource(R.string.buscar_capitulo)) },
+                                    placeholder = { Text(stringResource(R.string.buscar_capitulo), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                                    colors = TextFieldDefaults.colors(
+                                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                                    ),
+                                    modifier = Modifier.fillMaxWidth().focusOnShow(state.chapterQuery.isEmpty()),
                                 )
                             } else {
                                 // Arriba del todo ya está en grande en la cabecera.
@@ -277,12 +290,18 @@ fun SeriesScreen(
                                 }
                             }
                         },
-                        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) } },
+                        navigationIcon = {
+                            IconButton(onClick = { if (searchingChapters) { searchingChapters = false; vm.setChapterQuery("") } else onBack() }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras))
+                            }
+                        },
                         actions = {
-                            IconButton(onClick = {
-                                searchingChapters = !searchingChapters
-                                if (!searchingChapters) vm.setChapterQuery("")
-                            }) { Icon(Icons.Default.Search, stringResource(R.string.buscar_capitulos)) }
+                            // Buscando, todo el ancho es para el campo: con los demás botones no cabría lo que se escribe.
+                            if (searchingChapters) {
+                                IconButton(onClick = { searchingChapters = false; vm.setChapterQuery("") }) { Icon(Icons.Default.Close, stringResource(R.string.dejar_de_buscar)) }
+                                return@TopAppBar
+                            }
+                            IconButton(onClick = { searchingChapters = true }) { Icon(Icons.Default.Search, stringResource(R.string.buscar_capitulos)) }
                             IconButton(onClick = { filteringChapters = true }) {
                                 BadgedBox(badge = { if (state.chapterPrefs.hasFilters) Badge() }) {
                                     Icon(Icons.Default.FilterList, stringResource(R.string.filtrar_y_ordenar_capitulos))
@@ -539,8 +558,9 @@ fun SeriesScreen(
                                 Modifier.fillMaxWidth().padding(start = 32.dp, end = 24.dp, top = 12.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                val volumes = series.kind == MediaKind.LIGHT_NOVEL && state.shown.all { it.format == ChapterFormat.EPUB }
                                 Text(
-                                    pluralStringResource(R.plurals.capitulos, state.shown.size, state.shown.size),
+                                    pluralStringResource(if (volumes) R.plurals.volumenes else R.plurals.capitulos, state.shown.size, state.shown.size),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f),

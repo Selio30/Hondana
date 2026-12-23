@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.hondana.app.data.BookProgress
 import dev.hondana.app.data.ChapterDisplay
 import dev.hondana.app.data.DownloadState
 import dev.hondana.app.data.LocalLibrary
@@ -64,6 +65,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlin.math.roundToInt
 
 // Fila de capítulo, botón de descarga y acciones rápidas de la ficha.
 
@@ -148,10 +150,10 @@ internal fun ChapterRow(
                         )
                     }
                     chapterDetail(chapter)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    val pages = chapter.pageCount ?: 0
-                    if (!chapter.isRead && chapter.lastPageRead > 0 && pages > 0) {
+                    val progress = chapter.fractionRead()
+                    if (!chapter.isRead && progress > 0f) {
                         LinearProgressIndicator(
-                            progress = { chapter.lastPageRead.toFloat() / pages },
+                            progress = { progress },
                             modifier = Modifier.padding(top = 4.dp).fillMaxWidth(0.7f),
                             drawStopIndicator = { },
                         )
@@ -258,15 +260,22 @@ private fun chapterDetail(chapter: ChapterEntity): String? {
         },
         when {
             chapter.isRead -> stringResource(R.string.leido)
-            chapter.lastPageRead > 0 -> stringResource(R.string.pagina, chapter.lastPageRead) + if (pages > 0) "/$pages" else ""
             // En los EPUB el servidor cuenta archivos, no páginas.
-            pages > 0 && chapter.format != ChapterFormat.EPUB -> pluralStringResource(R.plurals.x_paginas, pages, pages)
+            chapter.format == ChapterFormat.EPUB -> chapter.fractionRead().takeIf { it > 0f }?.let { "${(it * 100).roundToInt().coerceIn(1, 99)} %" }
+            chapter.lastPageRead > 0 -> stringResource(R.string.pagina, chapter.lastPageRead) + if (pages > 0) "/$pages" else ""
+            pages > 0 -> pluralStringResource(R.plurals.x_paginas, pages, pages)
             else -> null
         },
         // La de los archivos propios es la del día en que se importaron.
         chapter.uploadedAtEpochMs?.takeIf { it > 0 && chapter.sourceId != LocalLibrary.SOURCE_ID }
             ?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().format(CHAPTER_DATE) },
     ).joinToString(" · ").takeIf { it.isNotEmpty() }
+}
+
+/** Lo que se lleva leído del capítulo, de 0 a 1. */
+internal fun ChapterEntity.fractionRead(): Float = when {
+    format == ChapterFormat.EPUB -> BookProgress.fraction(locator, lastPageRead, pageCount).toFloat()
+    else -> pageCount?.takeIf { it > 0 }?.let { (lastPageRead.toFloat() / it).coerceIn(0f, 1f) } ?: 0f
 }
 
 private val CHAPTER_DATE = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)

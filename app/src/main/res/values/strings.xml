@@ -410,6 +410,10 @@
         <item quantity="one">%1$d resultado</item>
         <item quantity="other">%1$d resultados</item>
     </plurals>
+    <plurals name="volumenes">
+        <item quantity="one">%1$d volumen</item>
+        <item quantity="other">%1$d volúmenes</item>
+    </plurals>
     <plurals name="capitulos">
         <item quantity="one">%1$d capítulo</item>
         <item quantity="other">%1$d capítulos</item>
@@ -661,4 +665,5 @@
     <string name="la_clave_de_github_no_vale_detalle">GitHub ya no acepta la clave: puede haber caducado</string>
     <string name="no_se_puede_ensenar_la_ilustracion">No se puede enseñar esta ilustración</string>
     <string name="borrar_la_cita_y_su_nota">¿Borrar la cita y su nota?</string>
+    <string name="dejar_de_buscar">Dejar de buscar</string>
 </resources>

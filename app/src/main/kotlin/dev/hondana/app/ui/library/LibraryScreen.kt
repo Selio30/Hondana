@@ -5,6 +5,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -72,6 +75,7 @@ import dev.hondana.app.ui.OpenRequests
 import dev.hondana.app.ui.components.SelectionBar
 import dev.hondana.app.ui.label
 import dev.hondana.app.ui.series.OrganizeSheet
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -144,6 +148,23 @@ fun LibraryScreen(
         if (Build.VERSION.SDK_INT >= 37 &&
             ContextCompat.checkSelfPermission(context, LOCAL_NETWORK_PERMISSION) != PackageManager.PERMISSION_GRANTED
         ) localNetwork.launch(LOCAL_NETWORK_PERMISSION)
+    }
+
+    // Con un servidor caído se vuelve a probar solo, cada vez más de tarde en tarde: si no, el aviso seguiría puesto cuando ya contesta.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(state.errors.isNotEmpty()) {
+        if (state.errors.isEmpty()) return@LaunchedEffect
+        var wait = RETRY_FIRST_MS
+        var back = false
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (back) vm.refresh(quiet = true) // se vuelve a la app, quizá tras arreglar la conexión
+            back = true
+            while (true) {
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(RETRY_LAST_MS)
+                vm.refresh(quiet = true)
+            }
+        }
     }
 
     val openFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -439,6 +460,10 @@ internal val LOCAL_FILE_TYPES = arrayOf(
 )
 
 private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
+
+/** Cada cuánto se vuelve a probar con un servidor que no contesta. */
+private const val RETRY_FIRST_MS = 30_000L
+private const val RETRY_LAST_MS = 5 * 60_000L
 
 /** Buscar en la biblioteca, siempre a mano. Al tocarla se escribe en ella misma. */
 @Composable
