@@ -75,6 +75,7 @@ import dev.hondana.app.ui.OpenRequests
 import dev.hondana.app.ui.components.SelectionBar
 import dev.hondana.app.ui.label
 import dev.hondana.app.ui.series.OrganizeSheet
+import dev.hondana.app.ui.series.confirmingReset
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -440,7 +441,7 @@ fun LibraryScreen(
             partial = someCategories,
             adult = chosen.isNotEmpty() && chosen.all { it.series.isAdult },
             onAdult = { vm.batchSetAdult(ids, it) },
-            onStatus = { st -> vm.batchSetStatus(ids, st) },
+            onStatus = confirmingReset(chosen.sumOf { it.chapterCount - it.unreadCount }) { st -> vm.batchSetStatus(ids, st) },
             onToggle = { catId, member -> vm.batchAssignCategory(ids, catId, member) },
             onCreate = { name -> vm.createCategory(name, ids) },
             onDelete = vm::deleteCategory,

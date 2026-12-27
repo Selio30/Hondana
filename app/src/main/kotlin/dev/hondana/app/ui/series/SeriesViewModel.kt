@@ -114,7 +114,8 @@ class SeriesViewModel(
 
     fun setFavorite(value: Boolean) = work { db.seriesDao().setFavorite(seriesId, value) }
     fun setAdult(value: Boolean) = work { db.seriesDao().setAdult(listOf(seriesId), value) }
-    fun setReadingStatus(value: ReadingStatus?) = work { own.setStatus(listOf(seriesId), value) }
+    fun setReadingStatus(value: ReadingStatus?) = work { repo.setStatus(listOf(seriesId), value) }
+    fun setOwnProgress(upTo: Int) = work { repo.setProgress(seriesId, upTo) }
     fun setOwnScore(value: Int) = work { own.setScore(seriesId, value) }
     fun setOwnDates(startedOn: String?, finishedOn: String?) = work { own.setDates(seriesId, startedOn, finishedOn) }
     fun resetCover() = work { covers.reset(seriesId) }
@@ -304,11 +305,7 @@ class SeriesViewModel(
     fun setTrackProgress(chapters: Int? = null, volumes: Int? = null, inApp: Boolean = false) = trackAction("Progreso corregido") {
         val failure = runCatchingCancellable { tracks.setProgress(seriesId, chapters, volumes) }.exceptionOrNull()
         val upTo = chapters ?: volumes
-        if (inApp && upTo != null) {
-            val changes = TrackProgress.changes(db.chapterDao().forSeries(seriesId), upTo)
-            if (changes.missing.isNotEmpty()) repo.setRead(changes.missing, true)
-            if (changes.extra.isNotEmpty()) repo.setRead(changes.extra, false)
-        }
+        if (inApp && upTo != null) repo.setProgress(seriesId, upTo)
         failure?.let { throw it }
     }
 

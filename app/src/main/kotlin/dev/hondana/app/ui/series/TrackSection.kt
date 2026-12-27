@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import dev.hondana.app.data.TrackProgress
+import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.tracker.mangaupdates.MangaUpdatesTracker
 import dev.hondana.core.model.runCatchingCancellable
@@ -117,9 +118,9 @@ private val SCORES = listOf("Sin nota", "Espantosa", "Horrible", "Muy mala", "Ma
  * [TrackSheet]; si no lo está, se busca para vincularlo.
  */
 @Composable
-fun TrackSection(series: SeriesEntity, started: Boolean, onOpenOwn: () -> Unit, links: Map<String, TrackLinkEntity>, latestChapter: Int?, ui: TrackUi, onOpen: (String) -> Unit, onLink: (String) -> Unit, vm: SeriesViewModel) {
+fun TrackSection(series: SeriesEntity, chapters: List<ChapterEntity>, started: Boolean, onOpenOwn: () -> Unit, links: Map<String, TrackLinkEntity>, latestChapter: Int?, ui: TrackUi, onOpen: (String) -> Unit, onLink: (String) -> Unit, vm: SeriesViewModel) {
     OptionGroup(stringResource(R.string.seguimiento), Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        row { OwnRow(series, started, onOpenOwn) }
+        row { OwnRow(series, OwnProgress.of(chapters), started, onOpenOwn) }
         ui.available.forEach { (id, name) ->
             val link = links[id]
             row { if (link != null) LinkedRow(link, name, latestChapter) { onOpen(id) } else UnlinkedRow(id, name, enabled = !ui.busy) { onLink(id) } }
@@ -279,7 +280,7 @@ internal fun TrackDetails(link: TrackLinkEntity, name: String, latestChapter: In
 
 /** Un número grande con lo que cuenta debajo. Al tocarlo se corrige. */
 @Composable
-private fun Figure(label: String, value: String, total: Int?, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) = Surface(onClick, modifier, enabled, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+internal fun Figure(label: String, value: String, total: Int?, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) = Surface(onClick, modifier, enabled, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
     Column(Modifier.padding(16.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(value, style = MaterialTheme.typography.headlineMedium)

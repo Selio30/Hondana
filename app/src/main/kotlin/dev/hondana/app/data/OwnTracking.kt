@@ -38,6 +38,13 @@ class OwnTracking(
         changed(seriesIds)
     }
 
+    /** Se ha corregido a mano por dónde se va: una completada a la que ahora le falta algo vuelve a «Leyendo». */
+    suspend fun corrected(seriesId: Long) {
+        val short = db.chapterDao().unsorted(seriesId).any { !it.isRead }
+        db.seriesDao().edit(seriesId) { if (short && it.readingStatus == ReadingStatus.COMPLETED) it.copy(readingStatus = ReadingStatus.READING, finishedOn = null) else it }
+        changed(listOf(seriesId))
+    }
+
     suspend fun setScore(seriesId: Long, score: Int) {
         db.seriesDao().edit(seriesId) { it.copy(score = score.coerceIn(0, 10)) }
         changed(listOf(seriesId))
@@ -78,6 +85,7 @@ class OwnTracking(
         }
 
         internal fun choose(series: SeriesEntity, chapters: List<ChapterEntity>, status: ReadingStatus?, today: String, dated: Boolean): SeriesEntity {
+            if (status == ReadingStatus.PLAN_TO_READ) return series.copy(readingStatus = status, startedOn = null, finishedOn = null)
             val unread = chapters.none { it.isRead || it.lastPageRead > 0 }
             // Al volver a leerla se conserva cuándo se terminó; si es que no se había terminado, no.
             val undone = series.readingStatus == ReadingStatus.COMPLETED && status != ReadingStatus.COMPLETED && chapters.any { !it.isRead }

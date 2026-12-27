@@ -34,14 +34,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.hondana.app.R
+import dev.hondana.app.data.TrackProgress
+import dev.hondana.app.ui.components.ConfirmDialog
 import dev.hondana.app.ui.components.HondanaSheet
 import dev.hondana.app.ui.components.OWN_TRACKING
 import dev.hondana.app.ui.components.TrackerBadge
 import dev.hondana.app.ui.label
+import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.ReadingStatus
 import dev.hondana.tracker.api.TrackStatus
@@ -51,9 +55,36 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
+/** Por dónde se va según lo marcado en la app: capítulos o, en una novela, tomos ([volumes]). [last]: hasta dónde llega lo que hay. */
+internal data class OwnProgress(val current: Int, val last: Int, val volumes: Boolean, val read: Int) {
+    val label get() = (if (volumes) "Vol." else "Cap.") + " $current de $last"
+
+    companion object {
+        /** null: no van numerados, así que no hay un «por dónde». */
+        fun of(chapters: List<ChapterEntity>): OwnProgress? {
+            val volumes = TrackProgress.byVolumes(chapters)
+            val last = TrackProgress.last(chapters).takeIf { it > 0 } ?: return null
+            return OwnProgress(TrackProgress.from(chapters).let { if (volumes) it.volumes else it.chapters }, last, volumes, chapters.count { it.isRead })
+        }
+    }
+}
+
+/** «Por leer» quita también lo leído. Si hay algo ([read] capítulos), se pregunta antes: en el servidor se desmarca igual. */
+@Composable
+internal fun confirmingReset(read: Int, onStatus: (ReadingStatus?) -> Unit): (ReadingStatus?) -> Unit {
+    var asking by remember { mutableStateOf(false) }
+    if (asking) {
+        ConfirmDialog(
+            stringResource(R.string.volver_a_empezar), pluralStringResource(R.plurals.volver_a_empezar_detalle, read, read), stringResource(R.string.quitar_lo_leido),
+            onConfirm = { onStatus(ReadingStatus.PLAN_TO_READ) }, onDismiss = { asking = false },
+        )
+    }
+    return { if (it == ReadingStatus.PLAN_TO_READ && read > 0) asking = true else onStatus(it) }
+}
+
 /** El seguimiento propio de la serie en la ficha, encima de los servicios. Siempre está: no necesita cuenta. */
 @Composable
-internal fun OwnRow(series: SeriesEntity, started: Boolean, onOpen: () -> Unit) {
+internal fun OwnRow(series: SeriesEntity, progress: OwnProgress?, started: Boolean, onOpen: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -73,6 +104,7 @@ internal fun OwnRow(series: SeriesEntity, started: Boolean, onOpen: () -> Unit) 
                 Text(
                     listOfNotNull(
                         series.readingStatus?.label() ?: stringResource(if (started) R.string.sin_estado else R.string.sin_empezar),
+                        progress?.takeIf { it.current > 0 }?.label,
                         series.finishedOn?.takeIf { series.readingStatus == ReadingStatus.COMPLETED }?.let { stringResource(R.string.terminada_el, dateLabel(it)) }
                             ?: series.startedOn?.let { stringResource(R.string.desde_el, dateLabel(it)) },
                     ).joinToString(" · "),
@@ -86,14 +118,24 @@ internal fun OwnRow(series: SeriesEntity, started: Boolean, onOpen: () -> Unit) 
 }
 
 @Composable
-internal fun OwnTrackSheet(series: SeriesEntity, vm: SeriesViewModel, onDismiss: () -> Unit) = HondanaSheet(onDismiss) {
-    OwnTrackDetails(series, vm::setReadingStatus, vm::setOwnScore, vm::setOwnDates)
+internal fun OwnTrackSheet(series: SeriesEntity, chapters: List<ChapterEntity>, vm: SeriesViewModel, onDismiss: () -> Unit) = HondanaSheet(onDismiss) {
+    val progress = remember(chapters) { OwnProgress.of(chapters) }
+    OwnTrackDetails(series, progress, confirmingReset(chapters.count { it.isRead }, vm::setReadingStatus), vm::setOwnProgress, vm::setOwnScore, vm::setOwnDates)
 }
 
-/** Estado, nota y fechas, sin salir de la app. */
+/** Por dónde se va, estado, nota y fechas, sin salir de la app. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun OwnTrackDetails(series: SeriesEntity, onStatus: (ReadingStatus?) -> Unit, onScore: (Int) -> Unit, onDates: (startedOn: String?, finishedOn: String?) -> Unit) {
+internal fun OwnTrackDetails(
+    series: SeriesEntity,
+    progress: OwnProgress?,
+    onStatus: (ReadingStatus?) -> Unit,
+    onProgress: (upTo: Int) -> Unit,
+    onScore: (Int) -> Unit,
+    onDates: (startedOn: String?, finishedOn: String?) -> Unit,
+) {
+    var correcting by remember { mutableStateOf(false) }
+    val figure = stringResource(if (progress?.volumes == true) R.string.volumenes_leidos else R.string.capitulos_leidos)
     var picking by remember { mutableStateOf<Int?>(null) } // el texto de la fecha que se cambia
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -103,6 +145,7 @@ internal fun OwnTrackDetails(series: SeriesEntity, onStatus: (ReadingStatus?) ->
                 Text(stringResource(R.string.seguimiento_propio), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (progress != null) Figure(figure, "${progress.current}", progress.last, Modifier.fillMaxWidth(), enabled = true) { correcting = true }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.estado), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,6 +165,9 @@ internal fun OwnTrackDetails(series: SeriesEntity, onStatus: (ReadingStatus?) ->
             DateFigure(stringResource(R.string.terminada), series.finishedOn, Modifier.weight(1f), onClear = { onDates(series.startedOn, null) }) { picking = R.string.terminada }
         }
         Text(stringResource(R.string.seguimiento_propio_explicacion), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (correcting && progress != null) {
+        ProgressDialog(figure, progress.current, progress.last, inApp = false, onDismiss = { correcting = false }) { value, _ -> onProgress(value) }
     }
     picking?.let { what ->
         val start = what == R.string.empezada
