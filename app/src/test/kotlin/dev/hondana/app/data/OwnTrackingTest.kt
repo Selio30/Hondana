@@ -102,6 +102,31 @@ class OwnTrackingTest {
         assertNull(OwnTracking.choose(s, listOf(chapter, chapter.copy(id = 2, isRead = false)), ReadingStatus.READING, today, dated = true).finishedOn)
     }
 
+    @Test fun `por leer quita lo leído, también en el servidor, y las fechas`() {
+        val s = series(read = 3)
+        val repo = app.get<SeriesRepository>()
+        app.run { own.setDates(s.id, "2024-03-07", "2024-05-01"); repo.setStatus(listOf(s.id), ReadingStatus.PLAN_TO_READ); app.get<ProgressSync>().send() }
+        assertEquals(listOf(ReadingStatus.PLAN_TO_READ, null, null), now(s).run { listOf(readingStatus, startedOn, finishedOn) })
+        assertEquals(emptyList<Int>(), app.chapters(s).filter { it.isRead || it.lastPageRead > 0 }.map { it.number.toInt() })
+        app.run { repo.refresh(s.id) }
+        assertEquals("el servidor no lo vuelve a poner", 0, app.chapters(s).count { it.isRead })
+        read(app.chapters(s).first())
+        assertEquals(ReadingStatus.READING to today, now(s).run { readingStatus to startedOn })
+    }
+
+    @Test fun `corregir por dónde se va marca y desmarca, y una completada vuelve a estar en curso`() {
+        val s = series(chapters = 5)
+        val repo = app.get<SeriesRepository>()
+        ends(s)
+        app.run { repo.setProgress(s.id, 5) }
+        assertEquals(ReadingStatus.COMPLETED, now(s).readingStatus)
+        app.run { repo.setProgress(s.id, 2) }
+        assertEquals(listOf(1, 2), app.chapters(s).filter { it.isRead }.map { it.number.toInt() }.sorted())
+        assertEquals(ReadingStatus.READING to null, now(s).run { readingStatus to finishedOn })
+        app.run { own.setStatus(listOf(s.id), ReadingStatus.DROPPED); repo.setProgress(s.id, 3) }
+        assertEquals("lo elegido a mano manda", ReadingStatus.DROPPED, now(s).readingStatus)
+    }
+
     @Test fun `la nota y las fechas van en la copia, y lo que ya hubiera puesto manda`() {
         val s = series()
         app.run { own.setDates(s.id, "2024-03-07", "2024-05-01"); own.setScore(s.id, 9) }

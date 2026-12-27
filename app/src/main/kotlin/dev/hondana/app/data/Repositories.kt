@@ -9,6 +9,7 @@ import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.database.SeriesWithUnread
 import dev.hondana.core.database.SyncQueueEntity
 import dev.hondana.core.model.ReadingMode
+import dev.hondana.core.model.ReadingStatus
 import dev.hondana.core.model.RemoteKey
 import dev.hondana.core.model.Series
 import dev.hondana.source.api.MediaSource
@@ -96,6 +97,7 @@ class SeriesRepository(
     private val sources: SourceManager,
     private val progress: ProgressRepository,
     private val covers: VolumeCovers? = null,
+    private val own: OwnTracking? = null,
 ) {
     private val asked = ConcurrentHashMap<Long, Long>()
 
@@ -184,6 +186,20 @@ class SeriesRepository(
         progress.marked(chapters, read)
         progress.schedule()
         chapters.mapTo(HashSet()) { it.seriesId }.forEach { covers?.refresh(it) }
+    }
+
+    /** Deja lo leído justo hasta [upTo]: capítulos o, en una novela, tomos. También hacia atrás. */
+    suspend fun setProgress(seriesId: Long, upTo: Int) {
+        val changes = TrackProgress.changes(db.chapterDao().forSeries(seriesId), upTo)
+        if (changes.missing.isNotEmpty()) setRead(changes.missing, true)
+        if (changes.extra.isNotEmpty()) setRead(changes.extra, false)
+        own?.corrected(seriesId)
+    }
+
+    /** El estado del seguimiento propio. «Por leer» es no haber empezado: también se quita lo que hubiera leído. */
+    suspend fun setStatus(seriesIds: List<Long>, status: ReadingStatus?) {
+        if (status == ReadingStatus.PLAN_TO_READ) seriesIds.forEach { setProgress(it, 0) }
+        own?.setStatus(seriesIds, status)
     }
 
     private companion object {

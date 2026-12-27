@@ -76,6 +76,13 @@ class TrackProgressTest {
         assertEquals(listOf(1f, 2f), changes.extra.map { it.number })
     }
 
+    @Test fun `a cero también se quita lo que no lleva número, el prólogo y lo que está a medias`() {
+        val chapters = listOf(ch(0f, read = true), ch(1f, read = true), ch(2f, read = false, page = 7), ch(3f, read = false), ch(-100000f, volume = 100000f, read = true))
+        assertEquals(listOf(0f, 1f, 2f, -100000f), TrackProgress.changes(chapters, upTo = 0).extra.map { it.number })
+        assertEquals(3, TrackProgress.last(chapters))
+        assertEquals(0, TrackProgress.last(listOf(ch(-100000f, read = true))))
+    }
+
     @Test fun `en una novela se cuentan volúmenes, y los extras no se tocan`() {
         val chapters = listOf(ch(-100000f, volume = 1f, read = true), ch(-100000f, volume = 2f, read = true), ch(-100000f, volume = 3f, read = true), ch(-100000f, volume = 100000f, read = true))
         assertEquals(true, TrackProgress.byVolumes(chapters))

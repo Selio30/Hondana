@@ -672,7 +672,13 @@
     <string name="terminada_el">terminada el %1$s</string>
     <string name="desde_el">desde el %1$s</string>
     <string name="seguimiento_propio">Seguimiento propio, sin ninguna cuenta</string>
-    <string name="seguimiento_propio_explicacion">El estado y las fechas se ponen solos al leer. Van en las copias de seguridad y, si lo tienes, en el registro de tu servidor.</string>
+    <string name="seguimiento_propio_explicacion">Se pone solo al leer. Si corriges por dónde vas, también cambia en tu servidor. Va en las copias de seguridad y, si lo tienes, en el registro de lectura.</string>
+    <string name="volver_a_empezar">¿Quitar lo leído?</string>
+    <plurals name="volver_a_empezar_detalle">
+        <item quantity="one">Al pasar a «Por leer» se desmarca %1$d capítulo leído, también en tu servidor. No se puede deshacer.</item>
+        <item quantity="other">Al pasar a «Por leer» se desmarcan %1$d capítulos leídos, también en tu servidor. No se puede deshacer.</item>
+    </plurals>
+    <string name="quitar_lo_leido">Quitar lo leído</string>
     <string name="empezada">Empezada</string>
     <string name="terminada">Terminada</string>
     <string name="sin_fecha">Sin fecha</string>

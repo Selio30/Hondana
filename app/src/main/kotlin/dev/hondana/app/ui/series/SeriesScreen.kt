@@ -169,7 +169,7 @@ fun SeriesScreen(
                 selected = selectedCategories,
                 adult = series.isAdult,
                 onAdult = vm::setAdult,
-                onStatus = vm::setReadingStatus,
+                onStatus = confirmingReset(state.readCount, vm::setReadingStatus),
                 onToggle = { id, member -> vm.setCategory(id, member) },
                 onCreate = vm::createCategory,
                 onDelete = vm::deleteCategory,
@@ -205,7 +205,7 @@ fun SeriesScreen(
                 onDismiss = { editingMeta = false },
             )
         }
-        if (openOwn && series != null) OwnTrackSheet(series, vm, onDismiss = { openOwn = false })
+        if (openOwn && series != null) OwnTrackSheet(series, state.chapters, vm, onDismiss = { openOwn = false })
         openTracker?.let { id ->
             links[id]?.let { link -> TrackSheet(link, track.available.firstOrNull { it.first == id }?.second ?: id, latestChapter, track, vm, onDismiss = { openTracker = null }) }
         }
@@ -547,6 +547,7 @@ fun SeriesScreen(
                         state.error?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.error) }
                         if (series != null) TrackSection(
                             series = series,
+                            chapters = state.chapters,
                             started = started,
                             onOpenOwn = { openOwn = true },
                             links = links,
