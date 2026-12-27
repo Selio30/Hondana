@@ -15,7 +15,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.map
 
 /**
- * Vincula series con su entrada en los trackers (MyAnimeList y AniList) y les envía el progreso.
+ * Vincula series con su entrada en los trackers (MyAnimeList, AniList y MangaUpdates) y les envía el progreso.
  *
  * Regla de oro: el tracker solo avanza. Se compara lo leído en local con lo que dice el tracker y se
  * envía el máximo; nunca se baja el número de capítulos o volúmenes aunque en local se desmarque algo.
@@ -47,9 +47,7 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
 
     /** Ficha de un id concreto, para proponerlo como sugerencia (p. ej. el enlace de Kavita). */
     suspend fun lookup(tracker: String, remoteId: Long): TrackSearchResult? =
-        runCatchingCancellable { tracker(tracker).getEntry(remoteId) }.getOrNull()?.let {
-            TrackSearchResult(it.remoteId, it.title, null, null, it.totalChapters, it.totalVolumes, null)
-        }
+        runCatchingCancellable { tracker(tracker).find(remoteId) }.getOrNull()
 
     /** Vincula la serie y sube lo que se haya leído en local si va por delante del tracker. */
     suspend fun link(tracker: String, seriesId: Long, remoteId: Long): TrackLinkEntity =
@@ -74,10 +72,12 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
 
     /** Guarda el enlace y, si lo leído en local va por delante de [remote], lo envía. */
     private suspend fun push(tracker: String, seriesId: Long, remote: TrackEntry, linking: Boolean = false): TrackLinkEntity {
-        val read = TrackProgress.from(db.chapterDao().forSeries(seriesId))
+        val chapters = db.chapterDao().forSeries(seriesId)
+        val read = TrackProgress.from(chapters)
+        val ended = db.seriesDao().get(seriesId)?.let { OwnTracking.isFinished(it, chapters) } == true
         // Se guarda antes de enviar: si el envío falla, la serie ya queda vinculada y se reintenta.
         val link = save(tracker, seriesId, remote)
-        val ahead = remote.advancedBy(read.chapters, read.volumes, today(), linking) ?: return link
+        val ahead = remote.advancedBy(read.chapters, read.volumes, today(), linking, ended) ?: return link
         return save(tracker, seriesId, tracker(tracker).update(ahead, force = true))
     }
 
@@ -129,6 +129,7 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
     companion object {
         const val MAL = "mal"
         const val ANILIST = "anilist"
+        const val MANGAUPDATES = "mangaupdates"
         private fun today(): String = LocalDate.now().toString()
     }
 }

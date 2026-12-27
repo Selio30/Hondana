@@ -71,6 +71,15 @@ class SeriesDaoTest {
         assertEquals(false, dao.get(id)!!.adult)
     }
 
+    @Test fun `la nota es la más alta, propia o de un servicio, y sin nota no hay`() = runTest {
+        val ids = listOf("1", "2", "3").map { dao.insert(series("kavita", it, "Serie $it")) }
+        dao.edit(ids[0]) { it.copy(score = 6) }
+        db.trackLinkDao().upsert(TrackLinkEntity(ids[0], "mal", 1, "READING", 3, 0, 8, 0))
+        dao.edit(ids[1]) { it.copy(score = 6) }
+        db.trackLinkDao().upsert(TrackLinkEntity(ids[2], "mal", 3, "READING", 3, 0, 0, 0))
+        assertEquals(listOf(8, 6, null), dao.observeLibrary().first().map { it.trackScore })
+    }
+
     @Test fun `la biblioteca sabe si algún seguimiento da la serie por completada`() = runTest {
         val ids = listOf("1", "2", "3").map { dao.insert(series("kavita", it, "Serie $it")) }
         db.trackLinkDao().upsert(TrackLinkEntity(ids[0], "mal", 1, "READING", 3, 0, 0, 0))

@@ -75,7 +75,9 @@ import dev.hondana.app.ui.reader.palette
 import dev.hondana.app.ui.series.ProgressDialog
 import dev.hondana.app.ui.series.SeriesScreen
 import dev.hondana.app.ui.series.SeriesViewModel
+import dev.hondana.app.ui.series.OwnTrackDetails
 import dev.hondana.app.ui.series.TrackDetails
+import dev.hondana.app.ui.settings.LoginDialog
 import dev.hondana.app.ui.settings.FolderIntro
 import dev.hondana.app.ui.settings.SettingsScreen
 import dev.hondana.app.ui.stats.StatsScreen
@@ -87,6 +89,7 @@ import dev.hondana.core.database.ReadingLogEntity
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.database.TrackLinkEntity
 import dev.hondana.core.model.MediaKind
+import dev.hondana.core.model.ReadingStatus
 import dev.hondana.tracker.anilist.AniListTokenStore
 import dev.hondana.tracker.mal.MalTokenStore
 import dev.hondana.tracker.mal.MalTokens
@@ -189,7 +192,7 @@ class DesignPreviews {
 
     private fun configureServers() = runBlocking {
         get().get<SettingsRepository>().save(
-            ServerSettings(kavitaUrl = "https://kavita.ejemplo.com", kavitaApiKey = "clave", suwayomiUrl = "https://suwayomi.ejemplo.com", suwayomiUser = "yo", suwayomiPassword = "x", finderUrl = "https://buscador.ejemplo.com", finderUser = "yo", finderPassword = "x"),
+            ServerSettings(kavitaUrl = "https://kavita.ejemplo.com", kavitaApiKey = "clave", suwayomiUrl = "https://suwayomi.ejemplo.com", suwayomiUser = "yo", suwayomiPassword = "x", finderUrl = "https://buscador.ejemplo.com", finderUser = "yo", finderPassword = "x", registryUrl = "http://192.168.1.50:8092", registryKey = "x"),
         )
     }
 
@@ -468,6 +471,13 @@ class DesignPreviews {
             links["mal"]?.let { TrackDetails(it, "MyAnimeList", latestChapter = 380, ui = ui, vm = vm, onUnlinked = {}) }
         }
     }
+
+    @Test fun seguimientoPropio() = shoot("seguimiento-propio") {
+        val s = SeriesEntity(id = 1, sourceId = "kavita", remoteId = "1", title = "El último faro", kind = MediaKind.MANGA, coverUrl = null, readingStatus = ReadingStatus.READING, score = 8, startedOn = "2026-12-03")
+        OwnTrackDetails(s, onStatus = {}, onScore = {}, onDates = { _, _ -> })
+    }
+
+    @Test fun entrarEnMangaUpdates() = shoot("entrar-mangaupdates") { LoginDialog("MangaUpdates", onDismiss = {}) { _, _ -> } }
 
     private companion object {
         val SAMPLES = listOf(

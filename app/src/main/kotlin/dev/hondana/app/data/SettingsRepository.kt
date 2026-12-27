@@ -28,6 +28,9 @@ data class ServerSettings(
     val finderUrl: String = "",
     val finderUser: String = "",
     val finderPassword: String = "",
+    /** Registro de lo leído en el homelab ([Registry]). */
+    val registryUrl: String = "",
+    val registryKey: String = "",
 )
 
 /**
@@ -46,11 +49,16 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
             finderUrl = p[FINDER_URL].orEmpty(),
             finderUser = p[FINDER_USER].orEmpty(),
             finderPassword = p[FINDER_PASS]?.let(cipher::decrypt).orEmpty(),
+            registryUrl = p[REGISTRY_URL].orEmpty(),
+            registryKey = p[REGISTRY_KEY]?.let(cipher::decrypt).orEmpty(),
             suwayomiAuth = p[SUWA_AUTH] ?: "LOGIN",
         )
     }.distinctUntilChanged() // todos los ajustes van en el mismo archivo: cambiar el brillo no puede cerrar la sesión de los servidores
 
     suspend fun current(): ServerSettings = servers.first()
+
+    /** Sin descifrar la clave: se mira cada vez que se pasa de página. */
+    val hasRegistry: Flow<Boolean> = context.settingsStore.data.map { it[REGISTRY_URL] != null && it[REGISTRY_KEY] != null }
 
     /** Ajustes del lector de novela (tema, tipografía…), guardados como JSON. */
     val book: Flow<BookSettings> = context.settingsStore.data.map { p ->
@@ -168,6 +176,8 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
             p.putOrRemove(FINDER_URL, s.finderUrl)
             p.putOrRemove(FINDER_USER, s.finderUser)
             p.putSecretOrRemove(FINDER_PASS, s.finderPassword)
+            p.putOrRemove(REGISTRY_URL, s.registryUrl)
+            p.putSecretOrRemove(REGISTRY_KEY, s.registryKey)
         }
     }
 
@@ -217,6 +227,8 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         val FINDER_URL = stringPreferencesKey("finder_url")
         val FINDER_USER = stringPreferencesKey("finder_user")
         val FINDER_PASS = stringPreferencesKey("finder_password")
+        val REGISTRY_URL = stringPreferencesKey("registry_url")
+        val REGISTRY_KEY = stringPreferencesKey("registry_key")
         val GITHUB_TOKEN = stringPreferencesKey("github_token")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val SUWA_AUTH = stringPreferencesKey("suwayomi_auth")

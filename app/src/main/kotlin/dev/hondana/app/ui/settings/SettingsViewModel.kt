@@ -42,6 +42,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import dev.hondana.app.data.MangaFinder
+import dev.hondana.app.data.Registry
+import dev.hondana.tracker.mangaupdates.MangaUpdatesTracker
 
 data class SettingsState(
     val form: ServerSettings = ServerSettings(),
@@ -50,6 +52,7 @@ data class SettingsState(
     val malConfigured: Boolean = BuildConfig.MAL_CLIENT_ID.isNotBlank(),
     val aniListLoggedIn: Boolean = false,
     val aniListConfigured: Boolean = BuildConfig.ANILIST_CLIENT_ID.isNotBlank(),
+    val mangaUpdatesLoggedIn: Boolean = false,
     val app: AppPrefs = AppPrefs(),
     val library: LibraryPrefs = LibraryPrefs(),
     val manga: MangaSettings = MangaSettings(),
@@ -83,6 +86,8 @@ class SettingsViewModel(
     private val malLogin: MalLoginCoordinator,
     private val aniList: AniListTracker,
     private val aniListLogin: AniListLoginCoordinator,
+    private val mangaUpdates: MangaUpdatesTracker,
+    private val registry: Registry,
     private val downloads: DownloadRepository,
     private val finder: MangaFinder,
     private val backup: Backup,
@@ -142,7 +147,7 @@ class SettingsViewModel(
     /** Las sesiones se pueden cerrar solas (caducadas) mientras se está en otra pantalla. */
     fun refreshSessions() = viewModelScope.launch {
         val linked = db.trackLinkDao().all().groupingBy { it.tracker }.eachCount()
-        _state.update { it.copy(malLoggedIn = mal.isLoggedIn(), aniListLoggedIn = aniList.isLoggedIn(), linked = linked) }
+        _state.update { it.copy(malLoggedIn = mal.isLoggedIn(), aniListLoggedIn = aniList.isLoggedIn(), mangaUpdatesLoggedIn = mangaUpdates.isLoggedIn(), linked = linked) }
     }
 
     private fun treeDisplayName(uriStr: String): String =
@@ -196,18 +201,22 @@ class SettingsViewModel(
     /** Guarda y prueba la conexión con cada servidor configurado. */
     fun saveAndTest() = viewModelScope.launch {
         val form = _state.value.form
-        val wrong = listOf("Kavita" to form.kavitaUrl, "Suwayomi" to form.suwayomiUrl, "el buscador" to form.finderUrl)
+        val wrong = listOf("Kavita" to form.kavitaUrl, "Suwayomi" to form.suwayomiUrl, "el buscador" to form.finderUrl, "el registro" to form.registryUrl)
             .firstOrNull { (_, url) -> url.isNotBlank() && !isValidBaseUrl(url) }
         if (wrong != null) {
             _state.update { it.copy(status = "La dirección de ${wrong.first} no es válida: «${wrong.second}». No se ha guardado nada.") }
             return@launch
         }
+        val before = settings.current()
         settings.save(form)
         _state.update { it.copy(status = "Probando conexión…") }
+        // Un registro nuevo empieza con lo que ya se hubiera leído.
+        if (form.registryUrl != before.registryUrl || form.registryKey != before.registryKey) registry.markAll()
         progress.resume()
         val active = sources.sourcesFor(settings.current())
         val checks = active.map { it.name to it.ping() } +
-            if (finder.configured.first()) listOf("Buscador" to finder.check()) else emptyList()
+            (if (finder.configured.first()) listOf("Buscador" to finder.check()) else emptyList()) +
+            if (settings.hasRegistry.first()) listOf("Registro" to registry.check()) else emptyList()
         val report = checks.joinToString("\n") { (name, result) ->
             result.fold({ "✓ $name: conectado" }, { "✗ $name: ${it.userMessage()}" })
         }
@@ -234,6 +243,7 @@ class SettingsViewModel(
 
     fun restoreBackup(uri: Uri) = busy {
         val r = backup.restore(uri)
+        if (registry.markAll()) progress.schedule()
         mover.start() // lo que ya esté en la carpeta «Hondana» no hay que volver a bajarlo
         buildString {
             append("Copia restaurada: ${r.series} series, ${r.chapters} capítulos")
@@ -272,6 +282,19 @@ class SettingsViewModel(
     fun aniListLogout() = viewModelScope.launch {
         aniList.logout()
         _state.update { it.copy(aniListLoggedIn = false, status = "Sesión de AniList cerrada") }
+    }
+
+    /** La contraseña solo se usa aquí, para pedir la sesión. */
+    fun mangaUpdatesLogin(user: String, password: String) = viewModelScope.launch {
+        _state.update { it.copy(status = "Entrando en MangaUpdates…") }
+        val message = runCatchingCancellable { mangaUpdates.login(user, password); progress.resume() }
+            .fold({ "Sesión de MangaUpdates iniciada" }, { "MangaUpdates: ${it.userMessage()}" })
+        _state.update { it.copy(status = message, mangaUpdatesLoggedIn = mangaUpdates.isLoggedIn()) }
+    }
+
+    fun mangaUpdatesLogout() = viewModelScope.launch {
+        mangaUpdates.logout()
+        _state.update { it.copy(mangaUpdatesLoggedIn = false, status = "Sesión de MangaUpdates cerrada") }
     }
 
     fun malLogout() = viewModelScope.launch {

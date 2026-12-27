@@ -13,6 +13,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import dev.hondana.app.data.TrackProgress
+import dev.hondana.core.database.SeriesEntity
+import dev.hondana.tracker.mangaupdates.MangaUpdatesTracker
 import dev.hondana.core.model.runCatchingCancellable
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
@@ -98,7 +100,7 @@ import dev.hondana.app.ui.components.SMALL_COVER_SHAPE
 import kotlinx.coroutines.delay
 
 /** Color y dibujo de cada estado, para reconocerlo de un vistazo. */
-private fun TrackStatus.icon(): ImageVector = when (this) {
+internal fun TrackStatus.icon(): ImageVector = when (this) {
     TrackStatus.READING -> Icons.AutoMirrored.Filled.MenuBook
     TrackStatus.COMPLETED -> Icons.Default.CheckCircle
     TrackStatus.ON_HOLD -> Icons.Default.PauseCircle
@@ -111,13 +113,13 @@ private fun TrackStatus.icon(): ImageVector = when (this) {
 private val SCORES = listOf("Sin nota", "Espantosa", "Horrible", "Muy mala", "Mala", "Regular", "Bien", "Buena", "Muy buena", "Excelente", "Obra maestra")
 
 /**
- * Seguimiento de la serie en MyAnimeList y AniList: por dónde va en cada uno. Al tocar uno vinculado se abre
+ * Seguimiento de la serie: el de la propia app ([OwnRow]) y por dónde va en cada servicio con sesión. Al tocar uno vinculado se abre
  * [TrackSheet]; si no lo está, se busca para vincularlo.
  */
 @Composable
-fun TrackSection(links: Map<String, TrackLinkEntity>, latestChapter: Int?, ui: TrackUi, onOpen: (String) -> Unit, onLink: (String) -> Unit, vm: SeriesViewModel) {
-    if (!ui.loggedIn) return
+fun TrackSection(series: SeriesEntity, started: Boolean, onOpenOwn: () -> Unit, links: Map<String, TrackLinkEntity>, latestChapter: Int?, ui: TrackUi, onOpen: (String) -> Unit, onLink: (String) -> Unit, vm: SeriesViewModel) {
     OptionGroup(stringResource(R.string.seguimiento), Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        row { OwnRow(series, started, onOpenOwn) }
         ui.available.forEach { (id, name) ->
             val link = links[id]
             row { if (link != null) LinkedRow(link, name, latestChapter) { onOpen(id) } else UnlinkedRow(id, name, enabled = !ui.busy) { onLink(id) } }
@@ -331,7 +333,7 @@ private const val SETTLE_MS = 300L
 
 /** La nota se envía al soltar, no en cada paso. */
 @Composable
-private fun Score(score: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
+internal fun Score(score: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
     var value by remember(score) { mutableFloatStateOf(score.toFloat()) }
     // Cuando se deja de enviar se enseña la que ha quedado: si ha fallado, la de antes.
     LaunchedEffect(enabled) {
@@ -351,6 +353,7 @@ private fun Score(score: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
 
 private fun webUrl(link: TrackLinkEntity): String = when (link.tracker) {
     TrackRepository.ANILIST -> "https://anilist.co/manga/${link.remoteId}"
+    TrackRepository.MANGAUPDATES -> MangaUpdatesTracker.webUrl(link.remoteId)
     else -> "https://myanimelist.net/manga/${link.remoteId}"
 }
 
@@ -363,7 +366,7 @@ fun TrackStatus.label() = when (this) {
     TrackStatus.NOT_IN_LIST -> "No está en tu lista"
 }
 
-/** Buscador de MAL para elegir la entrada que corresponde a la serie. */
+/** Buscador de un servicio para elegir la entrada que corresponde a la serie. */
 @Composable
 fun TrackSearchSheet(ui: TrackUi, onSearch: (String) -> Unit, onSelect: (TrackSearchResult) -> Unit, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf(ui.query) }

@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.hondana.app.data.LinkProposal.Match
 import dev.hondana.app.data.TrackRepository.Companion.ANILIST
 import dev.hondana.app.data.TrackRepository.Companion.MAL
+import dev.hondana.app.data.TrackRepository.Companion.MANGAUPDATES
 import dev.hondana.app.ui.link.LinkLibraryViewModel
 import dev.hondana.app.ui.link.LinkStep
 import dev.hondana.core.database.ChapterEntity
@@ -138,6 +139,26 @@ class LibraryLinkerTest {
         assertEquals(LinkReport(1), linker.link(proposals))
         assertEquals(listOf(12, 12), (mal.sent + aniList.sent).map { it.chaptersRead })
         assertEquals(emptyList<LinkProposal>(), linker.propose())
+    }
+
+    /** Un MangaUpdates en el que el 1 es un manga y el 2, una novela. */
+    private class FakeMangaUpdates(private val tracker: FakeTracker = FakeTracker(MANGAUPDATES)) : Tracker by tracker {
+        val sent get() = tracker.sent
+        override suspend fun find(remoteId: Long) = TrackSearchResult(remoteId, "#$remoteId", if (remoteId == 2L) "novel" else "manga", null, null, null, null)
+    }
+
+    @Test fun `MangaUpdates sale del enlace del servidor, y el del manga no vale para la novela`() = runTest {
+        val mu = FakeMangaUpdates()
+        tracks = TrackRepository(db, listOf(mal, aniList, mu))
+        add("Berserk", "https://anilist.co/manga/30002\nhttps://www.mangaupdates.com/series/1/berserk")
+        add("Una que no existe", "https://www.mangaupdates.com/series/1/x")
+        add("Otra que no existe", "https://www.mangaupdates.com/series/1/x", novel = true)
+        add("Otra novela que no existe", "https://www.mangaupdates.com/series/2/x", novel = true)
+        val found = linker().propose().associateBy { it.series.title }
+        assertEquals(mapOf(MAL to 2L, ANILIST to 30002L, MANGAUPDATES to 1L), found.getValue("Berserk").ids)
+        assertEquals(Match.EXACT to mapOf(MANGAUPDATES to 1L), found.getValue("Una que no existe").run { match to ids })
+        assertEquals(Match.NONE, found.getValue("Otra que no existe").match)
+        assertEquals(mapOf(MANGAUPDATES to 2L), found.getValue("Otra novela que no existe").ids)
     }
 
     @Test fun `si una falla sigue con las demás y dice cuál`() = runTest {

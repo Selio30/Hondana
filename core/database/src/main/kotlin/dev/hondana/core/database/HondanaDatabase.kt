@@ -63,6 +63,11 @@ data class SeriesEntity(
     val adult: Boolean? = null,
     /** Cómo estaba la serie en el servidor cuando se trajeron sus capítulos (`Series.revision`): si sigue igual, no hay nada nuevo. */
     val revision: String? = null,
+    /** Nota propia, de 1 a 10; 0 = sin nota. Con [readingStatus] y las dos fechas, el seguimiento que lleva la app, sin ningún servicio. */
+    @ColumnInfo(defaultValue = "0") val score: Int = 0,
+    /** Cuándo se empezó y se terminó (2026-12-27), si se sabe. */
+    val startedOn: String? = null,
+    val finishedOn: String? = null,
 )
 
 /** Portada a mostrar: la elegida por el usuario, la del volumen que se está leyendo o la de la serie. */
@@ -152,7 +157,7 @@ data class ChapterWithSeries(
 data class SyncQueueEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val chapterId: Long,
-    /** "server" o id de tracker ("mal", "anilist"). */
+    /** "server" o id de tracker ("mal", "anilist", "mangaupdates"). */
     val target: String,
     val page: Int,
     val completed: Boolean,
@@ -184,7 +189,7 @@ data class SeriesWithUnread(
     val latestFetchedAtEpochMs: Long? = null,
     /** Ids de categoría separados por comas (GROUP_CONCAT), o null si no tiene. */
     val categoryIds: String? = null,
-    /** Mayor puntuación en tracker (MAL), si está vinculada. */
+    /** La nota más alta, propia o de un tracker; null si no tiene. */
     val trackScore: Int? = null,
     /** Si tiene al menos un tracker vinculado. */
     val tracked: Boolean = false,
@@ -207,7 +212,7 @@ abstract class SeriesDao {
           (SELECT COUNT(*) FROM chapter c WHERE c.seriesId = s.id AND c.downloadedPath IS NOT NULL) AS downloadedCount,
           (SELECT MAX(c.fetchedAtEpochMs) FROM chapter c WHERE c.seriesId = s.id) AS latestFetchedAtEpochMs,
           (SELECT GROUP_CONCAT(sc.categoryId) FROM series_category sc WHERE sc.seriesId = s.id) AS categoryIds,
-          (SELECT MAX(t.score) FROM track_link t WHERE t.seriesId = s.id) AS trackScore,
+          NULLIF(MAX(s.score, COALESCE((SELECT MAX(t.score) FROM track_link t WHERE t.seriesId = s.id), 0)), 0) AS trackScore,
           (SELECT COUNT(*) > 0 FROM track_link t WHERE t.seriesId = s.id) AS tracked,
           (SELECT COUNT(*) > 0 FROM track_link t WHERE t.seriesId = s.id AND t.status = 'COMPLETED') AS trackCompleted
         FROM series s WHERE s.inLibrary = 1 ORDER BY s.title COLLATE NOCASE
@@ -266,9 +271,6 @@ abstract class SeriesDao {
     @Query("UPDATE series SET customCover = :path WHERE id = :id")
     abstract suspend fun setCustomCover(id: Long, path: String?)
 
-    @Query("UPDATE series SET readingStatus = :status WHERE id = :id")
-    abstract suspend fun setReadingStatus(id: Long, status: ReadingStatus?)
-
     @Query("UPDATE series SET favorite = :favorite WHERE id = :id")
     abstract suspend fun setFavorite(id: Long, favorite: Boolean)
 
@@ -283,9 +285,6 @@ abstract class SeriesDao {
 
     @Query("UPDATE series SET adult = :adult WHERE id IN (:ids)")
     abstract suspend fun setAdult(ids: List<Long>, adult: Boolean?)
-
-    @Query("UPDATE series SET readingStatus = :status WHERE id IN (:ids)")
-    abstract suspend fun setReadingStatusAll(ids: List<Long>, status: ReadingStatus?)
 
     @Query("UPDATE series SET notes = :notes WHERE id = :id")
     abstract suspend fun setNotes(id: Long, notes: String?)
@@ -304,6 +303,15 @@ abstract class SeriesDao {
 
     @Query("SELECT * FROM series")
     abstract suspend fun all(): List<SeriesEntity>
+
+    /** Las que tienen algo leído o algún dato del seguimiento propio. */
+    @Query(
+        """
+        SELECT id FROM series s WHERE readingStatus IS NOT NULL OR score > 0 OR startedOn IS NOT NULL OR finishedOn IS NOT NULL
+        OR EXISTS (SELECT 1 FROM chapter WHERE seriesId = s.id AND (isRead OR lastPageRead > 0))
+        """,
+    )
+    abstract suspend fun withProgress(): List<Long>
 
     @Query("SELECT * FROM series")
     abstract fun observeAll(): Flow<List<SeriesEntity>>
@@ -699,6 +707,23 @@ interface DownloadQueueDao {
     }
 }
 
+/** Series que han cambiado y aún no se han enviado al registro del homelab. */
+@Entity(tableName = "registry_queue")
+data class RegistryQueueEntity(@PrimaryKey val seriesId: Long, val changedAtEpochMs: Long)
+
+@Dao
+interface RegistryQueueDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun mark(items: List<RegistryQueueEntity>)
+
+    @Query("SELECT * FROM registry_queue ORDER BY changedAtEpochMs, seriesId")
+    suspend fun pending(): List<RegistryQueueEntity>
+
+    /** Solo si no ha vuelto a cambiar mientras se enviaba. */
+    @Query("DELETE FROM registry_queue WHERE seriesId = :seriesId AND changedAtEpochMs = :changedAt")
+    suspend fun remove(seriesId: Long, changedAt: Long)
+}
+
 @Dao
 interface AnnotationDao {
     @Query("SELECT * FROM annotation WHERE chapterId = :chapterId ORDER BY createdAtEpochMs")
@@ -759,7 +784,7 @@ abstract class ReadingLogDao {
     entities = [
         SeriesEntity::class, ChapterEntity::class, SyncQueueEntity::class, TrackLinkEntity::class,
         CategoryEntity::class, SeriesCategoryEntity::class, AnnotationEntity::class, ReadingLogEntity::class,
-        DownloadQueueEntity::class,
+        DownloadQueueEntity::class, RegistryQueueEntity::class,
     ],
     version = 8,
     exportSchema = true,
@@ -776,7 +801,7 @@ abstract class ReadingLogDao {
         AutoMigration(from = 5, to = 6),
         // v7: marca de solo para adultos.
         AutoMigration(from = 6, to = 7),
-        // v8: cómo estaba cada serie en el servidor, para no volver a pedir las que no cambian.
+        // v8: cómo estaba cada serie en el servidor, para no volver a pedir las que no cambian; nota y fechas propias, y cola del registro.
         AutoMigration(from = 7, to = 8),
     ],
 )
@@ -789,4 +814,5 @@ abstract class HondanaDatabase : RoomDatabase() {
     abstract fun annotationDao(): AnnotationDao
     abstract fun readingLogDao(): ReadingLogDao
     abstract fun downloadQueueDao(): DownloadQueueDao
+    abstract fun registryQueueDao(): RegistryQueueDao
 }

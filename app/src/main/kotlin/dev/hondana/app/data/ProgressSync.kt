@@ -7,7 +7,7 @@ import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.source.api.SourceAuthException
 
 /**
- * Envía lo leído, que espera en una cola: primero al servidor y después a MyAnimeList y AniList.
+ * Envía lo leído, que espera en una cola: primero al servidor, después a MyAnimeList, AniList y MangaUpdates, y al final al registro del homelab.
  *
  * Lo que no se puede enviar se queda en la cola y no estorba a lo demás: un servidor apagado, uno quitado de Ajustes o un servicio en el
  * que se ha cerrado la sesión. Solo se tira lo que el servidor lleva días rechazando (un capítulo que ya no existe).
@@ -16,6 +16,7 @@ class ProgressSync(
     private val db: HondanaDatabase,
     private val sources: SourceManager,
     private val tracks: TrackRepository,
+    private val registry: Registry? = null,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val queue get() = db.syncQueueDao()
@@ -23,7 +24,7 @@ class ProgressSync(
     /** Devuelve false si algo ha fallado y conviene volver a intentarlo dentro de un rato. */
     suspend fun send(): Boolean {
         val (server, trackers) = queue.pending(limit = Int.MAX_VALUE).partition { it.target == ProgressRepository.TARGET_SERVER }
-        return sendToServers(server) and sendToTrackers(trackers)
+        return sendToServers(server) and sendToTrackers(trackers) and (registry?.send() ?: true)
     }
 
     private suspend fun sendToServers(items: List<SyncQueueEntity>): Boolean {
@@ -49,7 +50,7 @@ class ProgressSync(
         return ok
     }
 
-    /** MyAnimeList y AniList guardan el progreso por serie: se envía una vez por serie, no por capítulo. */
+    /** Los servicios de seguimiento guardan el progreso por serie: se envía una vez por serie, no por capítulo. */
     private suspend fun sendToTrackers(items: List<SyncQueueEntity>): Boolean {
         var ok = true
         for ((tracker, changes) in items.groupBy { it.target }) {

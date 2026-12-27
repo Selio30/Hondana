@@ -1,0 +1,114 @@
+package dev.hondana.app.data
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.hondana.app.FakeKavita
+import dev.hondana.app.TestApp
+import dev.hondana.core.database.ChapterEntity
+import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.model.MediaKind
+import dev.hondana.core.model.PublicationStatus
+import dev.hondana.core.model.ReadingStatus
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** El seguimiento que lleva la propia app, sin ningún servicio. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [36], application = android.app.Application::class)
+class OwnTrackingTest {
+
+    @get:Rule val app = TestApp()
+
+    private val own by lazy { app.get<OwnTracking>() }
+    private val progress by lazy { app.get<ProgressRepository>() }
+    private val today = LocalDate.now().toString()
+
+    private fun series(chapters: Int = 3, read: Int = 0) =
+        app.add(FakeKavita.Series(1, "Makotadas", (1..chapters).map { FakeKavita.Chapter(it, number = it.toFloat(), title = "Capítulo $it", read = if (it <= read) 20 else 0) })).single()
+
+    private fun now(s: SeriesEntity) = app.run { app.db.seriesDao().get(s.id)!! }
+
+    private fun ends(s: SeriesEntity) = app.run { app.db.seriesDao().edit(s.id) { it.copy(status = PublicationStatus.COMPLETED) } }
+
+    private fun read(chapter: ChapterEntity, pages: Int = 20) = app.run { progress.save(chapter, pages, completed = pages == 20) }
+
+    @Test fun `al leer se pone el estado y la fecha, y al terminar la obra se completa sola`() {
+        val s = series()
+        ends(s)
+        val (one, two, three) = app.chapters(s)
+        read(one, pages = 2)
+        assertEquals(ReadingStatus.READING to today, now(s).run { readingStatus to startedOn })
+        read(one); read(two)
+        assertNull(now(s).finishedOn)
+        read(three)
+        assertEquals(ReadingStatus.COMPLETED to today, now(s).run { readingStatus to finishedOn })
+    }
+
+    @Test fun `estar al día de una que sigue saliendo no es terminarla`() {
+        val s = series()
+        app.run { app.db.seriesDao().edit(s.id) { it.copy(status = PublicationStatus.ONGOING) } }
+        app.chapters(s).forEach { read(it) }
+        assertEquals(ReadingStatus.READING to null, now(s).run { readingStatus to finishedOn })
+    }
+
+    @Test fun `lo que ya iba empezado o se marca de golpe no lleva la fecha de hoy`() {
+        val s = series(chapters = 5, read = 2)
+        read(app.chapters(s)[2])
+        assertEquals("no se sabe cuándo se empezó", ReadingStatus.READING to null, now(s).run { readingStatus to startedOn })
+        ends(s)
+        app.run { app.get<SeriesRepository>().setRead(app.db.chapterDao().forSeries(s.id).filter { !it.isRead }, true) }
+        assertEquals(ReadingStatus.COMPLETED to null, now(s).run { readingStatus to finishedOn })
+    }
+
+    @Test fun `en incógnito no se apunta nada`() {
+        val s = series()
+        progress.incognito = true
+        read(app.chapters(s).first())
+        assertEquals(null to null, now(s).run { readingStatus to startedOn })
+    }
+
+    @Test fun `lo elegido a mano manda`() {
+        val s = series()
+        app.run { own.setStatus(listOf(s.id), ReadingStatus.DROPPED) }
+        read(app.chapters(s).first())
+        assertEquals(ReadingStatus.DROPPED, now(s).readingStatus)
+
+        app.run { own.setDates(s.id, "2024-03-07", null); own.setScore(s.id, 9) }
+        app.run { own.setStatus(listOf(s.id), ReadingStatus.COMPLETED) }
+        assertEquals(listOf("2024-03-07", today, 9), now(s).run { listOf(startedOn, finishedOn, score) })
+        app.run { own.setStatus(listOf(s.id), ReadingStatus.READING) }
+        assertNull("no estaba terminada", now(s).finishedOn)
+        assertEquals(9, app.run { app.get<LibraryRepository>().observeLibrary().first() }.single().trackScore)
+    }
+
+    @Test fun `si un servicio ya la da por completada, releer un capítulo no la devuelve a la biblioteca`() {
+        val s = series(read = 3)
+        app.mal.loggedIn = true
+        app.mal.list(7, chapters = 3, status = dev.hondana.tracker.api.TrackStatus.COMPLETED, total = 3)
+        app.run { app.get<TrackRepository>().link("mal", s.id, 7) }
+        read(app.chapters(s).first(), pages = 5)
+        assertNull(now(s).readingStatus)
+    }
+
+    @Test fun `volver a leer una terminada conserva cuándo se terminó`() {
+        val chapter = ChapterEntity(id = 1, seriesId = 1, sourceId = "kavita", remoteId = "1", title = "1", number = 1f, volume = null, pageCount = 20, isRead = true, lastPageRead = 20)
+        val s = SeriesEntity(id = 1, sourceId = "kavita", remoteId = "1", title = "X", kind = MediaKind.MANGA, coverUrl = null, readingStatus = ReadingStatus.COMPLETED, finishedOn = "2025-01-02")
+        assertEquals("2025-01-02", OwnTracking.choose(s, listOf(chapter), ReadingStatus.READING, today, dated = true).finishedOn)
+        assertNull(OwnTracking.choose(s, listOf(chapter, chapter.copy(id = 2, isRead = false)), ReadingStatus.READING, today, dated = true).finishedOn)
+    }
+
+    @Test fun `la nota y las fechas van en la copia, y lo que ya hubiera puesto manda`() {
+        val s = series()
+        app.run { own.setDates(s.id, "2024-03-07", "2024-05-01"); own.setScore(s.id, 9) }
+        val backup = app.get<Backup>()
+        val copy = app.run { backup.snapshot() }
+        app.run { own.setDates(s.id, null, "2025-05-05"); own.setScore(s.id, 0) }
+        app.run { backup.apply(copy) }
+        assertEquals(listOf("2024-03-07", "2025-05-05", 9), now(s).run { listOf(startedOn, finishedOn, score) })
+    }
+}

@@ -181,6 +181,7 @@ class SeriesRepository(
             db.chapterDao().setRead(chapters.map { it.id }, read)
             progress.enqueue(chapters, read) { ch -> if (read) ch.pageCount ?: ch.lastPageRead else 0 }
         }
+        progress.marked(chapters, read)
         progress.schedule()
         chapters.mapTo(HashSet()) { it.seriesId }.forEach { covers?.refresh(it) }
     }
@@ -199,6 +200,8 @@ class ProgressRepository(
     private val scheduler: SyncScheduler,
     private val settings: SettingsRepository? = null,
     private val covers: VolumeCovers? = null,
+    private val own: OwnTracking? = null,
+    private val registry: Registry? = null,
 ) {
 
     @Volatile
@@ -216,8 +219,17 @@ class ProgressRepository(
         db.chapterDao().updateProgress(chapter.id, pagesRead, read, now)
         db.seriesDao().touchRead(chapter.seriesId, now)
         enqueue(listOf(chapter), read) { pagesRead }
+        own?.afterReading(chapter.seriesId, setOf(chapter.id), dated = true)
+        registry?.mark(listOf(chapter.seriesId))
         schedule()
         covers?.refresh(chapter.seriesId)
+    }
+
+    /** Se han marcado capítulos a mano: el seguimiento propio avanza, y al registro va todo, también lo que se desmarca. */
+    suspend fun marked(chapters: List<ChapterEntity>, read: Boolean) {
+        val bySeries = chapters.groupBy({ it.seriesId }, { it.id })
+        if (read) bySeries.forEach { (seriesId, ids) -> own?.afterReading(seriesId, ids.toSet(), dated = ids.size == 1) }
+        registry?.mark(bySeries.keys)
     }
 
     /** Deja en la cola lo leído de estos capítulos. Falta pedir que se envíe: [schedule]. */
@@ -240,7 +252,7 @@ class ProgressRepository(
 
     /** Envía lo que se quedara pendiente. Se llama al abrir la app y al volver a entrar en un servidor o servicio. */
     suspend fun resume() {
-        if (db.syncQueueDao().pending(limit = 1).isNotEmpty()) schedule()
+        if (db.syncQueueDao().pending(limit = 1).isNotEmpty() || registry?.hasPending() == true) schedule()
     }
 
     companion object {

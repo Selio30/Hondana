@@ -17,11 +17,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.hondana.app.data.TrackRepository
 
+/** El seguimiento propio de la app, para su distintivo. */
+internal const val OWN_TRACKING = "hondana"
+
 /** Distintivo de cada servicio de seguimiento: sus siglas sobre su color. El nombre va siempre al lado. */
 @Composable
 internal fun TrackerBadge(id: String, size: Dp = 40.dp) {
     val (color, letters) = when (id) {
         TrackRepository.ANILIST -> Color(0xFF02A9FF) to "AL"
+        TrackRepository.MANGAUPDATES -> Color(0xFF5C6F82) to "MU"
+        OWN_TRACKING -> Color(0xFF5B4FC4) to "本"
         else -> Color(0xFF2E51A2) to "MAL"
     }
     Box(
