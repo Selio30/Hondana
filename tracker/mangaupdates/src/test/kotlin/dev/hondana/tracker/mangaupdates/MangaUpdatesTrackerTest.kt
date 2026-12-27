@@ -78,7 +78,7 @@ class MangaUpdatesTrackerTest {
                 when {
                     path == "lists/series/update" -> {
                         sent("chapter")?.let { chapter = it }
-                        sent("volume")?.let { volume = maxOf(it, 1) } // el de verdad, si se le dice 0 tomos, pone 1
+                        volume = maxOf(sent("volume") ?: volume, 1) // el de verdad no deja menos de un tomo, aunque no se le diga nada
                     }
                     !addIgnoresProgress -> { chapter = number("chapter"); volume = number("volume") }
                 }
@@ -167,12 +167,13 @@ class MangaUpdatesTrackerTest {
         assertEquals("si lo dice el servicio, manda él", TrackStatus.READING, e.copy(totalChapters = 404).advancedBy(402, 0, "2026-12-27", ended = true)!!.status)
     }
 
-    @Test fun `al avanzar de capítulo no aparece un tomo que no se ha leído`() = runTest {
+    @Test fun `al avanzar solo se envía el capítulo, y el servicio pone un tomo por su cuenta`() = runTest {
         for (ignores in listOf(false, true)) {
             list = null; chapter = 0; volume = 0; addIgnoresProgress = ignores
             tracker.update(tracker.getEntry(ID)!!.copy(status = TrackStatus.READING, chaptersRead = 1), force = true)
             tracker.update(tracker.getEntry(ID)!!.copy(chaptersRead = 3), force = true)
-            assertEquals("$ignores", 3 to 0, chapter to volume)
+            assertFalse(calls.last { "lists/series/update" in it }.contains("volume"))
+            assertEquals("$ignores", 3 to 1, chapter to volume)
         }
         tracker.update(tracker.getEntry(ID)!!.copy(volumesRead = 2), force = true)
         assertEquals("los que sí se leen, sí", 3 to 2, chapter to volume)
