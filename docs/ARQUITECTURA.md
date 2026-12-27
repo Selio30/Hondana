@@ -198,7 +198,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - **Sesión**: no tiene OAuth. `PUT /account/login` con usuario y contraseña da un token, que se guarda cifrado; la contraseña no se guarda. Si caduca (401) se cierra y hay que volver a entrar.
 - **El estado es la lista** en la que está la serie (0 leyendo, 1 pendiente, 2 completada, 3 abandonada, 4 en pausa). Las listas propias del usuario se respetan al leer.
 - **No dice de cuántos capítulos es una obra**: `latest_chapter` son los traducidos (145 en Haikyu!!, que tiene 402). Los tomos sí, si ha terminado. Por eso la da por completada quien lo sabe: la app, si la obra ha terminado y está leída entera (`advancedBy(ended = …)`).
-- **Cuenta un tomo de más**: si al cambiar una serie se le dice que van 0 tomos, pone 1 (visto con una cuenta real). Por eso solo se le envía lo que cambia, y una obra se completa por los tomos leídos aquí, no por los que diga el servicio: si no, las de un solo tomo se completaban al leer un par de capítulos.
+- **Cuenta un tomo de más**: al cambiar algo de una serie que va por 0 tomos pone 1, aunque solo se le envíe el capítulo, y su web hace lo mismo (visto con una cuenta real). No se puede evitar. Por eso una obra se completa por los tomos leídos aquí, no por los que diga el servicio: si no, las de un solo tomo se completaban al leer un par de capítulos.
 - Entre dos cambios quiere cinco segundos (HTTP 412): se espera y se repite. Su norma pide identificarse en `User-Agent`.
 - **Enlaces**: `mangaupdates.com/series/ul2du3n/…` lleva el id en base 36. Al vincular la biblioteca solo se usa si Kavita lo trae, y se comprueba que una novela no apunte a su manga, que allí es otra obra.
 

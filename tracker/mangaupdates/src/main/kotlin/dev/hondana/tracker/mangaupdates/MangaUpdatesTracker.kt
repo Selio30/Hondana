@@ -103,7 +103,7 @@ class MangaUpdatesTracker(
             volumesRead = maxOf(entry.volumesRead, before?.int("volume") ?: 0),
         )
         val list = current?.takeIf { it.trackStatus() == toSend.status }?.int("list_id") ?: toSend.status.toList()
-        /** Al cambiarla ([known]: por dónde dice que va) solo se envía lo que cambia: si se le repite que van 0 tomos, pone 1. */
+        /** Al cambiarla ([known]: por dónde dice que va) solo se envía lo que cambia. Menos de un tomo no admite: lo pone él. */
         fun body(known: JsonObject?, adding: Boolean = false) = buildJsonArray {
             addJsonObject {
                 putJsonObject("series") { put("id", toSend.remoteId) }
