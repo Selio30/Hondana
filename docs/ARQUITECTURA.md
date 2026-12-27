@@ -231,16 +231,13 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - El servicio contesta con páginas web: `FinderPages` las lee con jsoup. Si se cambia su diseño hay que revisarlo ahí; los tests llevan una copia de cada página.
 - Solo se enseña lo pedido desde la app: el servicio guarda también la última búsqueda hecha desde su web.
 
-### 4.7 Registro de lectura (`homelab/registro`)
+### 4.7 Registro de lectura
 
-Servicio propio del homelab que guarda lo que se lee en Hondana, con su historial, también de lo que no está en ningún servicio. Python sin dependencias y SQLite; va como servicio de systemd con un usuario propio y sin salida a Internet (`hondana-registro.service`).
+Servicio propio del homelab que guarda lo que se lee en Hondana, con su historial, también de lo que no está en ningún servicio. Es independiente de la app y está en su propio repositorio, [hondana-registro](https://github.com/Selio30/hondana-registro).
 
-- **La app envía cómo está cada serie que cambia** (`Registry`, `POST /api/series`), no lo que ha cambiado: si algo se pierde, lo siguiente lo arregla. El servicio compara y apunta los avances: capítulos leídos, por dónde se va, estado, nota y fechas. Lo pendiente espera en `registry_queue` y sale por la misma cola que el resto (§3.5).
-- **Al conectarlo** se envía todo lo leído hasta entonces, que queda como un solo apunte: no se sabe cuándo se leyó cada cosa.
-- **Nada se borra** al quitar una serie de la app. De un capítulo a medias se guarda lo último de cada día.
-- **Clave** única para la app (`Authorization: Bearer`) y el navegador, donde se ven las series y el historial y se exporta todo a JSON o CSV. Tras cinco intentos malos se bloquea esa dirección una hora.
-- **La web es una estantería**: las portadas de pie en baldas, como los libros del icono, con el violeta del seguimiento propio. Sin librerías, y el estado que no se haya elegido se deduce de lo leído. Las portadas son los archivos de Kavita (`REGISTRO_PORTADAS`, solo lectura): sin claves ni peticiones; si una serie no tiene la suya, sale su inicial.
-- `ejemplo.json` lo comprueban las pruebas de los dos lados: si uno cambia lo que espera del otro, falla.
+- **La app envía cómo está cada serie que cambia** (`Registry`, `POST /api/series`), no lo que ha cambiado: si algo se pierde, lo siguiente lo arregla. El servicio compara y apunta los avances. Lo pendiente espera en `registry_queue` y sale por la misma cola que el resto (§3.5).
+- **Al conectarlo** se envía todo lo leído hasta entonces.
+- **Lo que se envía** está en `ejemplo.json` del otro repositorio, y `RegistryTest` lo compara con su copia (`registro-ejemplo.json`): si cambia el formato, hay que cambiarlo en los dos.
 
 ## 5. Descargas offline
 

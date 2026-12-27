@@ -160,7 +160,7 @@ Ninguno es obligatorio: también se puede leer solo lo que haya en el móvil.
 
 1. Descarga el APK de la [última versión](../../releases/latest) e instálalo. Necesita **Android 16 o posterior**.
 2. En **Más → Ajustes → Servidores y seguimiento**, añade Kavita (dirección y API key), Suwayomi (dirección, usuario y contraseña) o los dos.
-3. En el mismo apartado puedes conectar MyAnimeList, AniList, MangaUpdates, manga-add y el [registro de lectura](homelab/registro).
+3. En el mismo apartado puedes conectar MyAnimeList, AniList, MangaUpdates, manga-add y el [registro de lectura](https://github.com/Selio30/hondana-registro).
 4. Al abrirla por primera vez pide «Acceso a todos los archivos», que es lo que Android exige para escribir en la carpeta `Hondana`. Sin él funciona igual, pero las descargas se borran al desinstalarla.
 
 A partir de ahí la app avisa cuando hay una versión nueva y la instala ella misma, desde **Ajustes → Acerca de Hondana**. Como el repositorio es privado, necesita una clave de GitHub de solo lectura.
