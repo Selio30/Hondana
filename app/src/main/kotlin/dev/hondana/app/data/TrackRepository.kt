@@ -19,8 +19,10 @@ import kotlinx.coroutines.flow.map
  *
  * Regla de oro: el tracker solo avanza. Se compara lo leído en local con lo que dice el tracker y se
  * envía el máximo; nunca se baja el número de capítulos o volúmenes aunque en local se desmarque algo.
+ *
+ * Lo que diga cada tracker pasa también al seguimiento propio: ver [TrackAdoption].
  */
-class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) {
+class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>, private val adoption: TrackAdoption? = null) {
 
     private val byId = trackers.associateBy { it.id }
 
@@ -59,6 +61,20 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
     suspend fun refresh(tracker: String, seriesId: Long): TrackLinkEntity? {
         val link = db.trackLinkDao().get(seriesId, tracker) ?: return null
         return save(tracker, seriesId, tracker(tracker).entry(link.remoteId))
+    }
+
+    /**
+     * Mira las vinculadas de las que el seguimiento propio aún no ha cogido nada: las que ya lo estaban al actualizar la app, o las que aún
+     * no tenían capítulos. Las que fallen se quedan para la próxima vez.
+     */
+    suspend fun adoptPending() {
+        for ((id, links) in db.trackLinkDao().all().filterNot { it.adopted }.groupBy { it.tracker }) {
+            if (!isLoggedIn(id)) continue
+            for (link in links) {
+                if (db.chapterDao().unsorted(link.seriesId).isEmpty()) continue
+                if (runCatchingCancellable { refresh(id, link.seriesId) }.exceptionOrNull()?.isServerDown() == true) break
+            }
+        }
     }
 
     /**
@@ -106,6 +122,8 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
     }
 
     private suspend fun save(tracker: String, seriesId: Long, entry: TrackEntry): TrackLinkEntity {
+        val before = db.trackLinkDao().get(seriesId, tracker)?.takeIf { it.adopted && it.remoteId == entry.remoteId }
+        val adopted = adoption?.adopt(seriesId, tracker, entry, before) ?: false
         val link = TrackLinkEntity(
             seriesId = seriesId,
             tracker = tracker,
@@ -118,6 +136,7 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>) 
             title = entry.title,
             totalChapters = entry.totalChapters,
             totalVolumes = entry.totalVolumes,
+            adopted = adopted,
         )
         db.trackLinkDao().upsert(link)
         return link

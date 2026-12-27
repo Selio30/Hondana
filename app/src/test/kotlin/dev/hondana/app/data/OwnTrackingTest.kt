@@ -92,6 +92,9 @@ class OwnTrackingTest {
         app.mal.list(7, chapters = 3, status = dev.hondana.tracker.api.TrackStatus.COMPLETED, total = 3)
         app.run { app.get<TrackRepository>().link("mal", s.id, 7) }
         read(app.chapters(s).first(), pages = 5)
+        assertEquals("ha cogido lo que dice el servicio", ReadingStatus.COMPLETED, now(s).readingStatus)
+        app.run { own.setStatus(listOf(s.id), null) }
+        read(app.chapters(s).first(), pages = 6)
         assertNull(now(s).readingStatus)
     }
 

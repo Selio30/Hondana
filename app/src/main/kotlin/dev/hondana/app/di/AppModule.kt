@@ -43,6 +43,7 @@ import dev.hondana.app.data.SourceManager
 import dev.hondana.app.data.VolumeCovers
 import dev.hondana.app.data.CoverUpdates
 import dev.hondana.app.data.MangaDex
+import dev.hondana.app.data.TrackAdoption
 import dev.hondana.app.data.VolumeCatalog
 import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
@@ -117,6 +118,7 @@ val appModule = module {
             SingletonImageLoader.get(context).execute(request) is SuccessResult
         })
     }
+    single { TrackAdoption(get(), get(), markRead = { get<SeriesRepository>().setRead(it, read = true, dated = false) }) }
     single { Registry(get(), get(), get()) }
     single { OwnTracking(get(), get(), get()) }
     single { ProgressRepository(get(), get(), get(), get(), get(), get()) }
@@ -165,7 +167,7 @@ val appModule = module {
     single { AniListLoginCoordinator(get(), get()) }
     single<MangaUpdatesTokenStore> { DataStoreMangaUpdatesTokenStore(androidContext(), get()) }
     single { MangaUpdatesTracker(get(), get(), userAgent = USER_AGENT) }
-    single { TrackRepository(get(), listOf(get<MalTracker>(), get<AniListTracker>(), get<MangaUpdatesTracker>())) }
+    single { TrackRepository(get(), listOf(get<MalTracker>(), get<AniListTracker>(), get<MangaUpdatesTracker>()), get()) }
     single<Catalog> { AniListCatalog(get()) }
     single { LibraryLinker(get(), get(), get(), load = get<SeriesRepository>()::refresh) }
     single { SharedText(get(), get()) }
