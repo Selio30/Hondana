@@ -52,9 +52,6 @@ jobs:
             echo "::warning::Sin secreto HONDANA_KEYSTORE_BASE64: el APK se firma con una clave de depuración temporal."
           fi
 
-      - name: Tests del registro del homelab
-        run: python3 -m unittest discover homelab/registro
-
       - name: Tests unitarios
         if: always()
         run: ./gradlew test --continue

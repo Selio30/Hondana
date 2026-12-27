@@ -30,7 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** Lo que se envía al registro del homelab (`homelab/registro`). */
+/** Lo que se envía al registro del homelab (repositorio `hondana-registro`). */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], application = android.app.Application::class)
 class RegistryTest {
@@ -157,7 +157,7 @@ class RegistryTest {
             app.db.chapterDao().updateProgress(app.db.chapterDao().forSeries(s.id)[1].id, 7, false, 1_798_300_000_000)
             registry.mark(listOf(s.id)); registry.send()
         }
-        val example = Json.parseToJsonElement(File("../homelab/registro/ejemplo.json").readText())
+        val example = Json.parseToJsonElement(File("src/test/resources/registro-ejemplo.json").readText())
         assertEquals(example, received.single().withoutClock())
     }
 

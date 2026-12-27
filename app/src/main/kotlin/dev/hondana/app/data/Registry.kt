@@ -18,7 +18,7 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * El registro del homelab (`homelab/registro`): guarda en tu servidor lo que se lee en Hondana, con su historial, también de obras que no
+ * El registro del homelab (https://github.com/Selio30/hondana-registro): guarda en tu servidor lo que se lee en Hondana, con su historial, también de obras que no
  * están en ningún servicio de seguimiento.
  *
  * De cada serie que cambia se envía cómo está entera, no lo que ha cambiado: si algo se pierde por el camino, lo siguiente lo arregla. El
