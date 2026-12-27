@@ -103,17 +103,25 @@ class MangaUpdatesTracker(
             volumesRead = maxOf(entry.volumesRead, before?.int("volume") ?: 0),
         )
         val list = current?.takeIf { it.trackStatus() == toSend.status }?.int("list_id") ?: toSend.status.toList()
-        val body = buildJsonArray {
+        /** Al cambiarla ([known]: por dónde dice que va) solo se envía lo que cambia: si se le repite que van 0 tomos, pone 1. */
+        fun body(known: JsonObject?, adding: Boolean = false) = buildJsonArray {
             addJsonObject {
                 putJsonObject("series") { put("id", toSend.remoteId) }
                 put("list_id", list)
-                putJsonObject("status") { put("chapter", toSend.chaptersRead); put("volume", toSend.volumesRead) }
+                val position = buildJsonObject {
+                    if (adding || (known?.int("chapter") ?: 0) != toSend.chaptersRead) put("chapter", toSend.chaptersRead)
+                    if (adding || (known?.int("volume") ?: 0) != toSend.volumesRead) put("volume", toSend.volumesRead)
+                }
+                if (position.isNotEmpty()) put("status", position)
             }
         }
-        signedIn { api.call("POST", if (current == null) "lists/series" else "lists/series/update", body, token) }
+        signedIn { api.call("POST", if (current == null) "lists/series" else "lists/series/update", body(before, adding = current == null), token) }
         // Al añadirla a una lista puede no hacer caso de por dónde se va: se mira y, si hace falta, se dice aparte.
-        if (current == null && (toSend.chaptersRead > 0 || toSend.volumesRead > 0) && item()?.obj("status")?.let { it.int("chapter") == toSend.chaptersRead && it.int("volume") == toSend.volumesRead } != true) {
-            signedIn { api.call("POST", "lists/series/update", body, token) }
+        if (current == null && (toSend.chaptersRead > 0 || toSend.volumesRead > 0)) {
+            val added = item()?.obj("status")
+            if ((added?.int("chapter") ?: 0) != toSend.chaptersRead || (added?.int("volume") ?: 0) != toSend.volumesRead) {
+                signedIn { api.call("POST", "lists/series/update", body(added), token) }
+            }
         }
         return rate(toSend, token)
     }
