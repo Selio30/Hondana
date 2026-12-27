@@ -79,6 +79,7 @@
 :tracker:api            JVM · interfaz Tracker
 :tracker:mal            JVM · OAuth2 PKCE + API v2 de MyAnimeList
 :tracker:anilist        JVM · API GraphQL de AniList
+:tracker:mangaupdates   JVM · API de MangaUpdates
 :baselineprofile        Android test · generador del Baseline Profile y benchmark de arranque
 ```
 
@@ -103,7 +104,8 @@ Fases posteriores: `:source:local` (EPUB/CBZ/PDF del dispositivo), `:reader:imag
 server(id, type[KAVITA|SUWAYOMI], name, urls[], auth…)
 series(id, serverId, remoteId, title, kind[MANGA|LIGHT_NOVEL], coverUrl, readingMode, …)
 chapter(id, seriesId, remoteId, volume, number, title, pageCount, isRead, lastPageRead, downloaded, …)
-sync_queue(id, chapterId, target[server|mal|anilist], page, completed, createdAt, attempts)
+sync_queue(id, chapterId, target[server|mal|anilist|mangaupdates], page, completed, createdAt, attempts)
+registry_queue(seriesId, changedAt)
 track_link(seriesId, tracker, remoteId, status, score, chaptersRead, volumesRead, lastSynced)
 category(id, name, position) · series_category(seriesId, categoryId)
 annotation(id, chapterId, kind[bookmark|highlight], locator JSON, text, note, color, createdAt)
@@ -115,6 +117,8 @@ Desde la versión 3 de la base de datos (migración automática 2→3), `series`
 Desde la versión 5 (4→5, también automática), `series.volumeCover` guarda la portada del volumen que se está leyendo. La calcula `VolumeCovers` al refrescar, al guardar progreso y al marcar capítulos; solo si se leen volúmenes enteros (EPUB o tomos sin capítulos sueltos). Orden de prioridad: `customCover`, `volumeCover`, `coverUrl`.
 
 Desde la versión 7 (6→7, también automática), `series.adult` guarda si el usuario ha dicho que una serie es solo para adultos o que no lo es; sin decir nada (`null`) lo deciden sus géneros (`Genres.isAdult`). Kavita no da un género sino una clasificación por edad: a partir de «Adults Only» (13) se añade el género `+18`.
+
+Desde la versión 8 (7→8, también automática), `series.revision` guarda cómo estaba la serie en el servidor cuando se trajeron sus capítulos (§10, «Novedades»). `series.score`, `startedOn` y `finishedOn` son del seguimiento propio (§4.3d), y `registry_queue`, lo pendiente de enviar al registro (§4.7).
 
 El orden de lectura no lo da el SQL sino `ReadingOrder`: los especiales de Kavita van al final, los capítulos sin tomo detrás de los que lo tienen y, si la numeración es corrida, manda el número.
 
@@ -188,6 +192,22 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - **Vincular la biblioteca** (Ajustes → Servidores y seguimiento): `LibraryLinker` propone de una vez todas las series sin vincular y solo toca las listas con lo que se marque. AniList hace de catálogo para los dos trackers (`AniListCatalog`, sin sesión), porque cada obra trae también su `idMal`: con un enlace del servidor, o estando ya vinculada en uno, sale el id del otro. Esas van marcadas; las demás se buscan por título (también en otros idiomas y sinónimos, y sin mezclar un manga con su novela) y se confirman a mano, con las dos portadas a la vista. Las series que nunca se han abierto se cargan antes, para enviar también lo que ya se había leído.
 - **Límite de peticiones**: AniList admite unas decenas por minuto. Los títulos se buscan de diez en diez en una sola petición y, si contesta 429, se espera lo que pida (`Retry-After`) y se sigue.
 
+### 4.3c MangaUpdates
+
+- Conoce obras que no están en los otros dos, también dōjinshi. API REST (`https://api.mangaupdates.com/v1`), descrita en su `openapi.yaml`.
+- **Sesión**: no tiene OAuth. `PUT /account/login` con usuario y contraseña da un token, que se guarda cifrado; la contraseña no se guarda. Si caduca (401) se cierra y hay que volver a entrar.
+- **El estado es la lista** en la que está la serie (0 leyendo, 1 pendiente, 2 completada, 3 abandonada, 4 en pausa). Las listas propias del usuario se respetan al leer.
+- **No dice de cuántos capítulos es una obra**: `latest_chapter` son los traducidos (145 en Haikyu!!, que tiene 402). Los tomos sí, si ha terminado. Por eso la da por completada quien lo sabe: la app, si la obra ha terminado y está leída entera (`advancedBy(ended = …)`).
+- Entre dos cambios quiere cinco segundos (HTTP 412): se espera y se repite. Su norma pide identificarse en `User-Agent`.
+- **Enlaces**: `mangaupdates.com/series/ul2du3n/…` lleva el id en base 36. Al vincular la biblioteca solo se usa si Kavita lo trae, y se comprueba que una novela no apunte a su manga, que allí es otra obra.
+
+### 4.3d Seguimiento propio
+
+- `OwnTracking`: estado, nota y fechas de cada serie, sin ninguna cuenta. El estado es el de siempre (`series.readingStatus`), para no tener dos que se contradigan. En la ficha es la fila «Hondana», y está siempre.
+- **Avanza solo al leer**, con la misma regla que los servicios: nunca deshace lo elegido a mano. Se completa si la obra ha terminado y no falta nada por leer; estar al día de una que sigue saliendo no cuenta.
+- **Fechas**: solo se ponen si de verdad se empieza o se termina ahora. Lo que ya iba empezado, o lo que se marca de golpe, se queda sin fecha, y se puede poner a mano.
+- En incógnito no se apunta nada.
+
 ### 4.4 Conectividad con el homelab
 
 - Cada servidor admite **varias URLs** (p. ej. `http://192.168.1.10:5000` en LAN y `https://kavita.tudominio` o la IP de Tailscale fuera). Se prueba en orden y se recuerda la última que funcionó.
@@ -209,6 +229,16 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - El servicio contesta con páginas web: `FinderPages` las lee con jsoup. Si se cambia su diseño hay que revisarlo ahí; los tests llevan una copia de cada página.
 - Solo se enseña lo pedido desde la app: el servicio guarda también la última búsqueda hecha desde su web.
 
+### 4.7 Registro de lectura (`homelab/registro`)
+
+Servicio propio del homelab que guarda lo que se lee en Hondana, con su historial, también de lo que no está en ningún servicio. Python sin dependencias y SQLite; va como servicio de systemd con un usuario propio y sin salida a Internet (`hondana-registro.service`).
+
+- **La app envía cómo está cada serie que cambia** (`Registry`, `POST /api/series`), no lo que ha cambiado: si algo se pierde, lo siguiente lo arregla. El servicio compara y apunta los avances: capítulos leídos, por dónde se va, estado, nota y fechas. Lo pendiente espera en `registry_queue` y sale por la misma cola que el resto (§3.5).
+- **Al conectarlo** se envía todo lo leído hasta entonces, que queda como un solo apunte: no se sabe cuándo se leyó cada cosa.
+- **Nada se borra** al quitar una serie de la app. De un capítulo a medias se guarda lo último de cada día.
+- **Clave** única para la app (`Authorization: Bearer`) y el navegador, donde se ven las series y el historial y se exporta todo a JSON o CSV. Tras cinco intentos malos se bloquea esa dirección una hora.
+- `ejemplo.json` lo comprueban las pruebas de los dos lados: si uno cambia lo que espera del otro, falla.
+
 ## 5. Descargas offline
 
 - **Cola en la base de datos** (`download_queue`, §3.4): lo pendiente, su orden y por qué falló cada cosa. La pausa se guarda en los ajustes. Nada de esto depende de que la app siga viva.
@@ -217,7 +247,9 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - **`DownloadNotices`**: progreso con «Pausar» y «Cancelar todo», pausa y fallos. El permiso se pide con la primera descarga.
 - **Descargas del servidor**: si hay un Suwayomi configurado, la pantalla tiene otra pestaña con lo que él está bajando a su biblioteca (`ServerDownloadsSource`): por dónde va cada serie, cuánto falta, lo que ha fallado y un botón para reanudar si se ha parado. Se pregunta cada 4 s y solo mientras se mira. `startDownloader` puede tardar medio minuto en contestar aunque ya haya arrancado, así que no se espera su respuesta: lo confirma la siguiente consulta.
 - Red: solo Wi-Fi (por defecto) o cualquiera; además exige espacio libre. Cambiarlo se aplica a lo que ya está en cola.
-- Manga: las páginas se guardan como **imágenes sueltas** (`0001.webp`, `0002.jpg`…) en la carpeta del capítulo. Se descargan primero en `{capítulo}.part` y se renombra al terminar, así una descarga interrumpida se reanuda sin repetir páginas (cada una se escribe aparte y se renombra, para no dar por buena una cortada) y nunca queda un capítulo a medias marcado como descargado. Se prefirió a CBZ porque el lector las abre directamente sin descomprimir.
+- Manga: el capítulo se pide **entero, en un solo archivo** (`Download/chapter`, el CBZ tal como está en el servidor) y se saca en el móvil: página a página eran unas 22 peticiones por capítulo. Si la descarga se corta se pide solo lo que falta (`Range`), y desde el principio si en el servidor el archivo ya es otro (`If-Range`, con la fecha que se guarda en la del archivo a medias).
+- **Página a página** (`Reader/image`) cuando no se puede de otra forma: Suwayomi, un usuario de Kavita sin permiso para descargar, un CBR, o un archivo que no trae justo las páginas que dice Kavita o las reparte en carpetas, donde el orden podría ser otro. Lo que ya se hubiera empezado así se termina así.
+- En los dos casos las páginas quedan como **imágenes sueltas** (`0001.webp`, `0002.jpg`…) en la carpeta del capítulo. Se preparan en `{capítulo}.part` y se renombra al terminar: cada página se escribe aparte y se renombra, para no dar por buena una cortada, y nunca queda un capítulo a medias marcado como descargado. Se prefirió a guardar el CBZ porque el lector las abre directamente sin descomprimir.
 - LN: el **EPUB** original de Kavita.
 - **Carpeta «Hondana»** (`HondanaFolder`): `/sdcard/Hondana/Descargas/{servidor}/{serie}/{capítulo}`, con los nombres que se ven en la app (`fileName` los deja válidos también en Windows; los repetidos llevan detrás su id). Se conserva al desinstalar. Necesita `MANAGE_EXTERNAL_STORAGE`: el selector de carpetas de Android (SAF) no lo exige, pero es muy lento con decenas de miles de páginas, y la app no se publica en Google Play. Sin el permiso se usa `Android/data/{paquete}/files/downloads`. La app de pruebas tiene su propia carpeta, «Hondana (pruebas)».
 - **Paso a la carpeta** (`DownloadMover`): lo descargado antes de tenerla se copia capítulo a capítulo con WorkManager, se compara y entonces se cambia `downloadedPath`, solo si nadie lo ha cambiado mientras. Lo antiguo se borra la siguiente vez que se abre la app, tras compararlo otra vez: un lector abierto no pierde sus páginas y, si algo se corta, se sigue leyendo de donde estaba.
@@ -253,6 +285,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 | **10 · Diseño y comodidad** ✅ | Diseño renovado, filtros para ocultar completadas y +18, compartir con Hondana, avisos por serie, widget de novedades, actualización desde la app e informe de fallos | Más clara y más cómoda en el día a día |
 | **11 · Tus datos, a la vista** ✅ | Descargas y copias en la carpeta «Hondana», corregir el capítulo por el que se va, gesto del manga, +18 ocultas en toda la app y copia antes de actualizar | Nada se pierde al desinstalar y el progreso es el de verdad |
 | **12 · Revisión general** ✅ | Repaso de toda la app en busca de fallos: progreso, servidores, lectores, biblioteca, descargas, copias y ajustes, con pruebas de los flujos enteros | Hace lo que dice, también cuando algo falla por el camino |
+| **13 · Todo lo que lees, apuntado** ✅ | Seguimiento propio con nota y fechas, MangaUpdates, registro en el homelab, capítulos en un solo archivo y novedades solo donde haya cambios | Se lleva la cuenta también de lo que no está en ningún servicio |
 
 ## 8. Estado de la fase 1
 
@@ -296,6 +329,7 @@ Revisión de Mihon (Apache-2.0) y ReadEra para traer lo que aporta. Las ideas y 
   - **Ocultar +18**: por género o por la marca de «Estado y categorías», también al buscar. Si lo que se busca está oculto, se dice y se ofrece quitar los filtros. Las +18 no se enseñan tampoco en Novedades, Historial, Citas, Estadísticas (cuentan en el total, sin nombrarlas), avisos ni widgets (`HiddenSeries`); las completadas solo se ocultan en la biblioteca y su «Seguir leyendo».
   - **Géneros** (`Genres`): cada fuente los escribe a su manera («Action», «Accion», «Acción»); se enseñan y se filtran como uno solo.
 - **Novedades**: `LibraryUpdates` refresca las series cada X horas con WorkManager (solo Wi-Fi y batería no baja, si se elige; salta las terminadas, abandonadas o completadas) y avisa con una notificación que abre la pestaña Novedades. Los capítulos nuevos se marcan con `fetchedAtEpochMs`.
+  - Solo se piden los capítulos de las series que han cambiado. La lista de Kavita ya dice cuándo llegó el último capítulo, cuántas páginas hay y cuántas se han leído (`Series.revision`): si es lo mismo que la última vez, no hay nada nuevo. Cada 7 días se piden igual, porque ahí no se nota que una obra haya terminado o que cambie un título. Un servidor que no da ese dato, o que falla al darlo, se mira entero.
 - **Historial**: último capítulo leído de cada serie, por día. Quitar una serie (ahí o manteniéndola pulsada en «Seguir leyendo») borra también su tiempo de lectura; lo leído no cambia (`ChapterDao.forget`). Borrar todo solo olvida las fechas.
 - **Novela ligera**: marcadores y citas (`annotation`, con el `Locator` de Readium en JSON) pintadas como decoraciones; tocar una abre su nota. Búsqueda con el `SearchService` de Readium. Notas al pie en una ventana (`shouldFollowInternalLink` con `FootnoteContext`). Brillo por el borde izquierdo: por encima del 20 % ajusta el brillo de la ventana; por debajo lo deja al mínimo y añade una capa negra. Cambio rápido día/noche en la esquina superior derecha.
 - **Citas**: sección en la pestaña Más con todas las citas, búsqueda, compartir y exportar a Markdown (`Quotes`).

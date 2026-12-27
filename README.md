@@ -112,12 +112,14 @@
 </details>
 
 <details>
-<summary><b>Seguimiento en MyAnimeList y AniList</b></summary>
+<summary><b>Seguimiento propio, en MyAnimeList, AniList y MangaUpdates</b></summary>
 
-- Los dos a la vez y a la vista en la ficha, con estado, nota y avance.
+- **Seguimiento propio**, sin ninguna cuenta: estado, nota y fechas de cualquier serie, que se ponen solos al leer.
+- Los tres servicios a la vez y a la vista en la ficha, con estado, nota y avance.
 - El progreso se envía solo y nunca retrocede. Sin red, se guarda y se envía después.
-- Si el capítulo por el que vas no es correcto, se corrige tocándolo, y se ajusta a la vez en los dos servicios y en Hondana.
-- **Vincula toda la biblioteca de una vez**: propone cada serie en los dos servicios y tú eliges cuáles.
+- Si el capítulo por el que vas no es correcto, se corrige tocándolo, y se ajusta a la vez en los servicios y en Hondana.
+- **Vincula toda la biblioteca de una vez**: propone cada serie en los servicios que tengas y tú eliges cuáles.
+- **Registro de lectura** en tu servidor, si quieres: guarda cada avance con su historial, también de lo que no está en ningún servicio.
 
 </details>
 
@@ -150,7 +152,7 @@
 | [Kavita](https://www.kavitareader.com) | Manga y novela ligera ya organizados: leer, descargar y guardar el progreso |
 | [Suwayomi-server](https://github.com/Suwayomi/Suwayomi-Server) | Manga desde sus extensiones y cola de descargas del servidor |
 | [manga-add](docs/ARQUITECTURA.md#46-buscador-manga-add) | Buscar series y pedirlas al servidor sin salir de la app |
-| [MyAnimeList](https://myanimelist.net) y [AniList](https://anilist.co) | Estado, nota y progreso de cada serie |
+| [MyAnimeList](https://myanimelist.net), [AniList](https://anilist.co) y [MangaUpdates](https://www.mangaupdates.com) | Estado, nota y progreso de cada serie |
 
 Ninguno es obligatorio: también se puede leer solo lo que haya en el móvil.
 
@@ -158,7 +160,7 @@ Ninguno es obligatorio: también se puede leer solo lo que haya en el móvil.
 
 1. Descarga el APK de la [última versión](../../releases/latest) e instálalo. Necesita **Android 16 o posterior**.
 2. En **Más → Ajustes → Servidores y seguimiento**, añade Kavita (dirección y API key), Suwayomi (dirección, usuario y contraseña) o los dos.
-3. En el mismo apartado puedes conectar MyAnimeList, AniList y manga-add.
+3. En el mismo apartado puedes conectar MyAnimeList, AniList, MangaUpdates, manga-add y el [registro de lectura](homelab/registro).
 4. Al abrirla por primera vez pide «Acceso a todos los archivos», que es lo que Android exige para escribir en la carpeta `Hondana`. Sin él funciona igual, pero las descargas se borran al desinstalarla.
 
 A partir de ahí la app avisa cuando hay una versión nueva y la instala ella misma, desde **Ajustes → Acerca de Hondana**. Como el repositorio es privado, necesita una clave de GitHub de solo lectura.
@@ -245,6 +247,7 @@ El diseño completo y el porqué de cada decisión están en [docs/ARQUITECTURA.
 | 10 | Diseño renovado, filtros para ocultar series, compartir con Hondana, avisos por serie y actualización desde la app |
 | 11 | Descargas y copias en la carpeta «Hondana», corregir el progreso, gesto del manga y +18 ocultas en toda la app |
 | 12 | Revisión general: progreso, servidores, lectores, biblioteca, descargas y copias |
+| 13 | Seguimiento propio con nota y fechas, MangaUpdates, registro de lectura en tu servidor y descargas en un solo archivo |
 
 </details>
 
