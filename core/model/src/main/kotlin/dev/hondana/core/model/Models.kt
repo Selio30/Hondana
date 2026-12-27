@@ -41,6 +41,8 @@ data class Series(
     val unreadCount: Int? = null,
     /** Enlaces externos conocidos (p. ej. https://myanimelist.net/manga/123). */
     val externalLinks: List<String> = emptyList(),
+    /** Cambia cuando en el servidor cambian sus capítulos o lo leído. Solo sirve para comparar; null = el servidor no lo dice. */
+    val revision: String? = null,
 )
 
 /** Estado de lectura que pone el usuario a una serie (como las listas de ReadEra o MAL). */
