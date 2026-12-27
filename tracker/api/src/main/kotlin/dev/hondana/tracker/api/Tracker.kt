@@ -61,6 +61,8 @@ private val TrackEntry.unread
  * [linking]: se acaba de vincular, así que lo leído puede ser de hace años. No se sabe cuándo se empezó ni cuándo se acabó: mejor sin
  * fecha que con la de hoy.
  * [ended]: la obra ha terminado y está leída entera. Solo cuenta si el servicio no dice de cuántos capítulos es.
+ *
+ * Por tomos solo se completa con los leídos aquí ([volumesRead]): MangaUpdates apunta uno en cuanto se avanza de capítulo.
  */
 fun TrackEntry.advancedBy(chaptersRead: Int, volumesRead: Int, today: String, linking: Boolean = false, ended: Boolean = false): TrackEntry? {
     if (rereading) return null
@@ -70,7 +72,7 @@ fun TrackEntry.advancedBy(chaptersRead: Int, volumesRead: Int, today: String, li
     val undated = linking && (newChapters > 1 || newVolumes > 1)
 
     val finished = ended && totalChapters == null || (totalChapters != null && totalChapters > 0 && newChapters >= totalChapters) ||
-        (totalVolumes != null && totalVolumes > 0 && newVolumes >= totalVolumes)
+        (totalVolumes != null && totalVolumes > 0 && volumesRead >= totalVolumes)
 
     val newStatus = when {
         finished -> TrackStatus.COMPLETED

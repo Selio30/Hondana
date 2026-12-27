@@ -59,7 +59,8 @@ class MangaUpdatesTrackerTest {
         if (busy > 0) { busy--; return MockResponse().setResponseCode(412) }
         val public = Regex("series/\\d+").matches(path) || path == "series/search" || path == "account/login"
         if (!public && r.getHeader("Authorization") != "Bearer $valid") return MockResponse().setResponseCode(401)
-        fun number(key: String) = Regex("\"$key\":(\\d+)").find(body)!!.groupValues[1].toInt()
+        fun sent(key: String) = Regex("\"$key\":(\\d+)").find(body)?.groupValues?.get(1)?.toInt()
+        fun number(key: String) = sent(key)!!
         return when {
             path == "account/login" ->
                 if ("\"password\":\"buena\"" in body) json("""{"status":"success","reason":"ok","context":{"session_token":"nueva","uid":7}}""") else MockResponse().setResponseCode(401)
@@ -74,7 +75,13 @@ class MangaUpdatesTrackerTest {
             path == "lists/series" || path == "lists/series/update" -> {
                 assertEquals("se añade si no estaba y se cambia si estaba", list == null, path == "lists/series")
                 list = number("list_id")
-                if (path != "lists/series" || !addIgnoresProgress) { chapter = number("chapter"); volume = number("volume") }
+                when {
+                    path == "lists/series/update" -> {
+                        sent("chapter")?.let { chapter = it }
+                        sent("volume")?.let { volume = maxOf(it, 1) } // el de verdad, si se le dice 0 tomos, pone 1
+                    }
+                    !addIgnoresProgress -> { chapter = number("chapter"); volume = number("volume") }
+                }
                 json("""{"status":"success","reason":"ok"}""")
             }
             else -> MockResponse().setResponseCode(404)
@@ -158,6 +165,27 @@ class MangaUpdatesTrackerTest {
         assertEquals(TrackStatus.READING, e.advancedBy(402, 0, "2026-12-27")!!.status)
         assertEquals(TrackStatus.COMPLETED, e.advancedBy(402, 0, "2026-12-27", ended = true)!!.status)
         assertEquals("si lo dice el servicio, manda él", TrackStatus.READING, e.copy(totalChapters = 404).advancedBy(402, 0, "2026-12-27", ended = true)!!.status)
+    }
+
+    @Test fun `al avanzar de capítulo no aparece un tomo que no se ha leído`() = runTest {
+        for (ignores in listOf(false, true)) {
+            list = null; chapter = 0; volume = 0; addIgnoresProgress = ignores
+            tracker.update(tracker.getEntry(ID)!!.copy(status = TrackStatus.READING, chaptersRead = 1), force = true)
+            tracker.update(tracker.getEntry(ID)!!.copy(chaptersRead = 3), force = true)
+            assertEquals("$ignores", 3 to 0, chapter to volume)
+        }
+        tracker.update(tracker.getEntry(ID)!!.copy(volumesRead = 2), force = true)
+        assertEquals("los que sí se leen, sí", 3 to 2, chapter to volume)
+        tracker.update(tracker.getEntry(ID)!!.copy(status = TrackStatus.ON_HOLD), force = true)
+        assertEquals("al cambiar solo de lista no se toca", Triple(4, 3, 2), Triple(list, chapter, volume))
+        assertFalse(calls.last { "update" in it }.contains("status"))
+    }
+
+    @Test fun `una obra de un tomo no se completa porque el servicio diga que va por el 1`() = runTest {
+        list = 0; chapter = 1; volume = 1
+        val e = tracker.getEntry(ID)!!.copy(totalVolumes = 1)
+        assertEquals(TrackStatus.READING, e.advancedBy(2, 0, "2026-12-27")!!.status)
+        assertEquals("con el tomo leído, sí", TrackStatus.COMPLETED, e.advancedBy(7, 1, "2026-12-27")!!.status)
     }
 
     @Test fun `una sesión caducada se cierra`() = runTest {
