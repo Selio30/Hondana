@@ -101,6 +101,18 @@ class KavitaSourceTest {
         assertEquals(listOf("Drama", "+18"), source.getSeriesDetail(RemoteKey("k1", "1/12")).genres)
     }
 
+    @Test fun `la lista y la ficha dicen lo mismo de cómo está una serie, y se nota lo que cambia`() = runTest {
+        fun serie(pages: Int = 40, read: Int = 3, added: String = "2026-12-13T11:55:57.1") =
+            """{"id":10,"name":"Frieren","libraryId":1,"pages":$pages,"pagesRead":$read,"lastChapterAddedUtc":"$added"}"""
+        suspend fun revisions(json: String) = kavita("Series/v2" to "[$json]", "Series/metadata" to "{}", "Series/10" to json, "Library" to """[{"id":1,"name":"Manga"}]""")
+            .let { it.getSeries(library = null, page = 1).items.single().revision to it.getSeriesDetail(RemoteKey("k1", "1/10")).revision }
+        val (list, detail) = revisions(serie())
+        assertEquals(list, detail)
+        val others = listOf(serie(pages = 60), serie(read = 4), serie(added = "2026-12-14T09:00:00")).map { revisions(it).first }
+        assertEquals("cada cambio da una distinta", 4, (others + list).distinct().size)
+        assertEquals("un Kavita que no lo dice", null, revisions("""{"id":10,"name":"Frieren","libraryId":1}""").first)
+    }
+
     @Test fun `la API key no va en la portada que se guarda y se añade al pedirla`() = runTest {
         val base = server.url("/").toString()
         val source = KavitaSource(KavitaConfig("k1", "Kavita", base, "clave-secreta"), OkHttpClient())

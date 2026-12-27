@@ -61,6 +61,8 @@ data class SeriesEntity(
     val volumeCover: String? = null,
     /** Si es solo para adultos, dicho por el usuario; null = lo que indiquen sus géneros. */
     val adult: Boolean? = null,
+    /** Cómo estaba la serie en el servidor cuando se trajeron sus capítulos (`Series.revision`): si sigue igual, no hay nada nuevo. */
+    val revision: String? = null,
 )
 
 /** Portada a mostrar: la elegida por el usuario, la del volumen que se está leyendo o la de la serie. */
@@ -256,6 +258,10 @@ abstract class SeriesDao {
 
     @Query("UPDATE series SET readingMode = :mode WHERE id = :id")
     abstract suspend fun setReadingMode(id: Long, mode: ReadingMode?)
+
+    /** Solo escribe si cambia, para no despertar a las pantallas que observan la serie. */
+    @Query("UPDATE series SET revision = :revision WHERE id = :id AND revision IS NOT :revision")
+    abstract suspend fun setRevision(id: Long, revision: String?)
 
     @Query("UPDATE series SET customCover = :path WHERE id = :id")
     abstract suspend fun setCustomCover(id: Long, path: String?)
@@ -755,7 +761,7 @@ abstract class ReadingLogDao {
         CategoryEntity::class, SeriesCategoryEntity::class, AnnotationEntity::class, ReadingLogEntity::class,
         DownloadQueueEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
     autoMigrations = [
         // v2: título y totales de la entrada del tracker, para mostrarlos sin conexión.
@@ -770,6 +776,8 @@ abstract class ReadingLogDao {
         AutoMigration(from = 5, to = 6),
         // v7: marca de solo para adultos.
         AutoMigration(from = 6, to = 7),
+        // v8: cómo estaba cada serie en el servidor, para no volver a pedir las que no cambian.
+        AutoMigration(from = 7, to = 8),
     ],
 )
 abstract class HondanaDatabase : RoomDatabase() {

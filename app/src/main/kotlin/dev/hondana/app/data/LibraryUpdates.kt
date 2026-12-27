@@ -37,8 +37,8 @@ import org.koin.core.component.inject
 import java.util.concurrent.TimeUnit
 
 /**
- * Busca capítulos nuevos en las series de la biblioteca: refresca sus capítulos desde el servidor y
- * marca los que aparecen (ver ChapterDao.syncSeries). Se ejecuta cada X horas o a mano.
+ * Busca capítulos nuevos en las series de la biblioteca: refresca los capítulos de las que han cambiado en el servidor
+ * (ver SeriesRepository.isUpToDate) y marca los que aparecen (ver ChapterDao.syncSeries). Se ejecuta cada X horas o a mano.
  */
 class LibraryUpdates(
     private val context: Context,
@@ -127,11 +127,13 @@ class LibraryUpdates(
             true
         }
         val start = System.currentTimeMillis()
+        val revisions = series.revisions(targets)
         val gate = Semaphore(PARALLEL)
         val results = targets.map { s ->
             async {
                 gate.withPermit {
                     runCatchingCancellable {
+                        if (series.isUpToDate(s, revisions[s.key])) return@runCatchingCancellable emptyList()
                         series.refresh(s.id)
                         // Los que ya se hayan leído en la web del servidor no son noticia, ni hace falta bajarlos.
                         val added = db.chapterDao().forSeries(s.id).filter { (it.fetchedAtEpochMs ?: 0) >= start && !it.isRead }

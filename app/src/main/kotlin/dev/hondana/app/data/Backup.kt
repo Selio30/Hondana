@@ -139,6 +139,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                             readerProfile = existing.readerProfile ?: b.readerProfile,
                             chapterPrefs = existing.chapterPrefs ?: b.chapterPrefs,
                             adult = existing.adult ?: b.adult,
+                            revision = null, // la copia puede traer capítulos que el servidor ya no tiene: que se vuelvan a mirar
                         ),
                     )
                     existing.id

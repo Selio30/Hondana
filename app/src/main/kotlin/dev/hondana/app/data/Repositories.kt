@@ -9,6 +9,8 @@ import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.database.SeriesWithUnread
 import dev.hondana.core.database.SyncQueueEntity
 import dev.hondana.core.model.ReadingMode
+import dev.hondana.core.model.RemoteKey
+import dev.hondana.core.model.Series
 import dev.hondana.source.api.MediaSource
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.async
@@ -74,21 +76,20 @@ class LibraryRepository(
     }
 
     private suspend fun refreshSource(source: MediaSource) {
-        val all = mutableListOf<SeriesEntity>()
-        var page = 1
-        while (page <= MAX_PAGES) {
-            val result = source.getSeries(library = null, page = page)
-            all += result.items.map { it.toEntity() }
-            if (!result.hasNextPage || result.items.isEmpty()) break
-            page++
-        }
-        db.seriesDao().syncSource(source.id, all.distinctBy { it.remoteId })
-    }
-
-    private companion object {
-        const val MAX_PAGES = 100
+        db.seriesDao().syncSource(source.id, source.allSeries().map { it.toEntity() }.distinctBy { it.remoteId })
     }
 }
+
+/** Las series del servidor, de página en página. */
+private suspend fun MediaSource.allSeries(): List<Series> = buildList {
+    for (page in 1..MAX_PAGES) {
+        val result = getSeries(library = null, page = page)
+        addAll(result.items)
+        if (!result.hasNextPage || result.items.isEmpty()) break
+    }
+}
+
+private const val MAX_PAGES = 100
 
 class SeriesRepository(
     private val db: HondanaDatabase,
@@ -130,8 +131,24 @@ class SeriesRepository(
         db.chapterDao().syncSeries(seriesId, remoteChapters) { local, remote ->
             mergeChapter(local, remote, hasPendingLocalChange = local.id in pending)
         }
+        // Al final: si se corta antes, la próxima vez hay que volver a pedir los capítulos.
+        db.seriesDao().setRevision(seriesId, detail.revision)
         covers?.refresh(seriesId)
     }
+
+    /** Cómo está ahora cada serie en su servidor. Las de uno que no contesta no salen. */
+    suspend fun revisions(series: List<SeriesEntity>): Map<RemoteKey, String> = coroutineScope {
+        series.map { it.sourceId }.distinct()
+            .map { id -> async { runCatchingCancellable { sources.await(id)?.allSeries() }.getOrNull().orEmpty() } }.awaitAll().flatten()
+            .mapNotNull { s -> s.revision?.let { s.key to it } }.toMap()
+    }
+
+    /**
+     * ¿Se puede dar por actualizada sin pedir sus capítulos? [revision]: cómo está ahora en el servidor. De vez en cuando se pide igual: que la
+     * obra haya terminado o que cambie un título no se nota ahí.
+     */
+    fun isUpToDate(series: SeriesEntity, revision: String?): Boolean =
+        revision != null && revision == series.revision && System.currentTimeMillis() - (series.detailsSyncedAtEpochMs ?: 0) < FULL_REFRESH_MS
 
     /**
      * Antes de seguir leyendo: trae lo que se haya leído en otro sitio, para no abrir por una página vieja. No hace esperar: si se
@@ -172,6 +189,7 @@ class SeriesRepository(
         const val PARALLEL = 4
         const val CAUGHT_UP_MS = 2 * 60_000L
         const val CATCH_UP_LIMIT_MS = 1_500L
+        const val FULL_REFRESH_MS = 7 * 24 * 60 * 60_000L
     }
 }
 

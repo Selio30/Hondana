@@ -276,6 +276,8 @@ class KavitaSource(
         kind = kind ?: if (format == 3) MediaKind.LIGHT_NOVEL else MediaKind.MANGA,
         coverUrl = coverUrl(id),
         unreadCount = null,
+        // Un capítulo nuevo, uno que se quita y lo que se lee en la web.
+        revision = lastChapterAddedUtc?.let { "$it/$pages/$pagesRead" },
     )
 
     companion object {

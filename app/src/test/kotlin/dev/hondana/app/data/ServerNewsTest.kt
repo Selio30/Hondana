@@ -26,6 +26,58 @@ class ServerNewsTest {
 
     private fun check() = app.run { updates.check() }.let { r -> r.newChapters.flatMap { it.chapters }.map { it.title } to r.checked }
 
+    private fun asked() = app.kavita.requests.count { it == "Series/volumes" }
+
+    @Test fun `solo se piden los capítulos de las series que han cambiado`() {
+        series(1, chapter(1))
+        series(2, chapter(11))
+        val read = series(3, chapter(21))
+        app.kavita.requests.clear()
+        assertEquals("nada ha cambiado", emptyList<String>() to 3, check())
+        assertEquals(0, asked())
+
+        app.kavita.series.getValue(1).chapters += chapter(2)
+        app.kavita.read(21, 20)
+        assertEquals(listOf("Capítulo 2") to 3, check())
+        assertEquals("la del capítulo nuevo y la leída en la web", 2, asked())
+        assertEquals(true, app.chapters(read).single().isRead)
+        check()
+        assertEquals("ya estaban al día", 2, asked())
+    }
+
+    @Test fun `de vez en cuando se pide todo, y también si no se sabe qué ha cambiado`() {
+        val s = series(1, chapter(1))
+        app.kavita.requests.clear()
+        app.forgetSync(s)
+        check()
+        assertEquals("hacía mucho que no se pedía", 1, asked())
+        app.kavita.status = { path, _ -> if (path == "Series/v2") 500 else 200 }
+        app.kavita.series.getValue(1).chapters += chapter(2)
+        assertEquals(listOf("Capítulo 2") to 1, check())
+        assertEquals(2, asked())
+    }
+
+    @Test fun `si se corta antes de traer los capítulos, la próxima vez se vuelven a pedir`() {
+        series(1, chapter(1))
+        app.kavita.series.getValue(1).chapters += chapter(2)
+        app.kavita.status = { path, _ -> if (path == "Series/volumes") 500 else 200 }
+        assertEquals(1, app.run { updates.check() }.errors)
+        app.kavita.status = { _, _ -> 200 }
+        assertEquals(listOf("Capítulo 2"), check().first)
+    }
+
+    @Test fun `lo que trae una copia y ya no está en el servidor se quita, aunque allí nada haya cambiado`() {
+        val s = series(1, chapter(1), chapter(2))
+        val backup = app.get<Backup>()
+        val copy = app.run { backup.snapshot() }
+        app.kavita.series.getValue(1).chapters.removeAll { it.id == 2 }
+        check()
+        app.run { backup.apply(copy) }
+        assertEquals(2, app.chapters(s).size)
+        check()
+        assertEquals(listOf("Capítulo 1"), app.chapters(s).map { it.title })
+    }
+
     @Test fun `una categoría borrada no deja de buscar capítulos nuevos`() {
         series(1, chapter(1))
         val id = app.run { app.db.categoryDao().insert(CategoryEntity(name = "X", position = 0)) }
