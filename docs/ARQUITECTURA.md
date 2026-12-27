@@ -114,11 +114,15 @@ reading_log(day, seriesId, durationMs, pages)
 
 Desde la versión 3 de la base de datos (migración automática 2→3), `series` guarda además la portada elegida por el usuario (`customCover`), el estado de lectura, favorito y la fecha en que se añadió; `chapter` guarda cuándo apareció en una comprobación de novedades (`fetchedAtEpochMs`).
 
-Desde la versión 5 (4→5, también automática), `series.volumeCover` guarda la portada del volumen que se está leyendo. La calcula `VolumeCovers` al refrescar, al guardar progreso y al marcar capítulos; solo si se leen volúmenes enteros (EPUB o tomos sin capítulos sueltos). Orden de prioridad: `customCover`, `volumeCover`, `coverUrl`.
+Desde la versión 5 (4→5, también automática), `series.volumeCover` guarda la portada del volumen que se está leyendo. La calcula `VolumeCovers` al refrescar, al guardar progreso y al marcar capítulos; si se leen volúmenes enteros (EPUB o tomos sin capítulos sueltos), la da el servidor; por capítulos sueltos, ver la versión 9. Orden de prioridad: `customCover`, `volumeCover`, `coverUrl`.
 
 Desde la versión 7 (6→7, también automática), `series.adult` guarda si el usuario ha dicho que una serie es solo para adultos o que no lo es; sin decir nada (`null`) lo deciden sus géneros (`Genres.isAdult`). Kavita no da un género sino una clasificación por edad: a partir de «Adults Only» (13) se añade el género `+18`.
 
 Desde la versión 8 (7→8, también automática), `series.revision` guarda cómo estaba la serie en el servidor cuando se trajeron sus capítulos (§10, «Novedades»). `series.score`, `startedOn` y `finishedOn` son del seguimiento propio (§4.3d), y `registry_queue`, lo pendiente de enviar al registro (§4.7).
+
+Desde la versión 9 (8→9, también automática), `series_volumes` guarda los tomos de las series que se leen por capítulos sueltos: la portada de cada uno y de qué tomo es cada capítulo. Lo pide `VolumeCatalog` a MangaDex, sin cuenta, una vez al día y solo de lo empezado; la obra se busca por el título, pero solo vale si tiene la misma ficha de AniList o MyAnimeList. De muchas solo se sabe el tomo de algunos capítulos: los demás se reparten entre ellos (`WorkVolumes.volumeOf`), así que la portada puede ir un tomo por delante o por detrás. `track_link.adopted` dice si el seguimiento propio ya ha cogido lo que decía ese servicio (§4.3d).
+
+**Las portadas se mantienen al día** (`CoverUpdates`). Coil guarda las imágenes y no las vuelve a pedir, y en Kavita la dirección es la misma aunque cambie la imagen. Al refrescar la biblioteca o una ficha se pregunta si ha cambiado (`If-Modified-Since`); si es así, se trae la nueva y su fecha se pone detrás de la dirección (`…?seriesId=10#1798410264`), que pasa a ser otra. Lo que va detrás de «#» no se envía al servidor. Suwayomi dice él mismo cuándo cambió (`thumbnailUrlLastFetched`).
 
 El orden de lectura no lo da el SQL sino `ReadingOrder`: los especiales de Kavita van al final, los capítulos sin tomo detrás de los que lo tienen y, si la numeración es corrida, manda el número.
 
@@ -206,6 +210,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 
 - `OwnTracking`: estado, nota y fechas de cada serie, sin ninguna cuenta. El estado es el de siempre (`series.readingStatus`), para no tener dos que se contradigan. En la ficha es la fila «Hondana», y está siempre.
 - **El avance es lo marcado en la app**: no hay otro número guardado. Se corrige como en los servicios (`SeriesRepository.setProgress` marca o desmarca hasta ahí, y eso va al servidor). «Por leer» lo deja a 0 y quita las fechas, avisando antes de cuántos capítulos se desmarcan. Los servicios vinculados no bajan solos.
+- **Coge lo que digan los servicios vinculados** (`TrackAdoption`): por dónde se va, estado, nota y fechas. La primera vez, todo; después, solo lo que haya cambiado allí, para no deshacer lo que se corrija en la fila de Hondana. Lo leído solo avanza, y si aquí se va por delante manda lo de aquí. Se mira al vincular, al abrir la ficha y, para las que ya estaban vinculadas, una vez al abrir la app.
 - **Avanza solo al leer**, con la misma regla que los servicios: nunca deshace lo elegido a mano. Se completa si la obra ha terminado y no falta nada por leer; estar al día de una que sigue saliendo no cuenta.
 - **Fechas**: solo se ponen si de verdad se empieza o se termina ahora. Lo que ya iba empezado, o lo que se marca de golpe, se queda sin fecha, y se puede poner a mano.
 - En incógnito no se apunta nada.
