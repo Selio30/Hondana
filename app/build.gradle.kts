@@ -28,7 +28,7 @@ android {
         minSdk = 36 // Android 16: la app es para un móvil con Android 17.
         targetSdk = 37
         versionCode = (System.getenv("HONDANA_VERSION_CODE") ?: "1").toInt()
-        versionName = "0.12.2"
+        versionName = "0.12.3"
         buildConfigField("String", "MAL_CLIENT_ID", "\"${localProps.getProperty("mal.clientId", "")}\"")
         // De dónde se descargan las versiones nuevas.
         buildConfigField("String", "GITHUB_REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: "Selio30/Hondana"}\"")
