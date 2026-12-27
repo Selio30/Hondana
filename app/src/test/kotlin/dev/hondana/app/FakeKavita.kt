@@ -1,6 +1,7 @@
 package dev.hondana.app
 
 import java.io.File
+import java.io.IOException
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -23,8 +24,8 @@ import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import okio.ForwardingSource
 import okio.buffer
-import okio.source
 
 /** Un Kavita de pega: contesta dentro del propio cliente. Cualquier otra dirección da «sin red». */
 class FakeKavita : Interceptor {
@@ -40,6 +41,8 @@ class FakeKavita : Interceptor {
         val title: String = "",
         val pdf: Boolean = false,
         val epub: File? = null,
+        /** El CBZ entero. Sin él, el usuario no tiene permiso para descargar. */
+        val archive: ByteArray? = null,
         val created: String? = null,
     )
 
@@ -61,6 +64,15 @@ class FakeKavita : Interceptor {
 
     val requests = CopyOnWriteArrayList<String>()
 
+    /** Desde qué byte se ha servido cada descarga. */
+    val downloads = CopyOnWriteArrayList<Long>()
+
+    /** Corta la conexión tras servir estos bytes de una descarga. */
+    @Volatile var cutAfter: Long? = null
+
+    /** La fecha de los archivos: cambia si se sustituyen. */
+    @Volatile var fileDate = "Tue, 01 Dec 2026 22:27:10 GMT"
+
     /** El progreso recibido: capítulo y páginas leídas. */
     val sent = CopyOnWriteArrayList<Pair<Int, Int>>()
 
@@ -78,6 +90,7 @@ class FakeKavita : Interceptor {
         requests += path
         // La respuesta se prepara antes de tardar: así llega con lo que había al pedirla.
         val code = status(path, request)
+        if (code == 200 && path == "Download/chapter") return download(request).also { before(path) }
         val body = if (code == 200) answer(path, request) else "{}".toResponseBody(JSON)
         before(path)
         return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message(if (code == 200) "OK" else "Error").body(body).build()
@@ -99,10 +112,32 @@ class FakeKavita : Interceptor {
                 if (series.values.any { s -> s.chapters.any { it.id == chapter } }) read(chapter, page)
                 "true".toResponseBody(JSON)
             }
-            path == "Download/chapter" -> chapter(param("chapterId")).epub!!.let { it.source().buffer().asResponseBody(null, it.length()) }
             path.startsWith("Series/") -> buildJsonObject { series(series.getValue(path.removePrefix("Series/").toInt())) }.toString().toResponseBody(JSON)
             else -> "".toResponseBody()
         }
+    }
+
+    /** Como Kavita: el archivo tal cual, y solo lo que falta si se pide así y sigue siendo el mismo. */
+    private fun download(request: Request): Response {
+        val chapter = chapter(request.url.queryParameter("chapterId")!!.toInt())
+        val file = chapter.epub?.readBytes() ?: chapter.archive
+        val from = request.header("Range")?.removeSurrounding("bytes=", "-")?.toLong()?.takeIf { request.header("If-Range") == fileDate } ?: 0
+        val answer = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("-")
+        if (file == null) return answer.code(403).body("{}".toResponseBody(JSON)).build()
+        if (from > 0 && from >= file.size) return answer.code(416).body("".toResponseBody()).build()
+        downloads += from
+        val rest = Buffer().write(file, from.toInt(), file.size - from.toInt())
+        val length = rest.size
+        val served = cutAfter?.let { limit ->
+            object : ForwardingSource(rest) {
+                private var left = limit
+                override fun read(sink: Buffer, byteCount: Long): Long {
+                    if (left == 0L) throw IOException("se ha cortado la conexión")
+                    return super.read(sink, minOf(byteCount, left)).also { left -= it }
+                }
+            }
+        } ?: rest
+        return answer.code(if (from > 0) 206 else 200).header("Last-Modified", fileDate).body(served.buffer().asResponseBody(null, length)).build()
     }
 
     private fun chapter(id: Int) = series.values.flatMap { it.chapters }.first { it.id == id }
@@ -114,6 +149,8 @@ class FakeKavita : Interceptor {
         put("pages", s.chapters.sumOf { it.pages })
         put("pagesRead", s.chapters.sumOf { it.read })
         put("format", if (s.novel) 3 else 1)
+        // Los ids van en aumento: el mayor dice cuál fue el último en llegar.
+        put("lastChapterAddedUtc", "2026-12-01T10:00:00.${s.chapters.maxOfOrNull { it.id } ?: 0}")
     }
 
     private fun metadata(s: Series) = buildJsonObject {
