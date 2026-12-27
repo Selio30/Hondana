@@ -1,6 +1,6 @@
 package dev.hondana.tracker.api
 
-/** Contrato común de servicios de seguimiento (MyAnimeList, AniList…). */
+/** Contrato común de servicios de seguimiento (MyAnimeList, AniList, MangaUpdates…). */
 interface Tracker {
     val id: String
     val name: String
@@ -10,6 +10,10 @@ interface Tracker {
     suspend fun search(query: String): List<TrackSearchResult>
 
     suspend fun getEntry(remoteId: Long): TrackEntry?
+
+    /** La obra que tiene ese id, para enseñarla antes de vincularla. */
+    suspend fun find(remoteId: Long): TrackSearchResult? =
+        getEntry(remoteId)?.let { TrackSearchResult(it.remoteId, it.title, null, null, it.totalChapters, it.totalVolumes, null) }
 
     /** Actualiza la entrada. Las implementaciones nunca deben reducir el progreso salvo que [force]. */
     suspend fun update(entry: TrackEntry, force: Boolean = false): TrackEntry
@@ -56,15 +60,16 @@ private val TrackEntry.unread
  *
  * [linking]: se acaba de vincular, así que lo leído puede ser de hace años. No se sabe cuándo se empezó ni cuándo se acabó: mejor sin
  * fecha que con la de hoy.
+ * [ended]: la obra ha terminado y está leída entera. Solo cuenta si el servicio no dice de cuántos capítulos es.
  */
-fun TrackEntry.advancedBy(chaptersRead: Int, volumesRead: Int, today: String, linking: Boolean = false): TrackEntry? {
+fun TrackEntry.advancedBy(chaptersRead: Int, volumesRead: Int, today: String, linking: Boolean = false, ended: Boolean = false): TrackEntry? {
     if (rereading) return null
     val newChapters = maxOf(this.chaptersRead, chaptersRead)
     val newVolumes = maxOf(this.volumesRead, volumesRead)
     if (newChapters == this.chaptersRead && newVolumes == this.volumesRead) return null
     val undated = linking && (newChapters > 1 || newVolumes > 1)
 
-    val finished = (totalChapters != null && totalChapters > 0 && newChapters >= totalChapters) ||
+    val finished = ended && totalChapters == null || (totalChapters != null && totalChapters > 0 && newChapters >= totalChapters) ||
         (totalVolumes != null && totalVolumes > 0 && newVolumes >= totalVolumes)
 
     val newStatus = when {
