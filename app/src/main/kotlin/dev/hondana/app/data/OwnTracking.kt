@@ -55,6 +55,14 @@ class OwnTracking(
         changed(listOf(seriesId))
     }
 
+    /** Lo que se coge de un servicio: ver [TrackAdoption]. */
+    suspend fun adopt(seriesId: Long, change: (SeriesEntity) -> SeriesEntity) {
+        val before = db.seriesDao().get(seriesId) ?: return
+        if (change(before) == before) return
+        db.seriesDao().edit(seriesId, change)
+        changed(listOf(seriesId))
+    }
+
     private suspend fun changed(seriesIds: List<Long>) {
         if (registry.mark(seriesIds)) scheduler.schedule()
     }

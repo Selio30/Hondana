@@ -90,7 +90,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                         annotations[c.id].orEmpty().map { a -> BAnnotation(c.remoteId, a.kind, a.locator, a.text, a.note, a.color, a.createdAtEpochMs) }
                     },
                     tracks = tracks[s.id].orEmpty().map { t ->
-                        BTrack(t.tracker, t.remoteId, t.status, t.chaptersRead, t.volumesRead, t.score, t.title, t.totalChapters, t.totalVolumes)
+                        BTrack(t.tracker, t.remoteId, t.status, t.chaptersRead, t.volumesRead, t.score, t.title, t.totalChapters, t.totalVolumes, t.adopted)
                     },
                 )
             },
@@ -195,7 +195,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                 for (t in b.tracks) {
                     if (db.trackLinkDao().get(seriesId, t.tracker) == null) {
                         db.trackLinkDao().upsert(
-                            TrackLinkEntity(seriesId, t.tracker, t.remoteId, t.status, t.chaptersRead, t.volumesRead, t.score, 0, t.title, t.totalChapters, t.totalVolumes),
+                            TrackLinkEntity(seriesId, t.tracker, t.remoteId, t.status, t.chaptersRead, t.volumesRead, t.score, 0, t.title, t.totalChapters, t.totalVolumes, t.adopted),
                         )
                     }
                 }
@@ -322,6 +322,7 @@ data class BTrack(
     val title: String = "",
     val totalChapters: Int? = null,
     val totalVolumes: Int? = null,
+    val adopted: Boolean = false,
 )
 
 @Serializable

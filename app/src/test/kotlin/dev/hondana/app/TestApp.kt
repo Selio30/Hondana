@@ -70,7 +70,7 @@ class TestApp(private val more: Module = module { }) : ExternalResource() {
                     single { HondanaFolder(File(context.filesDir, "Hondana"), File(context.filesDir, "privada")) { true } }
                     single { OkHttpClient.Builder().addInterceptor(kavita).build() }
                     single<HondanaDatabase> { Room.inMemoryDatabaseBuilder(context, HondanaDatabase::class.java).allowMainThreadQueries().build() }
-                    single { TrackRepository(get(), listOf(mal, aniList)) }
+                    single { TrackRepository(get(), listOf(mal, aniList), get()) }
                     single<SyncScheduler> { SyncScheduler { syncs++ } }
                 },
                 more,

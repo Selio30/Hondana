@@ -16,6 +16,7 @@ import dev.hondana.app.data.LibraryUpdates
 import dev.hondana.app.data.LocalFolder
 import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.SourceManager
+import dev.hondana.app.data.TrackRepository
 import dev.hondana.app.di.appModule
 import dev.hondana.app.widget.ContinueWidget
 import dev.hondana.core.database.HondanaDatabase
@@ -49,6 +50,8 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
             runCatchingCancellable { get<DownloadRepository>().deleteReadIfEnabled() } }
         // Hasta la 0.7.1 la dirección de las portadas de Kavita se guardaba con la API key dentro.
         get<CoroutineScope>().launch { runCatchingCancellable { get<HondanaDatabase>().seriesDao().removeCoverKeys() } }
+        // El seguimiento propio coge lo que digan los servicios de las series ya vinculadas, una sola vez.
+        get<CoroutineScope>().launch { runCatchingCancellable { get<TrackRepository>().adoptPending() } }
         // Comprobación periódica de capítulos nuevos: se reprograma al cambiar sus ajustes.
         get<CoroutineScope>().launch {
             get<SettingsRepository>().updates.distinctUntilChanged().collect { get<LibraryUpdates>().schedule(it) }
