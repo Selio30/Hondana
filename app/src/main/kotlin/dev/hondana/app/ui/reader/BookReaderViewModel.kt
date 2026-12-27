@@ -449,6 +449,7 @@ class BookReaderViewModel(
             when (link.tracker) {
                 "anilist" -> "AniList"
                 "mal" -> "MyAnimeList"
+                "mangaupdates" -> "MangaUpdates"
                 else -> link.tracker
             }
         }

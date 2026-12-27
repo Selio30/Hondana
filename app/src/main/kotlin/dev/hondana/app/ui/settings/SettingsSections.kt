@@ -70,6 +70,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -317,6 +318,8 @@ internal fun ServersSection(state: SettingsState, vm: SettingsViewModel, onLinkL
     fun toggle(id: String) {
         open = if (open == id) null else id
     }
+    var loggingIn by remember { mutableStateOf(false) }
+    if (loggingIn) LoginDialog(stringResource(R.string.mangaupdates), onDismiss = { loggingIn = false }) { user, password -> loggingIn = false; vm.mangaUpdatesLogin(user, password) }
 
     OptionGroup(stringResource(R.string.servidores)) {
         row {
@@ -347,6 +350,14 @@ internal fun ServersSection(state: SettingsState, vm: SettingsViewModel, onLinkL
                 SaveButton(vm)
             }
         }
+        row {
+            ServerRow(stringResource(R.string.registro_de_lectura), f.registryUrl, Icons.Default.History, BadgeTone.SECONDARY, open == REGISTRY, { toggle(REGISTRY) }) {
+                Hint(stringResource(R.string.registro_de_lectura_explicacion))
+                Field(stringResource(R.string.url), f.registryUrl, address = true) { v -> vm.edit { it.copy(registryUrl = v) } }
+                Field(stringResource(R.string.clave), f.registryKey, secret = true, autofill = ContentType.Password) { v -> vm.edit { it.copy(registryKey = v) } }
+                SaveButton(vm)
+            }
+        }
     }
     fun browse(url: String) = CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url))
     OptionGroup(stringResource(R.string.cuentas_de_seguimiento)) {
@@ -356,7 +367,10 @@ internal fun ServersSection(state: SettingsState, vm: SettingsViewModel, onLinkL
         row {
             AccountRow(TrackRepository.ANILIST, stringResource(R.string.anilist), state.aniListConfigured, state.aniListLoggedIn, state.linked[TrackRepository.ANILIST] ?: 0, { browse(vm.aniListAuthUrl()) }, vm::aniListLogout)
         }
-        if (state.malLoggedIn || state.aniListLoggedIn) {
+        row {
+            AccountRow(TrackRepository.MANGAUPDATES, stringResource(R.string.mangaupdates), true, state.mangaUpdatesLoggedIn, state.linked[TrackRepository.MANGAUPDATES] ?: 0, { loggingIn = true }, vm::mangaUpdatesLogout)
+        }
+        if (state.malLoggedIn || state.aniListLoggedIn || state.mangaUpdatesLoggedIn) {
             row {
                 ActionRow(stringResource(R.string.vincular_la_biblioteca), stringResource(R.string.vincular_la_biblioteca_resumen), icon = { IconBadge(Icons.Default.Link) }, onClick = onLinkLibrary)
             }
@@ -367,6 +381,7 @@ internal fun ServersSection(state: SettingsState, vm: SettingsViewModel, onLinkL
 private const val KAVITA = "kavita"
 private const val SUWAYOMI = "suwayomi"
 private const val FINDER = "finder"
+private const val REGISTRY = "registry"
 
 /** Un servidor: si está puesto y dónde. Al tocarlo se abren sus campos. */
 @Composable
@@ -393,6 +408,27 @@ private fun ServerRow(name: String, url: String, icon: ImageVector, tone: BadgeT
 private fun SaveButton(vm: SettingsViewModel) {
     val autofill = LocalAutofillManager.current
     Button(onClick = { autofill?.commit(); vm.saveAndTest() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.guardar_y_probar_conexion)) }
+}
+
+/** MangaUpdates no tiene una página en la que entrar y volver a la app, como los otros: pide usuario y contraseña. */
+@Composable
+internal fun LoginDialog(name: String, onDismiss: () -> Unit, onLogin: (user: String, password: String) -> Unit) {
+    var user by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    val autofill = LocalAutofillManager.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.entrar_en, name)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field(stringResource(R.string.usuario), user, autofill = ContentType.Username) { user = it }
+                Field(stringResource(R.string.contrasena), password, secret = true, autofill = ContentType.Password) { password = it }
+                Text(stringResource(R.string.la_contrasena_no_se_guarda), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = { autofill?.commit(); onLogin(user, password) }, enabled = user.isNotBlank() && password.isNotEmpty()) { Text(stringResource(R.string.entrar)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancelar)) } },
+    )
 }
 
 /** Una cuenta de seguimiento: si hay sesión y cuántas series tiene vinculadas. */

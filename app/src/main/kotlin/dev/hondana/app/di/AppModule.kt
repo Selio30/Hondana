@@ -76,6 +76,11 @@ import dev.hondana.tracker.anilist.AniListCatalog
 import dev.hondana.app.data.SharedText
 import dev.hondana.tracker.anilist.Catalog
 import dev.hondana.app.data.AppUpdater
+import dev.hondana.app.data.DataStoreMangaUpdatesTokenStore
+import dev.hondana.app.data.OwnTracking
+import dev.hondana.app.data.Registry
+import dev.hondana.tracker.mangaupdates.MangaUpdatesTokenStore
+import dev.hondana.tracker.mangaupdates.MangaUpdatesTracker
 
 const val MAL_REDIRECT_URI = "hondana://mal-auth"
 
@@ -91,9 +96,11 @@ val appModule = module {
     single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     single { AppMessages() }
     single<SyncScheduler> { SyncJobs(androidContext()) }
-    single { ProgressSync(get(), get(), get()) }
+    single { ProgressSync(get(), get(), get(), get()) }
     single { VolumeCovers(get(), get()) }
-    single { ProgressRepository(get(), get(), get(), get()) }
+    single { Registry(get(), get(), get()) }
+    single { OwnTracking(get(), get(), get()) }
+    single { ProgressRepository(get(), get(), get(), get(), get(), get()) }
     single { LibraryRepository(get(), get(), get(), get()) }
     single { HiddenSeries(get(), get()) }
     single { SeriesRepository(get(), get(), get(), get()) }
@@ -137,7 +144,9 @@ val appModule = module {
     single<AniListTokenStore> { DataStoreAniListTokenStore(androidContext(), get()) }
     single { AniListTracker(get(), get()) }
     single { AniListLoginCoordinator(get(), get()) }
-    single { TrackRepository(get(), listOf(get<MalTracker>(), get<AniListTracker>())) }
+    single<MangaUpdatesTokenStore> { DataStoreMangaUpdatesTokenStore(androidContext(), get()) }
+    single { MangaUpdatesTracker(get(), get(), userAgent = "Hondana/${BuildConfig.VERSION_NAME} (Android)") }
+    single { TrackRepository(get(), listOf(get<MalTracker>(), get<AniListTracker>(), get<MangaUpdatesTracker>())) }
     single<Catalog> { AniListCatalog(get()) }
     single { LibraryLinker(get(), get(), get(), load = get<SeriesRepository>()::refresh) }
     single { SharedText(get(), get()) }
@@ -152,7 +161,7 @@ val appModule = module {
     viewModelOf(::QuotesViewModel)
     viewModelOf(::StatsViewModel)
     // Parámetros de ruta explícitos: varios String no se pueden resolver por tipo.
-    viewModel { (seriesId: Long) -> SeriesViewModel(seriesId, get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { (seriesId: Long) -> SeriesViewModel(seriesId, get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { (seriesId: Long, chapterId: Long) ->
         // Guarda por qué capítulo se va, por si Android cierra la app mientras no se ve.
         ReaderViewModel(seriesId, chapterId, getOrNull() ?: SavedStateHandle(), get(), get(), get(), get(), get(), get(), get(), get(), get())

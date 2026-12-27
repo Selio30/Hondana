@@ -103,6 +103,7 @@ dependencies {
     implementation(project(":tracker:api"))
     implementation(project(":tracker:mal"))
     implementation(project(":tracker:anilist"))
+    implementation(project(":tracker:mangaupdates"))
     implementation(libs.androidx.profileinstaller)
     baselineProfile(project(":baselineprofile"))
 

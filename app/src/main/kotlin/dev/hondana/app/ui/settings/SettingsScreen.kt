@@ -70,7 +70,7 @@ internal enum class SettingsSection(
     APPEARANCE("Apariencia", "Tema, negro puro, paleta y color de portada", Icons.Default.Palette, BadgeTone.PRIMARY, "tema oscuro claro amoled negro color paleta portada"),
     LIBRARY("Biblioteca", "Columnas, pestañas, gestos y capítulos nuevos", Icons.Default.CollectionsBookmark, BadgeTone.PRIMARY, "biblioteca columnas pestanas swipe gesto inicio novedades wifi suwayomi kavita duplicados"),
     READER("Lector", "Manga y novela ligera", Icons.AutoMirrored.Filled.MenuBook, BadgeTone.PRIMARY, "lector manga novela epub fuente e-ink diccionario orientacion brillo"),
-    SERVERS("Servidores y seguimiento", "Kavita, Suwayomi, MyAnimeList y AniList", Icons.Default.Cloud, BadgeTone.SECONDARY, "kavita suwayomi servidor url api key mal myanimelist anilist login"),
+    SERVERS("Servidores y seguimiento", "Kavita, Suwayomi, MyAnimeList, AniList y MangaUpdates", Icons.Default.Cloud, BadgeTone.SECONDARY, "kavita suwayomi servidor url api key mal myanimelist anilist mangaupdates login registro homelab historial"),
     DOWNLOADS("Descargas", "Wi-Fi, automáticas, carpeta y espacio", Icons.Default.Download, BadgeTone.SECONDARY, "descargas wifi borrar espacio cache limite concurrencia"),
     DATA("Datos y copias", "Copias de seguridad e importar libros", Icons.Default.Storage, BadgeTone.SECONDARY, "copia backup restaurar carpeta local pdf cbz epub"),
     SECURITY("Seguridad", "Bloqueo con huella o PIN", Icons.Default.Security, BadgeTone.NEUTRAL, "seguridad bloqueo huella pin recientes capturas"),
@@ -89,7 +89,7 @@ private val SECTION_GROUPS = listOf(
 private fun SettingsSection.summary(state: SettingsState): String = when (this) {
     SettingsSection.SERVERS -> listOfNotNull(
         "Kavita".takeIf { state.form.kavitaUrl.isNotBlank() }, "Suwayomi".takeIf { state.form.suwayomiUrl.isNotBlank() },
-        "MyAnimeList".takeIf { state.malLoggedIn }, "AniList".takeIf { state.aniListLoggedIn },
+        "MyAnimeList".takeIf { state.malLoggedIn }, "AniList".takeIf { state.aniListLoggedIn }, "MangaUpdates".takeIf { state.mangaUpdatesLoggedIn },
     ).joinToString(" · ").ifEmpty { stringResource(R.string.sin_configurar) }
     SettingsSection.DOWNLOADS -> listOfNotNull(
         state.downloadsBytes?.let { stringResource(R.string.x_usados, formatBytes(it)) },

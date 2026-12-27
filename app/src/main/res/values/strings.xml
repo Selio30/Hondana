@@ -443,7 +443,7 @@
     <string name="no_hay_x_en_tu_biblioteca">No hay nada con «%1$s» en tu biblioteca.</string>
     <string name="buscar_para_descargar">Buscar para descargar</string>
     <string name="vincular_la_biblioteca">Vincular la biblioteca</string>
-    <string name="vincular_la_biblioteca_resumen">Busca todas las series sin vincular en MyAnimeList y AniList y las vincula de una vez.</string>
+    <string name="vincular_la_biblioteca_resumen">Busca todas las series sin vincular en los servicios con sesión iniciada y las vincula de una vez.</string>
     <string name="vincular_la_biblioteca_explicacion">Se buscan las series de la biblioteca que aún no estén vinculadas en los servicios con sesión iniciada. Después eliges cuáles vincular: hasta entonces no cambia nada en tus listas.\n\nAl vincular una serie se envía también lo que ya hayas leído, sin bajar nunca lo que ya tengas apuntado allí.</string>
     <string name="buscar_coincidencias">Buscar coincidencias</string>
     <string name="buscando_coincidencias">Buscando coincidencias…</string>
@@ -666,4 +666,21 @@
     <string name="no_se_puede_ensenar_la_ilustracion">No se puede enseñar esta ilustración</string>
     <string name="borrar_la_cita_y_su_nota">¿Borrar la cita y su nota?</string>
     <string name="dejar_de_buscar">Dejar de buscar</string>
+    <string name="mangaupdates">MangaUpdates</string>
+    <string name="hondana">Hondana</string>
+    <string name="sin_empezar">Sin empezar</string>
+    <string name="terminada_el">terminada el %1$s</string>
+    <string name="desde_el">desde el %1$s</string>
+    <string name="seguimiento_propio">Seguimiento propio, sin ninguna cuenta</string>
+    <string name="seguimiento_propio_explicacion">El estado y las fechas se ponen solos al leer. Van en las copias de seguridad y, si lo tienes, en el registro de tu servidor.</string>
+    <string name="empezada">Empezada</string>
+    <string name="terminada">Terminada</string>
+    <string name="sin_fecha">Sin fecha</string>
+    <string name="quitar_la_fecha">Quitar la fecha</string>
+    <string name="registro_de_lectura">Registro de lectura</string>
+    <string name="registro_de_lectura_explicacion">Guarda en tu servidor todo lo que lees en Hondana, también las obras que no están en ningún servicio.</string>
+    <string name="clave">Clave</string>
+    <string name="entrar_en">Entrar en %1$s</string>
+    <string name="entrar">Entrar</string>
+    <string name="la_contrasena_no_se_guarda">La contraseña no se guarda: solo se usa para iniciar la sesión.</string>
 </resources>

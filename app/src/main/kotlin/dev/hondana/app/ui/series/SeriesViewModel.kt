@@ -1,6 +1,8 @@
 package dev.hondana.app.ui.series
 
 import dev.hondana.app.data.AppMessages
+import dev.hondana.app.data.OwnTracking
+import dev.hondana.tracker.mangaupdates.MangaUpdatesTracker
 import dev.hondana.app.data.TrackProgress
 import dev.hondana.app.data.TrackersFailedException
 import dev.hondana.core.model.runCatchingCancellable
@@ -66,6 +68,7 @@ data class SeriesUi(
     val next: ChapterEntity? get() = chapters.nextToRead()
     val malId: Long? get() = series?.externalLinks?.lines()?.firstNotNullOfOrNull(::malIdFromUrl)
     val aniListId: Long? get() = series?.externalLinks?.lines()?.firstNotNullOfOrNull(AniListLoginCoordinator::idFromUrl)
+    val mangaUpdatesId: Long? get() = series?.externalLinks?.lines()?.firstNotNullOfOrNull(MangaUpdatesTracker::idFromUrl)
     val readCount: Int get() = chapters.count { it.isRead }
     val descending: Boolean get() = chapterPrefs.descending
     val genres: List<String> get() = Genres.of(series?.genres.orEmpty())
@@ -98,6 +101,7 @@ class SeriesViewModel(
     private val settings: SettingsRepository,
     private val appScope: CoroutineScope,
     private val messages: AppMessages,
+    private val own: OwnTracking,
 ) : ViewModel() {
 
     /** Lo que se ha pedido se termina aunque se salga de la ficha: borrar una serie entera o avisar a los servicios tarda un rato. */
@@ -110,7 +114,9 @@ class SeriesViewModel(
 
     fun setFavorite(value: Boolean) = work { db.seriesDao().setFavorite(seriesId, value) }
     fun setAdult(value: Boolean) = work { db.seriesDao().setAdult(listOf(seriesId), value) }
-    fun setReadingStatus(value: ReadingStatus?) = work { db.seriesDao().setReadingStatus(seriesId, value) }
+    fun setReadingStatus(value: ReadingStatus?) = work { own.setStatus(listOf(seriesId), value) }
+    fun setOwnScore(value: Int) = work { own.setScore(seriesId, value) }
+    fun setOwnDates(startedOn: String?, finishedOn: String?) = work { own.setDates(seriesId, startedOn, finishedOn) }
     fun resetCover() = work { covers.reset(seriesId) }
     fun setNotes(notes: String) = work { db.seriesDao().setNotes(seriesId, notes.trim().ifEmpty { null }) }
 
@@ -242,7 +248,7 @@ class SeriesViewModel(
 
     fun deleteAllDownloads() = deleteDownloads(state.value.chapters.filter { it.downloadedPath != null || it.id in state.value.downloads })
 
-    // --- Trackers (MyAnimeList, AniList) ---
+    // --- Trackers (MyAnimeList, AniList, MangaUpdates) ---
 
     private val trackerId get() = selectedTracker.value
     private val trackerName get() = tracks.nameOf(trackerId)
@@ -256,12 +262,13 @@ class SeriesViewModel(
         _track.update { it.copy(selected = id, message = null, searching = false, results = emptyList()) }
     }
 
-    /** Sin sesión en ningún servicio no hay dónde seguir la serie. */
-    fun askForAccount() = messages.show("Conecta antes MyAnimeList o AniList en Ajustes → Servidores y seguimiento")
-
     fun openTrackSearch() {
         val series = state.value.series ?: return
-        val suggested = if (trackerId == TrackRepository.ANILIST) state.value.aniListId else state.value.malId
+        val suggested = when (trackerId) {
+            TrackRepository.ANILIST -> state.value.aniListId
+            TrackRepository.MANGAUPDATES -> state.value.mangaUpdatesId
+            else -> state.value.malId
+        }
         _track.update { it.copy(query = series.title, results = emptyList(), suggestedId = suggested, message = null) }
         searchTrack(series.title)
     }

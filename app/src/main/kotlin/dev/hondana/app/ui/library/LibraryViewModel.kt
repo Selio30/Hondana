@@ -1,6 +1,7 @@
 package dev.hondana.app.ui.library
 
 import dev.hondana.app.data.AppMessages
+import dev.hondana.app.data.OwnTracking
 import dev.hondana.core.model.runCatchingCancellable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -96,6 +97,7 @@ class LibraryViewModel(
     private val seriesRepo: SeriesRepository,
     private val downloads: DownloadRepository,
     private val messages: AppMessages,
+    private val own: OwnTracking,
     private val appScope: CoroutineScope,
 ) : ViewModel() {
 
@@ -230,7 +232,7 @@ class LibraryViewModel(
     }
 
     fun batchSetStatus(ids: Collection<Long>, status: ReadingStatus?) = work {
-        if (ids.isNotEmpty()) db.seriesDao().setReadingStatusAll(ids.toList(), status)
+        if (ids.isNotEmpty()) own.setStatus(ids.toList(), status)
     }
 
     fun batchSetAdult(ids: Collection<Long>, adult: Boolean) = work {

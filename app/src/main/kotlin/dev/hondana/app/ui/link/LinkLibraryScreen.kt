@@ -53,7 +53,7 @@ import dev.hondana.app.ui.components.SMALL_COVER_SHAPE
 import dev.hondana.app.ui.components.groupedItemColors
 import dev.hondana.app.ui.components.groupedRow
 
-/** Vincula la biblioteca entera con MyAnimeList y AniList: busca, enseña lo encontrado y vincula lo que se marque. */
+/** Vincula la biblioteca entera con los servicios que tengan sesión: busca, enseña lo encontrado y vincula lo que se marque. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LinkLibraryScreen(onBack: () -> Unit, vm: LinkLibraryViewModel = koinViewModel()) {

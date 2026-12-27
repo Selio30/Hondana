@@ -129,6 +129,7 @@ fun SeriesScreen(
     val track by vm.track.collectAsStateWithLifecycle()
     val links by vm.links.collectAsStateWithLifecycle()
     var openTracker by remember { mutableStateOf<String?>(null) }
+    var openOwn by remember { mutableStateOf(false) }
     // Si el servicio no dice de cuántos capítulos es la obra, se compara con lo que hay en la biblioteca.
     val latestChapter = remember(state.chapters) { state.chapters.maxOfOrNull { it.number }?.toInt()?.takeIf { it in 1..9_999 } }
     val series = state.series
@@ -204,6 +205,7 @@ fun SeriesScreen(
                 onDismiss = { editingMeta = false },
             )
         }
+        if (openOwn && series != null) OwnTrackSheet(series, vm, onDismiss = { openOwn = false })
         openTracker?.let { id ->
             links[id]?.let { link -> TrackSheet(link, track.available.firstOrNull { it.first == id }?.second ?: id, latestChapter, track, vm, onDismiss = { openTracker = null }) }
         }
@@ -434,8 +436,8 @@ fun SeriesScreen(
                                     } else {
                                         ActionButton(
                                             icon = Icons.Outlined.Sync,
-                                            label = links.values.maxOfOrNull { it.score }?.takeIf { it > 0 }?.let { "★ $it" } ?: stringResource(R.string.seguir),
-                                            active = links.isNotEmpty(),
+                                            label = (links.values.map { it.score } + series.score).max().takeIf { it > 0 }?.let { "★ $it" } ?: stringResource(R.string.seguir),
+                                            active = links.isNotEmpty() || series.score > 0,
                                             onClick = {
                                                 val linked = links.keys.firstOrNull()
                                                 if (linked != null) {
@@ -445,7 +447,7 @@ fun SeriesScreen(
                                                     vm.openTrackSearch()
                                                     searchingTrack = true
                                                 } else {
-                                                    vm.askForAccount()
+                                                    openOwn = true // sin cuentas se lleva en la propia app
                                                 }
                                             },
                                         )
@@ -543,7 +545,10 @@ fun SeriesScreen(
                         }
 
                         state.error?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.error) }
-                        TrackSection(
+                        if (series != null) TrackSection(
+                            series = series,
+                            started = started,
+                            onOpenOwn = { openOwn = true },
                             links = links,
                             latestChapter = latestChapter,
                             ui = track,

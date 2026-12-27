@@ -81,6 +81,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                     readingStatus = s.readingStatus?.name, favorite = s.favorite, readingMode = s.readingMode?.name,
                     addedAtEpochMs = s.addedAtEpochMs, lastReadAtEpochMs = s.lastReadAtEpochMs,
                     notes = s.notes, readerProfile = s.readerProfile, chapterPrefs = s.chapterPrefs, adult = s.adult, inLibrary = s.inLibrary,
+                    score = s.score, startedOn = s.startedOn, finishedOn = s.finishedOn,
                     categories = links[s.id].orEmpty().mapNotNull(categoryName::get),
                     chapters = seriesChapters.map { c ->
                         BChapter(c.remoteId, c.title, c.number, c.volume, c.isRead, c.lastPageRead, c.readAtEpochMs, c.locator, c.format.name, c.pageCount, c.bookmarked)
@@ -139,6 +140,9 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                             readerProfile = existing.readerProfile ?: b.readerProfile,
                             chapterPrefs = existing.chapterPrefs ?: b.chapterPrefs,
                             adult = existing.adult ?: b.adult,
+                            score = existing.score.takeIf { it > 0 } ?: b.score,
+                            startedOn = existing.startedOn ?: b.startedOn,
+                            finishedOn = existing.finishedOn ?: b.finishedOn,
                             revision = null, // la copia puede traer capítulos que el servidor ya no tiene: que se vuelvan a mirar
                         ),
                     )
@@ -151,6 +155,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                             readingMode = enumOrNull<ReadingMode>(b.readingMode), addedAtEpochMs = b.addedAtEpochMs,
                             lastReadAtEpochMs = b.lastReadAtEpochMs, notes = b.notes,
                             readerProfile = b.readerProfile, chapterPrefs = b.chapterPrefs, adult = b.adult, inLibrary = b.inLibrary,
+                            score = b.score, startedOn = b.startedOn, finishedOn = b.finishedOn,
                         ),
                     )
                 }
@@ -271,6 +276,9 @@ data class BSeries(
     val chapterPrefs: String? = null,
     val adult: Boolean? = null,
     val inLibrary: Boolean = true,
+    val score: Int = 0,
+    val startedOn: String? = null,
+    val finishedOn: String? = null,
     val categories: List<String> = emptyList(),
     val chapters: List<BChapter> = emptyList(),
     val annotations: List<BAnnotation> = emptyList(),

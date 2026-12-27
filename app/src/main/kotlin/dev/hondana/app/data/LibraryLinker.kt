@@ -8,6 +8,7 @@ import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.tracker.anilist.Catalog
 import dev.hondana.tracker.anilist.CatalogEntry
+import dev.hondana.tracker.mangaupdates.MangaUpdatesTracker
 import dev.hondana.tracker.mal.malIdFromUrl
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -51,7 +52,14 @@ class LibraryLinker(
     /** Trae del servidor la ficha (con sus enlaces) y los capítulos leídos de una serie. */
     private val load: suspend (seriesId: Long) -> Unit,
 ) {
-    private class Pending(val series: SeriesEntity, val missing: List<String>, val aniListId: Long?, val malId: Long?) {
+    private data class Pending(
+        val series: SeriesEntity,
+        val missing: List<String>,
+        val aniListId: Long?,
+        val malId: Long?,
+        /** Solo si el servidor trae su enlace: por el título no se busca, que admite dos búsquedas por segundo. */
+        val mangaUpdatesId: Long?,
+    ) {
         val known get() = aniListId != null || malId != null
     }
 
@@ -60,7 +68,7 @@ class LibraryLinker(
         val loggedIn = tracks.loggedIn()
         val links = db.trackLinkDao().all().groupBy { it.seriesId }
         val incomplete = db.seriesDao().library().filter { s -> links[s.id].orEmpty().count { it.tracker in loggedIn } < loggedIn.size }
-        val pending = loaded(incomplete, onProgress).map { pending(it, links[it.id].orEmpty(), loggedIn) }
+        val pending = checked(loaded(incomplete, onProgress).map { pending(it, links[it.id].orEmpty(), loggedIn) })
 
         val byAniList = catalog.byAniListIds(pending.mapNotNull { it.aniListId }).associateBy { it.aniListId }
         val byMal = catalog.byMalIds(pending.filter { it.aniListId == null }.mapNotNull { it.malId }).associateBy { it.malId }
@@ -69,6 +77,19 @@ class LibraryLinker(
             if (p.known) p.exact(p.aniListId?.let(byAniList::get) ?: p.malId?.let(byMal::get))
             else p.byTitle(byTitle[p.series.title].orEmpty())
         }.sortedBy { comparable(it.series.title) }
+    }
+
+    /** El enlace a MangaUpdates de una novela suele llevar a su manga, y allí son dos obras: se mira de qué es, de pocos en pocos. */
+    private suspend fun checked(pending: List<Pending>): List<Pending> = coroutineScope {
+        pending.chunked(PARALLEL).flatMap { group ->
+            group.map { p ->
+                async {
+                    val id = p.mangaUpdatesId?.takeIf { TrackRepository.MANGAUPDATES in p.missing } ?: return@async p.copy(mangaUpdatesId = null)
+                    val found = tracks.lookup(TrackRepository.MANGAUPDATES, id)
+                    p.copy(mangaUpdatesId = id.takeIf { found != null && (found.mediaType == NOVEL) == p.series.isNovel })
+                }
+            }.awaitAll()
+        }
     }
 
     /** Las que nunca se han abierto no tienen aún ni enlaces ni capítulos: se piden antes, de pocas en pocas. */
@@ -94,6 +115,7 @@ class LibraryLinker(
             missing = loggedIn - linked.keys,
             aniListId = linked[TrackRepository.ANILIST] ?: urls.firstNotNullOfOrNull(AniListLoginCoordinator::idFromUrl),
             malId = linked[TrackRepository.MAL] ?: urls.firstNotNullOfOrNull(::malIdFromUrl),
+            mangaUpdatesId = urls.firstNotNullOfOrNull(MangaUpdatesTracker::idFromUrl),
         )
     }
 
@@ -104,7 +126,7 @@ class LibraryLinker(
     }
 
     private fun Pending.byTitle(results: List<CatalogEntry>): LinkProposal {
-        val (found, match) = bestMatch(series, results) ?: return LinkProposal(series, LinkProposal.Match.NONE)
+        val (found, match) = bestMatch(series, results) ?: return proposal(LinkProposal.Match.EXACT, null, null, null)
         return proposal(match, found, found.aniListId, found.malId)
     }
 
@@ -112,6 +134,7 @@ class LibraryLinker(
         val ids = buildMap {
             if (malId != null) put(TrackRepository.MAL, malId)
             if (aniListId != null) put(TrackRepository.ANILIST, aniListId)
+            if (mangaUpdatesId != null) put(TrackRepository.MANGAUPDATES, mangaUpdatesId)
         }.filterKeys { it in missing }
         return if (ids.isEmpty()) LinkProposal(series, LinkProposal.Match.NONE) else LinkProposal(series, match, ids, found)
     }
@@ -133,6 +156,7 @@ class LibraryLinker(
 
     companion object {
         private const val PARALLEL = 4
+        private const val NOVEL = "novel"
 
         private val SeriesEntity.isNovel get() = kind == MediaKind.LIGHT_NOVEL
 
