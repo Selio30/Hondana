@@ -205,6 +205,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 ### 4.3d Seguimiento propio
 
 - `OwnTracking`: estado, nota y fechas de cada serie, sin ninguna cuenta. El estado es el de siempre (`series.readingStatus`), para no tener dos que se contradigan. En la ficha es la fila «Hondana», y está siempre.
+- **El avance es lo marcado en la app**: no hay otro número guardado. Se corrige como en los servicios (`SeriesRepository.setProgress` marca o desmarca hasta ahí, y eso va al servidor). «Por leer» lo deja a 0 y quita las fechas, avisando antes de cuántos capítulos se desmarcan. Los servicios vinculados no bajan solos.
 - **Avanza solo al leer**, con la misma regla que los servicios: nunca deshace lo elegido a mano. Se completa si la obra ha terminado y no falta nada por leer; estar al día de una que sigue saliendo no cuenta.
 - **Fechas**: solo se ponen si de verdad se empieza o se termina ahora. Lo que ya iba empezado, o lo que se marca de golpe, se queda sin fecha, y se puede poner a mano.
 - En incógnito no se apunta nada.
@@ -238,6 +239,7 @@ Servicio propio del homelab que guarda lo que se lee en Hondana, con su historia
 - **Al conectarlo** se envía todo lo leído hasta entonces, que queda como un solo apunte: no se sabe cuándo se leyó cada cosa.
 - **Nada se borra** al quitar una serie de la app. De un capítulo a medias se guarda lo último de cada día.
 - **Clave** única para la app (`Authorization: Bearer`) y el navegador, donde se ven las series y el historial y se exporta todo a JSON o CSV. Tras cinco intentos malos se bloquea esa dirección una hora.
+- **La web es una estantería**: las portadas de pie en baldas, como los libros del icono, con el violeta del seguimiento propio. Sin librerías, y el estado que no se haya elegido se deduce de lo leído. Las portadas son los archivos de Kavita (`REGISTRO_PORTADAS`, solo lectura): sin claves ni peticiones; si una serie no tiene la suya, sale su inicial.
 - `ejemplo.json` lo comprueban las pruebas de los dos lados: si uno cambia lo que espera del otro, falla.
 
 ## 5. Descargas offline
