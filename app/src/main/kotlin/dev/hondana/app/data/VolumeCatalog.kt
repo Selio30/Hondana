@@ -1,0 +1,190 @@
+package dev.hondana.app.data
+
+import dev.hondana.core.database.ChapterEntity
+import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.database.SeriesVolumesEntity
+import dev.hondana.core.model.runCatchingCancellable
+import dev.hondana.tracker.mal.malIdFromUrl
+import java.io.IOException
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+/** Los tomos de una obra: la portada de cada uno y a cuál pertenece cada capítulo, hasta donde se sepa. */
+@Serializable
+data class WorkVolumes(
+    /** Tomo → dirección de su portada. */
+    val covers: Map<Int, String> = emptyMap(),
+    /** De qué tomo es cada capítulo, por orden. */
+    val chapters: List<Place> = emptyList(),
+    /** El último capítulo publicado que se conoce, aunque aún no esté en ningún tomo. */
+    val last: Float = 0f,
+) {
+    @Serializable
+    data class Place(val chapter: Float, val volume: Int)
+
+    /** La portada del tomo en el que está [chapter]. [inLibrary]: el último capítulo que hay en la biblioteca. */
+    fun coverFor(chapter: Float, inLibrary: Float): String? {
+        val volume = volumeOf(chapter, inLibrary) ?: return null
+        return covers.filterKeys { it <= volume }.maxByOrNull { it.key }?.value
+    }
+
+    /**
+     * El tomo en el que está [chapter]. De muchas obras solo se sabe el de algunos capítulos: los demás se reparten por igual entre los
+     * conocidos, así que puede bailar en un tomo.
+     */
+    fun volumeOf(chapter: Float, inLibrary: Float): Int? {
+        val top = covers.keys.maxOrNull() ?: return null
+        val before = chapters.lastOrNull { it.chapter <= chapter }
+        val after = chapters.firstOrNull { it.chapter >= chapter }
+        if (before != null && (before.chapter == chapter || before.volume == after?.volume)) return before.volume
+        val end = maxOf(last, inLibrary, chapter)
+        // Un capítulo ocupa del anterior a él, y un tomo, de medio antes a medio después de su número.
+        val (x0, y0) = if (before != null) before.chapter - HALF to before.volume.toFloat() else 0f to HALF
+        val (x1, y1) = if (after != null) after.chapter - HALF to after.volume.toFloat() else end to top + HALF
+        val from = before?.volume ?: 1
+        val guess = if (x1 > x0) (y0 + (y1 - y0) * (chapter - HALF - x0) / (x1 - x0)).roundToInt() else from
+        return guess.coerceIn(from, maxOf(from, after?.volume ?: top))
+    }
+}
+
+private const val HALF = 0.5f
+
+/**
+ * Quita los que no cuadran: al avanzar de capítulo no se puede bajar de tomo, y en MangaDex hay alguno mal puesto. De todos, se queda con la
+ * serie más larga que nunca baja.
+ */
+internal fun List<WorkVolumes.Place>.consistent(): List<WorkVolumes.Place> {
+    val ends = ArrayList<Int>() // en cuál acaba la mejor serie de cada longitud
+    val before = IntArray(size)
+    for (i in indices) {
+        val at = ends.indexOfFirst { this[it].volume > this[i].volume }.let { if (it < 0) ends.size else it }
+        before[i] = if (at > 0) ends[at - 1] else -1
+        if (at == ends.size) ends += i else ends[at] = i
+    }
+    return generateSequence(ends.lastOrNull()) { before[it].takeIf { p -> p >= 0 } }.map { this[it] }.toList().asReversed()
+}
+
+/**
+ * De qué tomo es cada capítulo y la portada de cada tomo, para las series que en el servidor van por capítulos sueltos ([VolumeCovers]). Lo
+ * dice MangaDex, sin cuenta. Solo de lo que se está leyendo, y se vuelve a mirar cada día por si ha salido otro tomo.
+ */
+class VolumeCatalog(private val db: HondanaDatabase, private val covers: VolumeCovers, private val mangaDex: MangaDex, private val now: () -> Long = System::currentTimeMillis) {
+
+    suspend fun update(series: List<SeriesEntity>) {
+        for (s in series) {
+            val saved = db.seriesVolumesDao().get(s.id)
+            if (saved != null && now() - saved.checkedAtEpochMs < EVERY_MS) continue
+            if (VolumeCovers.looseChapter(db.chapterDao().forSeries(s.id)) == null) continue
+            val urls = s.externalLinks.lines()
+            val links = db.trackLinkDao().forSeries(s.id).associate { it.tracker to it.remoteId }
+            val found = runCatchingCancellable {
+                mangaDex.volumes(
+                    title = s.title,
+                    aniListId = links[TrackRepository.ANILIST] ?: urls.firstNotNullOfOrNull(AniListLoginCoordinator::idFromUrl),
+                    malId = links[TrackRepository.MAL] ?: urls.firstNotNullOfOrNull(::malIdFromUrl),
+                    id = urls.firstNotNullOfOrNull(MangaDex::idFromUrl),
+                )
+            }.getOrElse { if (it.isServerDown()) return else continue }
+            // Si ahora no sale nada se queda lo que hubiera.
+            db.seriesVolumesDao().save(SeriesVolumesEntity(s.id, found?.let { JSON.encodeToString(WorkVolumes.serializer(), it) } ?: saved?.volumes ?: "{}", now()))
+            covers.refresh(s.id)
+        }
+    }
+
+    companion object {
+        private const val EVERY_MS = 24 * 60 * 60_000L
+        private val JSON = Json { ignoreUnknownKeys = true }
+
+        fun read(saved: SeriesVolumesEntity): WorkVolumes = runCatching { JSON.decodeFromString(WorkVolumes.serializer(), saved.volumes) }.getOrDefault(WorkVolumes())
+    }
+}
+
+/** Lo que hace falta de la API de MangaDex (https://api.mangadex.org), que admite cinco peticiones por segundo. */
+class MangaDex(private val http: OkHttpClient, private val userAgent: String, private val baseUrl: String = "https://api.mangadex.org", private val waitMs: Long = 250) {
+
+    /** Los tomos de la obra, o null si no se encuentra. Se busca por el título, pero solo vale si es la misma ficha de AniList o MyAnimeList. */
+    suspend fun volumes(title: String, aniListId: Long?, malId: Long?, id: String?): WorkVolumes? {
+        val work = find(title, aniListId, malId, id) ?: return null
+        val workId = work.text("id") ?: return null
+        val language = work.child("attributes")?.text("originalLanguage")
+        val covers = covers(workId, language).ifEmpty { covers(workId, null) }
+        if (covers.isEmpty()) return null
+        val aggregate = (get("manga/$workId/aggregate") as? JsonObject)?.get("volumes").values()
+        val places = aggregate.flatMap { volume -> volume["chapters"].values().mapNotNull { c -> c.text("chapter")?.toFloatOrNull()?.let { it to volume.text("volume")?.toIntOrNull() } } }
+        return WorkVolumes(
+            covers = covers,
+            chapters = places.mapNotNull { (chapter, volume) -> volume?.takeIf { it > 0 }?.let { WorkVolumes.Place(chapter, it) } }.distinctBy { it.chapter }.sortedBy { it.chapter }.consistent(),
+            last = places.maxOfOrNull { it.first } ?: 0f,
+        )
+    }
+
+    private suspend fun find(title: String, aniListId: Long?, malId: Long?, id: String?): JsonObject? {
+        fun JsonObject.link(site: String) = child("attributes")?.child("links")?.text(site)
+        if (aniListId != null || malId != null) {
+            val found = get("manga", "title" to title.replace(SIGNS, " ").take(MAX_TITLE), "limit" to "20", *RATINGS)
+            (found as? JsonObject)?.get("data").values()
+                .firstOrNull { aniListId != null && it.link("al") == "$aniListId" || malId != null && it.link("mal") == "$malId" }?.let { return it }
+        }
+        val work = id?.let { get("manga/$it") as? JsonObject }?.child("data") ?: return null
+        // El enlace lo pone Komf, que a veces se equivoca de obra.
+        return work.takeIf { aniListId == null || it.link("al").let { al -> al == null || al == "$aniListId" } }
+    }
+
+    private suspend fun covers(workId: String, language: String?): Map<Int, String> {
+        val all = ArrayList<JsonObject>()
+        do {
+            val page = get("cover", "manga[]" to workId, "limit" to "$PAGE", "offset" to "${all.size}", *listOfNotNull(language?.let { "locales[]" to it }).toTypedArray()) as? JsonObject
+            val items = page?.get("data").values()
+            all += items
+        } while (items.size == PAGE)
+        // De un tomo puede haber varias, de otras ediciones: la primera que se subió.
+        return all.mapNotNull { it.child("attributes") }.sortedBy { it.text("createdAt") }.mapNotNull { a ->
+            val volume = a.text("volume")?.toIntOrNull()?.takeIf { it > 0 }
+            val file = a.text("fileName")
+            if (volume != null && file != null) volume to "$IMAGES/$workId/$file.512.jpg" else null
+        }.distinctBy { it.first }.sortedBy { it.first }.toMap()
+    }
+
+    private suspend fun get(path: String, vararg params: Pair<String, String>): JsonElement? = withContext(Dispatchers.IO) {
+        delay(waitMs)
+        val url = "$baseUrl/$path".toHttpUrl().newBuilder().apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
+        http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).build()).execute().use { response ->
+            if (response.code == 404) return@withContext null
+            if (!response.isSuccessful) throw IOException("MangaDex: HTTP ${response.code}")
+            Json.parseToJsonElement(response.body.string())
+        }
+    }
+
+    companion object {
+        private const val IMAGES = "https://uploads.mangadex.org/covers"
+        private const val PAGE = 100
+        private const val MAX_TITLE = 80
+        private val SIGNS = Regex("[~:!?,]")
+        private val RATINGS = listOf("safe", "suggestive", "erotica", "pornographic").map { "contentRating[]" to it }.toTypedArray()
+
+        fun idFromUrl(url: String): String? = Regex("""mangadex\.org/title/([0-9a-f-]{36})""").find(url)?.groupValues?.get(1)
+
+        private fun JsonObject.child(name: String) = get(name) as? JsonObject
+        private fun JsonObject.text(name: String) = (get(name) as? JsonPrimitive)?.contentOrNull
+
+        /** Una lista, o un objeto cuyas claves dan igual: vacío, MangaDex lo devuelve como lista. */
+        private fun JsonElement?.values(): List<JsonObject> = when (this) {
+            is JsonObject -> values.filterIsInstance<JsonObject>()
+            is JsonArray -> filterIsInstance<JsonObject>()
+            else -> emptyList()
+        }
+    }
+}

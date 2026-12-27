@@ -46,6 +46,7 @@ class LibraryUpdates(
     private val settings: SettingsRepository,
     private val series: SeriesRepository,
     private val downloads: DownloadRepository? = null,
+    private val covers: CoverUpdates? = null,
 ) {
     /** [downloading]: los capítulos nuevos ya se están descargando solos. */
     data class Outcome(val newChapters: List<NewChapters>, val errors: Int, val checked: Int, val downloading: Boolean = false)
@@ -143,6 +144,7 @@ class LibraryUpdates(
                 }
             }
         }.awaitAll()
+        runCatchingCancellable { covers?.update() }
         val hidden = HiddenSeries(db, settings).ids.first() // se buscan y se descargan igual, pero no se avisa
         val fresh = targets.zip(results).mapNotNull { (s, r) -> r.getOrNull()?.takeIf { it.isNotEmpty() && s.id !in hidden }?.let { NewChapters(s, it) } }
         Outcome(fresh, results.count { it.isFailure }, targets.size, downloading = autoDownload)

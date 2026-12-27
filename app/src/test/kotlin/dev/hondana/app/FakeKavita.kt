@@ -3,6 +3,7 @@ package dev.hondana.app
 import java.io.File
 import java.io.IOException
 import java.net.UnknownHostException
+import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.serialization.json.Json
@@ -15,6 +16,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -73,6 +75,9 @@ class FakeKavita : Interceptor {
     /** La fecha de los archivos: cambia si se sustituyen. */
     @Volatile var fileDate = "Tue, 01 Dec 2026 22:27:10 GMT"
 
+    /** La fecha de las portadas; cambia si se cambian. Sin ella, no la dice. */
+    @Volatile var coverDate: Date? = null
+
     /** El progreso recibido: capítulo y páginas leídas. */
     val sent = CopyOnWriteArrayList<Pair<Int, Int>>()
 
@@ -91,6 +96,11 @@ class FakeKavita : Interceptor {
         // La respuesta se prepara antes de tardar: así llega con lo que había al pedirla.
         val code = status(path, request)
         if (code == 200 && path == "Download/chapter") return download(request).also { before(path) }
+        if (code == 200 && path.startsWith("Image/")) coverDate?.let { date ->
+            val headers = Headers.Builder().set("Last-Modified", date).build()
+            val same = request.header("If-Modified-Since") == headers["Last-Modified"]
+            return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(if (same) 304 else 200).message("-").headers(headers).body("".toResponseBody()).build()
+        }
         val body = if (code == 200) answer(path, request) else "{}".toResponseBody(JSON)
         before(path)
         return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message(if (code == 200) "OK" else "Error").body(body).build()

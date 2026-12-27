@@ -301,7 +301,8 @@ class SuwayomiSource(
         key = RemoteKey(this@SuwayomiSource.id, id.toString()),
         title = title,
         kind = MediaKind.MANGA,
-        coverUrl = thumbnailUrl?.let(::absolute),
+        // Con la fecha de la imagen detrás: la dirección es la misma aunque la fuente cambie la portada.
+        coverUrl = thumbnailUrl?.let { absolute(it) + (thumbnailUrlLastFetched?.let { at -> "#$at" } ?: "") },
         summary = description?.withoutHtml()?.ifEmpty { null },
         authors = listOfNotNull(author, artist).distinct(),
         genres = genre,
