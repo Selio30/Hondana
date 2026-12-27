@@ -6,7 +6,6 @@ import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.runCatchingCancellable
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -72,20 +71,7 @@ class BookRepository(
         val tmp = File(dir, "${target.name}.part")
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Error ${response.code} al descargar el libro")
-            val size = response.body.contentLength()
-            tmp.outputStream().use { out ->
-                val input = response.body.byteStream()
-                val buffer = ByteArray(64 * 1024)
-                var done = 0L
-                while (true) {
-                    ensureActive() // al pausar o cancelar se corta aquí
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    out.write(buffer, 0, read)
-                    done += read
-                    if (size > 0) onProgress(done.toFloat() / size)
-                }
-            }
+            tmp.outputStream().use { response.body.saveTo(it, onProgress = onProgress) }
         }
         unwrapEpub(tmp, target)
         target

@@ -7,13 +7,23 @@ import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.ChapterFormat
+import dev.hondana.core.model.PageRef
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.ResponseBody
+import java.io.EOFException
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.io.OutputStream
+import java.util.Date
+import java.util.zip.ZipException
+import java.util.zip.ZipFile
 
 /**
  * Baja un capítulo al móvil, a `Descargas/{servidor}/{serie}/{capítulo}` de [HondanaFolder].
@@ -21,7 +31,9 @@ import java.io.IOException
  * - Manga: cada página como imagen en una carpeta por capítulo (`0001.jpg`, `0002.png`…).
  * - Novela ligera: el EPUB original de Kavita.
  *
- * Mientras se baja lleva `.part`: si se corta, la próxima vez solo se piden las páginas que faltan.
+ * Un capítulo de manga se pide entero, en un solo archivo, y se saca aquí ([downloadArchive]). Si el servidor no lo da así, página a página.
+ *
+ * Mientras se baja lleva `.part`: si se corta, la próxima vez solo se pide lo que falta.
  */
 class ChapterDownloader(
     private val folder: HondanaFolder,
@@ -72,7 +84,7 @@ class ChapterDownloader(
                 val cached = books.file(series, chapter, onProgress)
                 target.parentFile?.mkdirs()
                 cached.copyTo(tmp, overwrite = true)
-            } else {
+            } else if (!downloadArchive(series, chapter, tmp, onProgress)) {
                 downloadPages(series, chapter, tmp, onProgress)
             }
             target.deleteRecursively()
@@ -80,6 +92,67 @@ class ChapterDownloader(
             books.evict(chapter)
         }
         db.chapterDao().setDownloadedPath(chapter.id, target.path)
+    }
+
+    /**
+     * El capítulo en un solo archivo (un CBZ), en vez de una petición por página. Devuelve false, sin dejar nada, si hay que pedirlo página
+     * a página: el servidor no lo da así, el usuario no tiene permiso para descargar o el archivo no cuadra.
+     */
+    private suspend fun downloadArchive(series: SeriesEntity, chapter: ChapterEntity, dir: File, onProgress: (Float) -> Unit): Boolean {
+        val archive = File(dir, ARCHIVE)
+        if (!archive.exists() && localPages(dir).isNotEmpty()) return false // se empezó página a página: se sigue con las que faltan
+        val pages = chapter.pageCount ?: 0
+        val ref = if (chapter.format == ChapterFormat.IMAGES && pages > 0) sources.await(series.sourceId)?.getDownload(chapter.toModel(series)) else null
+        dir.mkdirs()
+        val done = ref != null && fetchArchive(ref, archive, onProgress) && extractPages(archive, dir, pages)
+        if (done) archive.delete() else dir.listFiles()?.forEach { it.delete() }
+        return done
+    }
+
+    /** Si ya hay una parte se pide el resto, siempre que en el servidor siga siendo el mismo archivo: su fecha se guarda en la del nuestro. */
+    private suspend fun fetchArchive(ref: PageRef, file: File, onProgress: (Float) -> Unit): Boolean {
+        val have = file.length()
+        val headers = Headers.Builder().apply {
+            ref.headers.forEach { (k, v) -> set(k, v) }
+            set("Accept-Encoding", "identity") // comprimido, los bytes que ya se tienen no serían los que cuenta el servidor
+            if (have > 0) set("Range", "bytes=$have-").set("If-Range", Date(file.lastModified()))
+        }.build()
+        http.newCall(Request.Builder().url(ref.url).headers(headers).build()).execute().use { response ->
+            when {
+                response.code == ALREADY_WHOLE -> return true
+                response.code in SERVER_DOWN -> throw IOException("HTTP ${response.code} al descargar el capítulo")
+                !response.isSuccessful -> return false
+            }
+            val already = if (response.code == PARTIAL_CONTENT) have else 0
+            try {
+                FileOutputStream(file, already > 0).use { response.body.saveTo(it, already, onProgress) }
+            } finally {
+                response.headers.getDate("Last-Modified")?.let { file.setLastModified(it.time) }
+            }
+            return true
+        }
+    }
+
+    /** Saca las páginas con los nombres de siempre. Devuelve false si no es un ZIP o no están justo las que dice el servidor. */
+    private suspend fun extractPages(archive: File, dir: File, expected: Int): Boolean {
+        try {
+            ZipFile(archive).use { zip ->
+                val pages = zip.entries().asSequence().filter { !it.isDirectory && LocalLibrary.isImage(it.name) && !it.name.startsWith("__MACOSX") }.toList()
+                // Repartidas en carpetas, el orden que les da Kavita puede no ser este.
+                if (pages.size != expected || pages.distinctBy { it.name.substringBeforeLast('/', "") }.size > 1) return false
+                pages.sortedWith { a, b -> LocalLibrary.naturalCompare(a.name, b.name) }.forEachIndexed { i, page ->
+                    currentCoroutineContext().ensureActive()
+                    val unfinished = File(dir, UNFINISHED_PAGE + i)
+                    zip.getInputStream(page).use { input -> unfinished.outputStream().use { input.copyTo(it) } }
+                    keepPage(unfinished, dir, i, page.name.substringAfterLast('.'))
+                }
+            }
+            return true
+        } catch (_: ZipException) {
+            return false
+        } catch (_: EOFException) { // una página dañada: reintentarlo daría lo mismo
+            return false
+        }
     }
 
     private suspend fun downloadPages(series: SeriesEntity, chapter: ChapterEntity, dir: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
@@ -109,10 +182,12 @@ class ChapterDownloader(
             val body = response.body
             val unfinished = File(dir, UNFINISHED_PAGE + index)
             unfinished.outputStream().use { body.byteStream().copyTo(it) }
-            if (!unfinished.renameTo(File(dir, "${pageName(index)}.${extensionFor(body.contentType()?.subtype)}"))) {
-                throw IOException("No se pudo guardar la página ${index + 1}")
-            }
+            keepPage(unfinished, dir, index, body.contentType()?.subtype)
         }
+    }
+
+    private fun keepPage(unfinished: File, dir: File, index: Int, type: String?) {
+        if (!unfinished.renameTo(File(dir, "${pageName(index)}.${extensionFor(type)}"))) throw IOException("No se pudo guardar la página ${index + 1}")
     }
 
     /**
@@ -172,5 +247,29 @@ class ChapterDownloader(
     private companion object {
         const val PARTIAL = ".part"
         const val UNFINISHED_PAGE = "tmp-"
+
+        /** El capítulo entero, dentro de su carpeta `.part`, hasta que se sacan las páginas. */
+        const val ARCHIVE = "capitulo.zip"
+        const val PARTIAL_CONTENT = 206
+
+        /** Se pide lo que sigue al final: ya estaba entero. */
+        const val ALREADY_WHOLE = 416
+        val SERVER_DOWN = 502..504
+    }
+}
+
+/** Guarda lo que llega, según llega; al pausar o cancelar se corta aquí. [already]: lo que ya se tenía. [onProgress]: de 0 a 1, si se sabe cuánto ocupa. */
+internal suspend fun ResponseBody.saveTo(out: OutputStream, already: Long = 0, onProgress: (Float) -> Unit) {
+    val size = contentLength()
+    val input = byteStream()
+    val buffer = ByteArray(64 * 1024)
+    var done = already
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        val read = input.read(buffer)
+        if (read < 0) break
+        out.write(buffer, 0, read)
+        done += read
+        if (size > 0) onProgress(done.toFloat() / (already + size))
     }
 }
