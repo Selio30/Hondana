@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 internal object Queries {
     private const val MANGA_FIELDS = """
-        id title thumbnailUrl description author artist genre status unreadCount realUrl
+        id title thumbnailUrl thumbnailUrlLastFetched description author artist genre status unreadCount realUrl
     """
 
     val CATEGORIES = """
@@ -123,6 +123,8 @@ internal data class SuwayomiMangaDto(
     val id: Int,
     val title: String,
     val thumbnailUrl: String? = null,
+    /** Cuándo trajo la imagen de la fuente, en segundos. */
+    val thumbnailUrlLastFetched: String? = null,
     val description: String? = null,
     val author: String? = null,
     val artist: String? = null,

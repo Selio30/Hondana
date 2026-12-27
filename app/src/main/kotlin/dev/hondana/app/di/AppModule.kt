@@ -41,6 +41,13 @@ import dev.hondana.app.data.MalLoginCoordinator
 import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.SourceManager
 import dev.hondana.app.data.VolumeCovers
+import dev.hondana.app.data.CoverUpdates
+import dev.hondana.app.data.MangaDex
+import dev.hondana.app.data.VolumeCatalog
+import coil3.SingletonImageLoader
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import dev.hondana.app.ui.library.LibraryViewModel
 import dev.hondana.app.ui.reader.BookReaderViewModel
 import dev.hondana.app.ui.reader.ReaderViewModel
@@ -83,6 +90,10 @@ import dev.hondana.tracker.mangaupdates.MangaUpdatesTokenStore
 import dev.hondana.tracker.mangaupdates.MangaUpdatesTracker
 
 const val MAL_REDIRECT_URI = "hondana://mal-auth"
+private const val USER_AGENT = "Hondana/${BuildConfig.VERSION_NAME} (Android)"
+
+/** Para guardar una portada en el móvil no hace falta abrirla a su tamaño. */
+private const val PRELOAD_PX = 64
 
 val appModule = module {
     single { HttpClients.base(debug = BuildConfig.DEBUG) }
@@ -98,17 +109,25 @@ val appModule = module {
     single<SyncScheduler> { SyncJobs(androidContext()) }
     single { ProgressSync(get(), get(), get(), get()) }
     single { VolumeCovers(get(), get()) }
+    single { VolumeCatalog(get(), get(), MangaDex(get(), userAgent = USER_AGENT)) }
+    single {
+        val context = androidContext()
+        CoverUpdates(get(), get(), get(), get(), get(), load = { url ->
+            val request = ImageRequest.Builder(context).data(url).size(PRELOAD_PX).memoryCachePolicy(CachePolicy.DISABLED).build()
+            SingletonImageLoader.get(context).execute(request) is SuccessResult
+        })
+    }
     single { Registry(get(), get(), get()) }
     single { OwnTracking(get(), get(), get()) }
     single { ProgressRepository(get(), get(), get(), get(), get(), get()) }
-    single { LibraryRepository(get(), get(), get(), get()) }
+    single { LibraryRepository(get(), get(), get(), get(), get()) }
     single { HiddenSeries(get(), get()) }
-    single { SeriesRepository(get(), get(), get(), get(), get()) }
+    single { SeriesRepository(get(), get(), get(), get(), get(), get()) }
     single { BookRepository(androidContext(), get(), get()) }
     single { Caches(androidContext(), get()) }
     single { LocalLibrary(androidContext(), get(), get(), get()) }
     single { Covers(androidContext(), get()) }
-    single { LibraryUpdates(androidContext(), get(), get(), get(), get()) }
+    single { LibraryUpdates(androidContext(), get(), get(), get(), get(), get()) }
     single { LocalFolder(androidContext(), get()) }
     single { ReadingTracker(get<HondanaDatabase>().readingLogDao(), get()) }
     single { Backup(androidContext(), get(), get()) }
@@ -145,7 +164,7 @@ val appModule = module {
     single { AniListTracker(get(), get()) }
     single { AniListLoginCoordinator(get(), get()) }
     single<MangaUpdatesTokenStore> { DataStoreMangaUpdatesTokenStore(androidContext(), get()) }
-    single { MangaUpdatesTracker(get(), get(), userAgent = "Hondana/${BuildConfig.VERSION_NAME} (Android)") }
+    single { MangaUpdatesTracker(get(), get(), userAgent = USER_AGENT) }
     single { TrackRepository(get(), listOf(get<MalTracker>(), get<AniListTracker>(), get<MangaUpdatesTracker>())) }
     single<Catalog> { AniListCatalog(get()) }
     single { LibraryLinker(get(), get(), get(), load = get<SeriesRepository>()::refresh) }

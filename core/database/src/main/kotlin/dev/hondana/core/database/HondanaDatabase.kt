@@ -73,6 +73,9 @@ data class SeriesEntity(
 /** Portada a mostrar: la elegida por el usuario, la del volumen que se está leyendo o la de la serie. */
 val SeriesEntity.cover: String? get() = customCover ?: volumeCover ?: coverUrl
 
+/** La misma portada, con la versión que ya se sabía (lo que va detrás de «#»), que el servidor no dice. */
+fun String?.keepingVersion(known: String?): String? = if (this != null && '#' !in this && known?.substringBefore('#') == this) known else this
+
 @Entity(
     tableName = "chapter",
     indices = [Index(value = ["sourceId", "remoteId"], unique = true), Index("seriesId")],
@@ -179,7 +182,22 @@ data class TrackLinkEntity(
     @ColumnInfo(defaultValue = "") val title: String = "",
     val totalChapters: Int? = null,
     val totalVolumes: Int? = null,
+    /** Si el seguimiento propio ya ha cogido lo que dice: a partir de ahí solo coge lo que cambie. */
+    @ColumnInfo(defaultValue = "0") val adopted: Boolean = false,
 )
+
+/** Los tomos de una serie que va por capítulos sueltos: sus portadas y qué capítulos llevan, en JSON. Vacío si no se han encontrado. */
+@Entity(tableName = "series_volumes")
+data class SeriesVolumesEntity(@PrimaryKey val seriesId: Long, val volumes: String, val checkedAtEpochMs: Long)
+
+@Dao
+interface SeriesVolumesDao {
+    @Query("SELECT * FROM series_volumes WHERE seriesId = :seriesId")
+    suspend fun get(seriesId: Long): SeriesVolumesEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(volumes: SeriesVolumesEntity)
+}
 
 data class SeriesWithUnread(
     @Embedded val series: SeriesEntity,
@@ -340,6 +358,19 @@ abstract class SeriesDao {
     @Query("UPDATE series SET volumeCover = :url WHERE id = :id AND volumeCover IS NOT :url")
     abstract suspend fun setVolumeCover(id: Long, url: String?)
 
+    /** Ha cambiado la imagen de una portada: su dirección pasa a llevar la versión nueva. */
+    @Transaction
+    open suspend fun replaceCover(old: String, new: String) {
+        replaceSeriesCover(old, new)
+        replaceVolumeCover(old, new)
+    }
+
+    @Query("UPDATE series SET coverUrl = :new WHERE coverUrl = :old")
+    abstract suspend fun replaceSeriesCover(old: String, new: String)
+
+    @Query("UPDATE series SET volumeCover = :new WHERE volumeCover = :old")
+    abstract suspend fun replaceVolumeCover(old: String, new: String)
+
     /**
      * Sincroniza la biblioteca remota de una fuente: inserta nuevas, actualiza las existentes
      * (conservando datos locales como el modo de lectura) y saca de la biblioteca las que ya no están.
@@ -358,7 +389,7 @@ abstract class SeriesDao {
                     local.copy(
                         title = r.title,
                         kind = r.kind,
-                        coverUrl = r.coverUrl,
+                        coverUrl = r.coverUrl.keepingVersion(local.coverUrl),
                         summary = r.summary ?: local.summary,
                         remoteUnread = r.remoteUnread ?: local.remoteUnread,
                         inLibrary = true,
@@ -784,9 +815,9 @@ abstract class ReadingLogDao {
     entities = [
         SeriesEntity::class, ChapterEntity::class, SyncQueueEntity::class, TrackLinkEntity::class,
         CategoryEntity::class, SeriesCategoryEntity::class, AnnotationEntity::class, ReadingLogEntity::class,
-        DownloadQueueEntity::class, RegistryQueueEntity::class,
+        DownloadQueueEntity::class, RegistryQueueEntity::class, SeriesVolumesEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
     autoMigrations = [
         // v2: título y totales de la entrada del tracker, para mostrarlos sin conexión.
@@ -803,6 +834,8 @@ abstract class ReadingLogDao {
         AutoMigration(from = 6, to = 7),
         // v8: cómo estaba cada serie en el servidor, para no volver a pedir las que no cambian; nota y fechas propias, y cola del registro.
         AutoMigration(from = 7, to = 8),
+        // v9: los tomos de las series que van por capítulos, y si ya se ha cogido lo que dice cada servicio.
+        AutoMigration(from = 8, to = 9),
     ],
 )
 abstract class HondanaDatabase : RoomDatabase() {
@@ -815,4 +848,5 @@ abstract class HondanaDatabase : RoomDatabase() {
     abstract fun readingLogDao(): ReadingLogDao
     abstract fun downloadQueueDao(): DownloadQueueDao
     abstract fun registryQueueDao(): RegistryQueueDao
+    abstract fun seriesVolumesDao(): SeriesVolumesDao
 }

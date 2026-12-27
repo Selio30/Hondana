@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import dev.hondana.core.database.keepingVersion
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -27,6 +28,7 @@ class LibraryRepository(
     private val sources: SourceManager,
     private val settings: SettingsRepository,
     private val covers: VolumeCovers? = null,
+    private val coverUpdates: CoverUpdates? = null,
 ) {
     private val hidden = HiddenSeries(db, settings)
 
@@ -58,6 +60,7 @@ class LibraryRepository(
         }
         applySourceVisibility()
         covers?.refreshAll()
+        coverUpdates?.soon()
         return errors
     }
 
@@ -98,6 +101,7 @@ class SeriesRepository(
     private val progress: ProgressRepository,
     private val covers: VolumeCovers? = null,
     private val own: OwnTracking? = null,
+    private val coverUpdates: CoverUpdates? = null,
 ) {
     private val asked = ConcurrentHashMap<Long, Long>()
 
@@ -119,7 +123,7 @@ class SeriesRepository(
             current.copy(
                 title = detail.title,
                 kind = detail.kind,
-                coverUrl = detail.coverUrl ?: current.coverUrl,
+                coverUrl = detail.coverUrl.keepingVersion(current.coverUrl) ?: current.coverUrl,
                 summary = detail.summary,
                 authors = detail.authors.joinToString(", "),
                 genres = detail.genres.joinToString(", "),
@@ -136,6 +140,7 @@ class SeriesRepository(
         // Al final: si se corta antes, la próxima vez hay que volver a pedir los capítulos.
         db.seriesDao().setRevision(seriesId, detail.revision)
         covers?.refresh(seriesId)
+        coverUpdates?.soon(seriesId)
     }
 
     /** Cómo está ahora cada serie en su servidor. Las de uno que no contesta no salen. */
@@ -177,13 +182,14 @@ class SeriesRepository(
 
     suspend fun setReadingMode(seriesId: Long, mode: ReadingMode?) = db.seriesDao().setReadingMode(seriesId, mode)
 
-    suspend fun setRead(chapters: List<ChapterEntity>, read: Boolean) {
+    /** [dated]: si es uno solo, se ha leído ahora. */
+    suspend fun setRead(chapters: List<ChapterEntity>, read: Boolean, dated: Boolean = true) {
         // A la vez: si la ficha se actualizara entre una cosa y la otra, volvería a poner lo que aún dice el servidor.
         db.withTransaction {
             db.chapterDao().setRead(chapters.map { it.id }, read)
             progress.enqueue(chapters, read) { ch -> if (read) ch.pageCount ?: ch.lastPageRead else 0 }
         }
-        progress.marked(chapters, read)
+        progress.marked(chapters, read, dated)
         progress.schedule()
         chapters.mapTo(HashSet()) { it.seriesId }.forEach { covers?.refresh(it) }
     }
@@ -242,9 +248,9 @@ class ProgressRepository(
     }
 
     /** Se han marcado capítulos a mano: el seguimiento propio avanza, y al registro va todo, también lo que se desmarca. */
-    suspend fun marked(chapters: List<ChapterEntity>, read: Boolean) {
+    suspend fun marked(chapters: List<ChapterEntity>, read: Boolean, dated: Boolean = true) {
         val bySeries = chapters.groupBy({ it.seriesId }, { it.id })
-        if (read) bySeries.forEach { (seriesId, ids) -> own?.afterReading(seriesId, ids.toSet(), dated = ids.size == 1) }
+        if (read) bySeries.forEach { (seriesId, ids) -> own?.afterReading(seriesId, ids.toSet(), dated = dated && ids.size == 1) }
         registry?.mark(bySeries.keys)
     }
 
