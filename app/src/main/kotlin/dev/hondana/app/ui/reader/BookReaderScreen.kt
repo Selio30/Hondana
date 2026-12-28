@@ -66,7 +66,9 @@ import dev.hondana.app.ui.components.DeleteQuoteDialog
 import dev.hondana.app.ui.components.HondanaSheet
 import dev.hondana.core.database.AnnotationEntity
 import dev.hondana.core.database.ChapterEntity
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -653,7 +655,9 @@ internal fun BookNavigator(
                 nav.applyDecorations(emptyList(), SPEECH_GROUP)
             } else {
                 nav.applyDecorations(listOf(Decoration("speech", utterance, Decoration.Style.Highlight(tint = SPEECH_TINT))), SPEECH_GROUP)
-                nav.go(utterance, animated = false)
+                // Esa espera no se puede cancelar: al salir del libro o al girar el móvil se llega aquí con la página ya cerrada, y Readium fallaría.
+                currentCoroutineContext().ensureActive()
+                if (nav.view != null) nav.go(utterance, animated = false)
             }
         }
     }
