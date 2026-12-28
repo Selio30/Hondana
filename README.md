@@ -57,6 +57,7 @@
 - La portada viaja desde la biblioteca hasta la cabecera, que toma su color.
 - Avance y botón grande para **continuar por donde ibas**.
 - Favorito, estado y categorías, seguimiento, notas y, en las novelas, escuchar.
+- **Capítulos agrupados por tomos**, con la portada de cada uno y lo que llevas leído, aunque en el servidor estén sueltos. Se pueden seleccionar o descargar tomos enteros.
 - Capítulos con páginas, fecha y descarga; buscador, barra rápida en listas largas, marcadores, gestos al deslizar y selección múltiple.
 - Filtros y orden propios de cada serie, que también se pueden dejar como predeterminados.
 
