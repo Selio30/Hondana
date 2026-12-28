@@ -161,7 +161,7 @@ Necesita un buscador en tu servidor, que es un [servicio aparte](#servicios-opci
 | [Suwayomi-server](https://github.com/Suwayomi/Suwayomi-Server) | Manga desde sus extensiones y cola de descargas del servidor |
 | Archivos del móvil | EPUB, CBZ y PDF, sin ningún servidor |
 
-Hondana no trae contenido ni instala los servidores: se conecta a los que ya tengas. La interfaz está solo en español.
+Hondana no trae contenido: se conecta a los servidores que ya tengas. Si aún no tienes ninguno, [hondana-servidor](https://github.com/Selio30/hondana-servidor) los monta todos con Docker. La interfaz está solo en español.
 
 ## Puesta en marcha
 
@@ -193,14 +193,14 @@ La app mira en GitHub, como mucho una vez al día, si hay una versión nueva. Av
 
 ### Servicios opcionales
 
-Dos funciones dependen de servicios que hice para mi propio servidor y que **no están publicados**. Todo lo demás funciona sin ellos.
+Dos funciones dependen de servicios propios, que están en [hondana-servidor](https://github.com/Selio30/hondana-servidor) junto con Kavita y Suwayomi. Todo lo demás funciona sin ellos.
 
 | Servicio | Qué añade | Sin él |
 |----------|-----------|--------|
-| Buscador (`manga-add`) | Buscar series por título y pedirlas al servidor desde el botón **+** o al compartir con Hondana | Se añaden desde Kavita o Suwayomi, y la app las muestra igual |
-| Registro de lectura (`hondana-registro`) | Guardar en tu servidor el historial completo de lo que lees | El historial, las estadísticas y el seguimiento propio siguen en el móvil y en sus copias de seguridad |
+| [Buscador](https://github.com/Selio30/hondana-servidor/tree/main/buscador) (`manga-add`) | Buscar series por título y pedirlas al servidor desde el botón **+** o al compartir con Hondana | Se añaden desde Kavita o Suwayomi, y la app las muestra igual |
+| [Registro de lectura](https://github.com/Selio30/hondana-servidor/tree/main/registro) | Guardar en tu servidor el historial completo de lo que lees | El historial, las estadísticas y el seguimiento propio siguen en el móvil y en sus copias de seguridad |
 
-Si quieres hacer uno compatible, en la documentación está lo que la app espera del [buscador](docs/ARQUITECTURA.md#46-buscador-manga-add) y del [registro](docs/ARQUITECTURA.md#47-registro-de-lectura).
+Si prefieres hacer uno propio, en la documentación está lo que la app espera del [buscador](docs/ARQUITECTURA.md#46-buscador-manga-add) y del [registro](docs/ARQUITECTURA.md#47-registro-de-lectura).
 
 ## Compilar
 

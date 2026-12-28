@@ -236,7 +236,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 
 ### 4.6 Buscador (manga-add)
 
-Opcional: sin configurarlo, la app funciona igual y las series se añaden desde Kavita o Suwayomi. El servicio no está publicado; aquí está lo que Hondana espera de él, por si alguien quiere hacer uno compatible.
+Opcional: sin configurarlo, la app funciona igual y las series se añaden desde Kavita o Suwayomi. Está en [hondana-servidor](https://github.com/Selio30/hondana-servidor); aquí se cuenta lo que Hondana espera de él.
 
 `manga-add` es un servicio propio del homelab que busca una obra en las fuentes en español de Suwayomi, comprueba que las imágenes se descargan de verdad, ordena las fuentes (España primero), evita duplicados y encola los capítulos. `MangaFinder` es su cliente: Hondana no repite nada de eso.
 
@@ -247,7 +247,7 @@ Opcional: sin configurarlo, la app funciona igual y las series se añaden desde 
 
 ### 4.7 Registro de lectura
 
-Opcional y tampoco publicado: `hondana-registro`, un servicio propio del homelab que guarda lo que se lee en Hondana, con su historial, también de lo que no está en ningún servicio. Es independiente de la app y está en su propio repositorio.
+También opcional: un servicio propio, `hondana-registro`, que guarda lo que se lee en Hondana, con su historial, también de lo que no está en ningún servicio. Es independiente de la app y está en [hondana-servidor](https://github.com/Selio30/hondana-servidor).
 
 - **La app envía cómo está cada serie que cambia** (`Registry`, `POST /api/series`), no lo que ha cambiado: si algo se pierde, lo siguiente lo arregla. El servicio compara y apunta los avances. Lo pendiente espera en `registry_queue` y sale por la misma cola que el resto (§3.5).
 - **Peticiones**: `GET /api/ping` para comprobar la dirección y la clave, y `POST /api/series`, las dos con `Authorization: Bearer <clave>`. La respuesta tiene que contener `hondana-registro`; si no, la app entiende que en esa dirección hay otra cosa.
