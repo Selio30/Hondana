@@ -127,9 +127,9 @@ val appModule = module {
     single { SeriesRepository(get(), get(), get(), get(), get(), get()) }
     single { BookRepository(androidContext(), get(), get()) }
     single { Caches(androidContext(), get()) }
-    single { LocalLibrary(androidContext(), get(), get(), get()) }
+    single { LocalLibrary(androidContext(), get(), get(), get(), get()) }
     single { Covers(androidContext(), get()) }
-    single { LibraryUpdates(androidContext(), get(), get(), get(), get(), get()) }
+    single { LibraryUpdates(androidContext(), get(), get(), get(), get()) }
     single { LocalFolder(androidContext(), get()) }
     single { ReadingTracker(get<HondanaDatabase>().readingLogDao(), get()) }
     single { Backup(androidContext(), get(), get()) }

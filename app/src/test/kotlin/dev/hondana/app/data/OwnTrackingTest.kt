@@ -56,6 +56,57 @@ class OwnTrackingTest {
         assertEquals(ReadingStatus.READING to null, now(s).run { readingStatus to finishedOn })
     }
 
+    /** Llegan capítulos nuevos a la biblioteca y se traen, como al abrir la ficha o al buscarlos. */
+    private fun arrive(s: SeriesEntity, vararg numbers: Int) {
+        numbers.forEach { app.kavita.series.getValue(1).chapters += FakeKavita.Chapter(it, number = it.toFloat(), title = "Capítulo $it") }
+        app.run { app.get<SeriesRepository>().refresh(s.id) }
+        ends(s)
+    }
+
+    @Test fun `una obra acabada que se va bajando poco a poco vuelve a estar en curso al llegar más capítulos`() {
+        val s = series()
+        ends(s)
+        app.chapters(s).forEach { read(it) }
+        assertEquals(ReadingStatus.COMPLETED, now(s).readingStatus)
+        arrive(s, 4, 5)
+        assertEquals(ReadingStatus.READING to null, now(s).run { readingStatus to finishedOn })
+        val item = app.run { app.get<LibraryRepository>().observeLibrary().first() }.single()
+        assertEquals("se vería aunque se oculten las completadas", false, LibraryFilter.hidden(item, LibraryPrefs(hideCompleted = true)))
+        app.chapters(s).filter { !it.isRead }.forEach { read(it) }
+        assertEquals("y al terminar lo que ha llegado, completada otra vez", ReadingStatus.COMPLETED to today, now(s).run { readingStatus to finishedOn })
+    }
+
+    @Test fun `si se dio por completada a mano sin leerla entera, lo que llegue no la reabre`() {
+        val s = series()
+        read(app.chapters(s).first())
+        app.run { own.setStatus(listOf(s.id), ReadingStatus.COMPLETED) }
+        arrive(s, 4)
+        assertEquals(ReadingStatus.COMPLETED, now(s).readingStatus)
+    }
+
+    @Test fun `si un servicio dice que faltan capítulos por llegar, estar al día no es terminarla`() {
+        val s = series()
+        ends(s)
+        app.mal.loggedIn = true
+        app.mal.list(7, chapters = 0, total = 5)
+        app.run { app.get<TrackRepository>().link("mal", s.id, 7) }
+        app.chapters(s).forEach { read(it) }
+        assertEquals(ReadingStatus.READING to null, now(s).run { readingStatus to finishedOn })
+        arrive(s, 4, 5)
+        app.chapters(s).filter { !it.isRead }.forEach { read(it) }
+        assertEquals(ReadingStatus.COMPLETED to today, now(s).run { readingStatus to finishedOn })
+    }
+
+    @Test fun `si ya se terminó en un servicio, lo que llegue no la reabre`() {
+        val s = series(read = 3)
+        app.mal.loggedIn = true
+        app.mal.list(7, chapters = 5, status = dev.hondana.tracker.api.TrackStatus.COMPLETED, total = 5)
+        app.run { app.get<TrackRepository>().link("mal", s.id, 7) }
+        assertEquals(ReadingStatus.COMPLETED, now(s).readingStatus)
+        arrive(s, 4)
+        assertEquals(ReadingStatus.COMPLETED, now(s).readingStatus)
+    }
+
     @Test fun `lo que ya iba empezado o se marca de golpe no lleva la fecha de hoy`() {
         val s = series(chapters = 5, read = 2)
         read(app.chapters(s)[2])

@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.hondana.app.TestApp
 import dev.hondana.app.ui.reader.sampleEpub
+import dev.hondana.core.model.ReadingStatus
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -68,5 +69,14 @@ class LocalImportTest {
         assertTrue(again.isNew)
         assertEquals("a la misma serie", first.seriesId, again.seriesId)
         assertNotEquals(chapters().first().downloadedPath, chapters().last().downloadedPath)
+    }
+
+    @Test fun `al importar otro capítulo de una serie leída entera deja de estar completada`() {
+        val series = import(cbz("uno.cbz", "una página")).seriesId
+        app.run { app.get<SeriesRepository>().setRead(app.db.chapterDao().forSeries(series), true) }
+        fun status() = app.run { app.db.seriesDao().get(series)!! }.readingStatus
+        assertEquals(ReadingStatus.COMPLETED, status())
+        import(cbz("dos.cbz", "otra página"))
+        assertEquals(ReadingStatus.READING, status())
     }
 }

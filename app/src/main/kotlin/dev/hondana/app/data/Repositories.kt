@@ -134,9 +134,11 @@ class SeriesRepository(
         }
         // También lo que haya cambiado mientras contestaba el servidor, aunque ya se le haya enviado: su respuesta puede ser la de antes.
         val pending = db.syncQueueDao().pending(limit = Int.MAX_VALUE).mapTo(HashSet()) { it.chapterId } + progress.changedSince(asked)
+        val before = db.chapterDao().unsorted(seriesId)
         db.chapterDao().syncSeries(seriesId, remoteChapters) { local, remote ->
             mergeChapter(local, remote, hasPendingLocalChange = local.id in pending)
         }
+        own?.arrived(seriesId, before)
         // Al final: si se corta antes, la próxima vez hay que volver a pedir los capítulos.
         db.seriesDao().setRevision(seriesId, detail.revision)
         covers?.refresh(seriesId)
