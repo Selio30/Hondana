@@ -87,7 +87,7 @@ class ReadingCoversTest {
         val s = add(*listOf(1, 2, 3, 3, 3, 3).mapIndexed { i, v -> FakeKavita.Chapter(i + 1, volume = v.toFloat(), number = i + 1f) }.toTypedArray(), *loose(7..9))
         assertEquals("serie", follow(s, 0))
         mangaDex(s, 4)
-        assertEquals("serie md1 md2 md3", follow(s, 5))
+        assertEquals("sin empezar, la del primero", "md1 md2 md3", follow(s, 5))
         assertEquals("los que aún no lo llevan, a continuación", "md3 md4", follow(s))
     }
 
@@ -95,14 +95,14 @@ class ReadingCoversTest {
         val names = listOf("Vol.1 Ch.1 - Perro", "Vol. 2 Ch.2", "Volumen 3, capítulo 3", "vol 3 ch 4", "Tomo 3 · 5", "Vol.3 Ch.6", "Ch.7 - Volver", "Ch.8")
         val s = add(*names.mapIndexed { i, name -> FakeKavita.Chapter(i + 1, number = i + 1f, title = name) }.toTypedArray())
         mangaDex(s, 4)
-        assertEquals("serie md1 md2 md3", follow(s, 5))
+        assertEquals("md1 md2 md3", follow(s, 5))
         assertEquals("los que no lo dicen, a continuación", "md3 md4", follow(s))
     }
 
     @Test fun `si la cuenta vuelve a empezar en cada tomo no se confunden`() {
         val s = add(*(1..9).map { FakeKavita.Chapter(it, volume = (it - 1) / 3 + 1f, number = (it - 1) % 3 + 1f) }.toTypedArray())
         mangaDex(s, 3)
-        assertEquals("serie md1 md2 md3", follow(s))
+        assertEquals("md1 md2 md3", follow(s))
     }
 
     @Test fun `un número de tomo suelto que no cuadra no descoloca a los demás`() {

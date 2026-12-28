@@ -22,7 +22,8 @@ fun interface CoverLoader {
  * Portada del tomo por el que se va: en «Seguir leyendo», en la biblioteca y en los widgets sale ese y no siempre el primero.
  *
  * - Si lo que toca es un tomo entero, la suya: la da el servidor o, si es un libro importado, el propio libro.
- * - Por capítulos sueltos, la del tomo en el que está el capítulo ([LooseVolumes]). Hasta que se empieza, la de la serie.
+ * - Por capítulos sueltos, la del tomo en el que está el capítulo ([LooseVolumes]).
+ * - Sin empezar, la del primero. La que da el servidor para la serie es a menudo la del último.
  * - Si no se sabe cuál es, o si lo que queda es un extra, la última que se supiera: al avanzar no se vuelve a la del principio.
  *
  * No cambia hasta tener la imagen en el móvil: sin red se sigue viendo la de antes, y no un hueco. Las de los tomos siguientes se traen
@@ -113,7 +114,7 @@ class VolumeCovers(private val db: HondanaDatabase, private val sources: SourceM
         fun isNumbered(chapter: ChapterEntity): Boolean =
             chapter.format != ChapterFormat.EPUB && !isSpecial(chapter) && chapter.number >= 0f && chapter.number < MAX_VOLUME
 
-        /** Por dónde se va. null si es una serie por capítulos sueltos y aún no se ha empezado. */
+        /** Por dónde se va. Sin empezar, por el primero. */
         fun place(chapters: List<ChapterEntity>): ChapterEntity? {
             val next = chapters.nextToRead()
             if (next == null || isWhole(next)) return next
@@ -121,7 +122,7 @@ class VolumeCovers(private val db: HondanaDatabase, private val sources: SourceM
             val loose = chapters.filter(::isNumbered)
             val last = loose.indexOfLast { it.isStarted }
             return when {
-                last < 0 -> next.takeIf { chapters.any { it.isStarted } }
+                last < 0 -> next
                 loose[last].isRead -> loose.getOrNull(last + 1) ?: loose[last]
                 else -> loose[last]
             }
