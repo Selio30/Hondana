@@ -24,7 +24,7 @@ class ServerNewsTest {
 
     private fun series(id: Int, vararg chapters: FakeKavita.Chapter) = app.add(FakeKavita.Series(id, "Serie $id", chapters.toList())).single()
 
-    private fun check() = app.run { updates.check() }.let { r -> r.newChapters.flatMap { it.chapters }.map { it.title } to r.checked }
+    private fun check() = app.run { updates.check().also { updates.notify(it) } }.let { r -> r.newChapters.flatMap { it.chapters }.map { it.title } to r.checked }
 
     private fun asked() = app.kavita.requests.count { it == "Series/volumes" }
 
@@ -123,5 +123,16 @@ class ServerNewsTest {
         app.kavita.series.getValue(1).chapters.run { removeAll { it.id != 3 } }
         app.run { app.get<SeriesRepository>().refresh(s.id) }
         assertEquals(listOf("Capítulo 1", "Capítulo 3"), app.chapters(s).map { it.title })
+    }
+
+    @Test fun `si Android corta la búsqueda antes de avisar, lo nuevo sale en la siguiente, y una sola vez`() {
+        series(1, chapter(1))
+        app.kavita.series.getValue(1).chapters += chapter(2)
+        app.run { updates.check() } // trae el capítulo, y ahí se queda: no llega a avisar
+        series(2, chapter(11))
+        app.kavita.status = { path, _ -> if (path == "Series/volumes") 500 else 200 }
+        assertEquals("aunque ahora falle el servidor", listOf("Capítulo 2"), check().first)
+        app.kavita.status = { _, _ -> 200 }
+        assertEquals(emptyList<String>(), check().first)
     }
 }
