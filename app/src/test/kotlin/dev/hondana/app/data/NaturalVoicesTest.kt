@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
@@ -139,6 +140,19 @@ class NaturalVoicesTest {
         assertTrue(voices.waitFor<VoicesState.Failed>().message.contains("404"))
         assertEquals(4, server.requestCount)
         assertEquals("también lo sabe quien ya no mira la hoja", 1, failures.size)
+    }
+
+    @Test fun `al fallar se pueden volver a pedir en el mismo instante`() {
+        answer = { MockResponse().setResponseCode(404) }
+        val voices = voices()
+        // Sin cambiar de hilo: se piden mientras la descarga que ha fallado todavía se está cerrando.
+        scope.launch(Dispatchers.Unconfined) {
+            voices.state.first { it is VoicesState.Failed }
+            answer = { null }
+            voices.download()
+        }
+        voices.download()
+        voices.waitFor<VoicesState.Ready>()
     }
 
     @Test fun `al cancelar se guarda lo bajado, y al quitarlas no queda nada`() {
