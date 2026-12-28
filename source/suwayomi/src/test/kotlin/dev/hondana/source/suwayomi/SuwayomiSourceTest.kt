@@ -48,7 +48,7 @@ class SuwayomiSourceTest {
         server.enqueue(MockResponse().setBody("""{"data":{"categories":{"nodes":[{"id":0,"name":"Default"}]}}}"""))
         server.start()
 
-        val libs = SuwayomiSource(SuwayomiConfig("s1", "S", server.url("/").toString(), "selio30", "pw"), OkHttpClient())
+        val libs = SuwayomiSource(SuwayomiConfig("s1", "S", server.url("/").toString(), "lector", "pw"), OkHttpClient())
             .getLibraries()
 
         assertEquals("/login.html", server.takeRequest().path)
@@ -71,14 +71,14 @@ class SuwayomiSourceTest {
         server.enqueue(MockResponse().setBody("""{"data":{"categories":{"nodes":[{"id":0,"name":"Default"}]}}}"""))
         server.start()
 
-        val source = SuwayomiSource(SuwayomiConfig("s1", "S", server.url("/").toString(), "selio30", "pw"), OkHttpClient())
+        val source = SuwayomiSource(SuwayomiConfig("s1", "S", server.url("/").toString(), "lector", "pw"), OkHttpClient())
         val libs = source.getLibraries()
 
         server.takeRequest() // GET login.html
         val post = server.takeRequest()
         assertEquals("POST", post.method)
         val form = post.body.readUtf8()
-        assertTrue(form.contains("user=selio30") && form.contains("pass=pw") && form.contains("csrf-token=tok-123"))
+        assertTrue(form.contains("user=lector") && form.contains("pass=pw") && form.contains("csrf-token=tok-123"))
         assertEquals("JSESSIONID=abc", post.getHeader("Cookie"))
         val graphql = server.takeRequest()
         assertEquals("JSESSIONID=abc", graphql.getHeader("Cookie"))
@@ -95,7 +95,7 @@ class SuwayomiSourceTest {
         server.enqueue(MockResponse().setBody(loginPage)) // vuelve a mostrar el formulario
         server.start()
         val result = runCatching {
-            SuwayomiSource(SuwayomiConfig("s1", "S", server.url("/").toString(), "selio30", "mal"), OkHttpClient()).getLibraries()
+            SuwayomiSource(SuwayomiConfig("s1", "S", server.url("/").toString(), "lector", "mal"), OkHttpClient()).getLibraries()
         }
         assertTrue(result.exceptionOrNull() is dev.hondana.source.api.SourceAuthException)
         server.shutdown()

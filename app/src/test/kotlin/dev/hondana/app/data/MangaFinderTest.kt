@@ -39,7 +39,7 @@ class MangaFinderTest {
             val loggedIn = validSession.isNotEmpty() && request.getHeader("Cookie") == "sesion=$validSession"
             val body = request.body.readUtf8()
             return when {
-                request.path == "/login" -> if (body != "username=sergio&password=buena") MockResponse().setResponseCode(401).setBody("login")
+                request.path == "/login" -> if (body != "username=lector&password=buena") MockResponse().setResponseCode(401).setBody("login")
                 else {
                     validSession = "s${++sessions}"
                     MockResponse().setResponseCode(303).addHeader("Location", "/").addHeader("Set-Cookie", "sesion=$validSession; Path=/; HttpOnly")
@@ -64,7 +64,7 @@ class MangaFinderTest {
     }
 
     private fun save(password: String) = runBlocking {
-        settings.save(ServerSettings(finderUrl = server.url("/").toString(), finderUser = "sergio", finderPassword = password))
+        settings.save(ServerSettings(finderUrl = server.url("/").toString(), finderUser = "lector", finderPassword = password))
     }
 
     @After fun tearDown() {
