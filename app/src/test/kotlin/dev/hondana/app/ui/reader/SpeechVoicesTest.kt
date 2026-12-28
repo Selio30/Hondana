@@ -44,6 +44,21 @@ class SpeechVoicesTest {
         assertEquals(listOf("carlfm" to null, "davefx" to null), voices.map { it.id to it.number })
     }
 
+    @Test fun `con las naturales en el móvil lee la primera, salvo que se elija otra`() {
+        assertEquals("natural-0", voiceFor(null, natural = true, "es"))
+        assertEquals("sin bajar, la predeterminada", null, voiceFor(null, natural = false, "es"))
+        assertEquals("no saben catalán", null, voiceFor(null, natural = true, "ca"))
+        assertEquals("elegida a propósito", null, voiceFor(PHONE_DEFAULT, natural = true, "es"))
+        assertEquals("natural-7", voiceFor("natural-7", natural = true, "es"))
+        assertEquals("es-es-x-eea-local", voiceFor("es-es-x-eea-local", natural = true, "es"))
+    }
+
+    @Test fun `las naturales se reconocen por su nombre`() {
+        assertEquals(0, naturalNumber(naturalId(0)))
+        assertEquals(9, naturalNumber("natural-9"))
+        assertEquals(listOf(null, null, null, null), listOf(null, "", "natural-10", "es-es-x-eea-local").map(::naturalNumber))
+    }
+
     @Test fun `una voz sin región dice su idioma`() {
         assertEquals(listOf(Triple(null, "español", false)), list(voice("mi voz", "es")))
     }

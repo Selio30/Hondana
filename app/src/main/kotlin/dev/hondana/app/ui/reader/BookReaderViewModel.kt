@@ -14,9 +14,11 @@ import dev.hondana.app.data.BookRepository
 import dev.hondana.app.data.BookSettings
 import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.LocalLibrary
+import dev.hondana.app.data.NaturalVoices
 import dev.hondana.app.data.ProgressRepository
 import dev.hondana.app.data.Quotes
 import dev.hondana.app.data.SettingsRepository
+import dev.hondana.app.data.VoicesState
 import dev.hondana.app.data.userMessage
 import dev.hondana.core.database.AnnotationEntity
 import dev.hondana.core.database.ChapterEntity
@@ -136,6 +138,8 @@ class BookReaderViewModel(
     private val settings: SettingsRepository,
     private val local: LocalLibrary,
     private val downloads: DownloadRepository,
+    /** Las voces naturales de la lectura en voz alta, que se bajan aparte. */
+    val naturalVoices: NaturalVoices,
     private val appScope: CoroutineScope,
     private val app: Application,
 ) : ViewModel() {
@@ -171,7 +175,7 @@ class BookReaderViewModel(
     /** Página que se ve (desde 0), las que tiene su archivo y cuál es, si se lee por páginas. */
     private var pageInResource: Triple<Int, Int, Url>? = null
 
-    private val speech = BookSpeech(app, viewModelScope, onNotice = { notice -> _state.update { it.copy(message = notice) } }, onEnd = ::onReachedEnd)
+    private val speech = BookSpeech(app, viewModelScope, naturalVoices, onNotice = { notice -> _state.update { it.copy(message = notice) } }, onEnd = ::onReachedEnd)
     val speechUtterance: StateFlow<Locator?> = speech.utterance
 
     init {
@@ -180,6 +184,15 @@ class BookReaderViewModel(
         viewModelScope.launch { locator.filterNotNull().debounce(1_000).collect { save(it) } }
         // Con la pantalla apagada la página no se mueve: por dónde se va lo dice la voz.
         viewModelScope.launch { speech.utterance.filterNotNull().sample(SPOKEN_SAVE_MS).collect { save(it) } }
+        // Recién bajadas, se ponen a leer: para eso se han pedido.
+        viewModelScope.launch {
+            var before = naturalVoices.state.value
+            naturalVoices.state.collect { now ->
+                val language = _state.value.publication?.let(::speechLanguage)
+                if (before is VoicesState.Downloading && now == VoicesState.Ready && language != null) speech.setVoice(voiceFor(null, natural = true, language), play = false)
+                before = now
+            }
+        }
         load()
     }
 
@@ -598,7 +611,9 @@ class BookReaderViewModel(
         if (_state.value.speech == null) _state.update { it.copy(message = "Preparando la voz…") }
         val start = SpeechStart.find(publication, visible = from, current = locator.value)
         val prefs = _state.value.settings
-        speech.start(publication, start, prefs.ttsSpeed, prefs.ttsVoices[speechLanguage(publication)], chapterOf = { publication.sectionAt(it) ?: it.href.chapter() })?.let { error ->
+        val language = speechLanguage(publication)
+        val voice = voiceFor(prefs.ttsVoices[language], natural = naturalVoices.folder != null, language)
+        speech.start(publication, start, prefs.ttsSpeed, voice, chapterOf = { publication.sectionAt(it) ?: it.href.chapter() })?.let { error ->
             _state.update { it.copy(message = error) }
         }
     }
@@ -618,11 +633,21 @@ class BookReaderViewModel(
         updateSettings { it.copy(ttsSpeed = speed) }
     }
 
+    /** Va a elegir voz: la lista enseña también las del móvil. */
+    fun listSpeechVoices() = speech.listVoices()
+
     /** Voz para leer en voz alta los libros en este idioma. null = la predeterminada del móvil. */
     fun setSpeechVoice(id: String?) {
         val language = speechLanguage(_state.value.publication ?: return)
         speech.setVoice(id)
-        updateSettings { it.copy(ttsVoices = if (id == null) it.ttsVoices - language else it.ttsVoices + (language to id)) }
+        updateSettings { it.copy(ttsVoices = it.ttsVoices + (language to (id ?: PHONE_DEFAULT))) }
+    }
+
+    /** Quita las voces naturales. Si está leyendo una, sigue la del móvil. */
+    fun deleteNaturalVoices() {
+        if (naturalNumber(_state.value.speech?.voice) != null) speech.setVoice(null, play = false)
+        updateSettings { it.copy(ttsVoices = it.ttsVoices.filterValues { id -> naturalNumber(id) == null }) }
+        naturalVoices.delete()
     }
 
     fun clearMessage() = _state.update { it.copy(message = null) }
