@@ -34,6 +34,7 @@ android {
         buildConfigField("String", "GITHUB_REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: "Selio30/Hondana"}\"")
         buildConfigField("String", "ANILIST_CLIENT_ID", "\"${localProps.getProperty("anilist.clientId", "")}\"")
         manifestPlaceholders["malRedirectScheme"] = "hondana"
+        ndk { abiFilters += "arm64-v8a" } // los móviles con Android 16 lo son; el motor de voz ocupa 25 MB por cada tipo de procesador
     }
 
     signingConfigs {
@@ -78,6 +79,8 @@ android {
         compose = true
         buildConfig = true
     }
+    // El motor de voz, comprimido: cada versión nueva son 24 MB que bajar en vez de 40.
+    packaging { jniLibs.useLegacyPackaging = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
     lint {
         // Los errores rompen el CI; las versiones nuevas las propone Dependabot.
@@ -133,6 +136,7 @@ dependencies {
     implementation(libs.readium.streamer)
     implementation(libs.readium.navigator)
     implementation(libs.readium.navigator.media.tts)
+    implementation(libs.sherpa.onnx) { artifact { type = "aar" } }
     implementation(libs.media3.session)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment.compose)
