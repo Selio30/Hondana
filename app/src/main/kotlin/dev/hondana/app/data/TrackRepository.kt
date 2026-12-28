@@ -90,7 +90,7 @@ class TrackRepository(private val db: HondanaDatabase, trackers: List<Tracker>, 
     private suspend fun push(tracker: String, seriesId: Long, remote: TrackEntry, linking: Boolean = false): TrackLinkEntity {
         val chapters = db.chapterDao().forSeries(seriesId)
         val read = TrackProgress.from(chapters)
-        val ended = db.seriesDao().get(seriesId)?.let { OwnTracking.isFinished(it, chapters) } == true
+        val ended = db.seriesDao().get(seriesId)?.let { OwnTracking.isFinished(it, chapters, db.trackLinkDao().forSeries(seriesId)) } == true
         // Se guarda antes de enviar: si el envío falla, la serie ya queda vinculada y se reintenta.
         val link = save(tracker, seriesId, remote)
         val ahead = remote.advancedBy(read.chapters, read.volumes, today(), linking, ended) ?: return link

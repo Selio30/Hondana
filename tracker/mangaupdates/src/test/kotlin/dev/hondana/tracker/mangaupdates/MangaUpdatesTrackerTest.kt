@@ -167,6 +167,16 @@ class MangaUpdatesTrackerTest {
         assertEquals("si lo dice el servicio, manda él", TrackStatus.READING, e.copy(totalChapters = 404).advancedBy(402, 0, "2026-12-27", ended = true)!!.status)
     }
 
+    @Test fun `completada antes de tiempo, vuelve a leyendo al leer uno de después`() = runTest {
+        list = 2; chapter = 43
+        val e = tracker.getEntry(ID)!!
+        assertEquals(TrackStatus.COMPLETED, e.status)
+        assertEquals(TrackStatus.READING, e.advancedBy(44, 0, "2026-12-28")!!.status)
+        assertEquals(TrackStatus.COMPLETED, e.advancedBy(50, 0, "2026-12-28", ended = true)!!.status)
+        assertEquals("no se sabe por dónde se iba: la terminó en otro sitio", TrackStatus.COMPLETED, e.copy(chaptersRead = 0).advancedBy(3, 0, "2026-12-28")!!.status)
+        assertEquals("el servicio sabe que son 43", TrackStatus.COMPLETED, e.copy(totalChapters = 43).advancedBy(44, 0, "2026-12-28")!!.status)
+    }
+
     @Test fun `al avanzar solo se envía el capítulo, y el servicio pone un tomo por su cuenta`() = runTest {
         for (ignores in listOf(false, true)) {
             list = null; chapter = 0; volume = 0; addIgnoresProgress = ignores

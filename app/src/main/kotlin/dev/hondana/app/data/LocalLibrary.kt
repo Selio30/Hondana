@@ -34,6 +34,7 @@ class LocalLibrary(
     private val db: HondanaDatabase,
     private val books: BookRepository,
     private val settings: SettingsRepository? = null,
+    private val own: OwnTracking? = null,
 ) {
     private val root = File(context.filesDir, "local")
 
@@ -269,7 +270,8 @@ class LocalLibrary(
         if (existing != null && existing.readingMode == null && readingMode != null) {
             db.seriesDao().setReadingMode(existing.id, readingMode)
         }
-        val chapterNumber = number ?: ((db.chapterDao().forSeries(seriesId).maxOfOrNull { it.number } ?: 0f) + 1f)
+        val before = db.chapterDao().unsorted(seriesId)
+        val chapterNumber = number ?: ((before.maxOfOrNull { it.number } ?: 0f) + 1f)
         db.chapterDao().insertAll(
             listOf(
                 ChapterEntity(
@@ -279,6 +281,7 @@ class LocalLibrary(
                 ),
             ),
         )
+        own?.arrived(seriesId, before)
         return seriesId
     }
 

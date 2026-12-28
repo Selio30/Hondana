@@ -63,6 +63,9 @@ private val TrackEntry.unread
  * [ended]: la obra ha terminado y está leída entera. Solo cuenta si el servicio no dice de cuántos capítulos es.
  *
  * Por tomos solo se completa con los leídos aquí ([volumesRead]): MangaUpdates apunta uno en cuanto se avanza de capítulo.
+ *
+ * Si se dio por completada en un capítulo y se lee otro de después, es que no lo estaba: vuelve a «leyendo». Tampoco si el servicio sabe
+ * de cuántos es.
  */
 fun TrackEntry.advancedBy(chaptersRead: Int, volumesRead: Int, today: String, linking: Boolean = false, ended: Boolean = false): TrackEntry? {
     if (rereading) return null
@@ -74,8 +77,11 @@ fun TrackEntry.advancedBy(chaptersRead: Int, volumesRead: Int, today: String, li
     val finished = ended && totalChapters == null || (totalChapters != null && totalChapters > 0 && newChapters >= totalChapters) ||
         (totalVolumes != null && totalVolumes > 0 && volumesRead >= totalVolumes)
 
+    val resumed = status == TrackStatus.COMPLETED && totalChapters == null && !finished && this.chaptersRead in 1 until newChapters
+
     val newStatus = when {
         finished -> TrackStatus.COMPLETED
+        resumed -> TrackStatus.READING
         status == TrackStatus.PLAN_TO_READ || status == TrackStatus.NOT_IN_LIST || status == TrackStatus.ON_HOLD ->
             TrackStatus.READING
         else -> status
@@ -85,7 +91,7 @@ fun TrackEntry.advancedBy(chaptersRead: Int, volumesRead: Int, today: String, li
         volumesRead = newVolumes,
         status = newStatus,
         startDate = startDate ?: today.takeIf { unread && !undated },
-        finishDate = if (newStatus == TrackStatus.COMPLETED) finishDate ?: today.takeUnless { undated } else finishDate,
+        finishDate = if (newStatus == TrackStatus.COMPLETED) finishDate ?: today.takeUnless { undated } else finishDate.takeUnless { resumed },
     )
 }
 
