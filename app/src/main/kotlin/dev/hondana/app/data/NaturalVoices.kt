@@ -81,7 +81,8 @@ class NaturalVoices internal constructor(
     val onMobileData: Boolean get() = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
 
     fun download() {
-        if (job?.isActive == true) return
+        // Por el estado y no por el trabajo: el de una descarga que acaba de fallar puede estar todavía cerrándose, y no haría caso.
+        if (_state.value is VoicesState.Downloading || _state.value == VoicesState.Ready) return
         _state.value = VoicesState.Downloading(progress())
         job = scope.launch {
             // Una que se acaba de cancelar puede estar terminando: dos a la vez escribirían en el mismo archivo.
