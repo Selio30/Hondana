@@ -30,6 +30,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertTrue
@@ -60,6 +62,7 @@ class TestApp(private val more: Module = module { }) : ExternalResource() {
     val settings: SettingsRepository get() = get()
 
     override fun before() {
+        stopKoin() // si la prueba anterior no llegó a empezar, se quedó sin cerrar
         startKoin {
             allowOverride(true)
             androidContext(context)
@@ -78,13 +81,22 @@ class TestApp(private val more: Module = module { }) : ExternalResource() {
         }
         // Los ajustes son un único archivo por proceso: cada prueba parte de los de fábrica.
         run {
-            context.settingsStore.edit { it.clear() }
+            clearSettings()
             settings.save(ServerSettings(kavitaUrl = FakeKavita.URL, kavitaApiKey = "clave"))
         }
     }
 
+    /** En Windows el antivirus puede tener abierto el archivo justo cuando hay que cambiarlo de nombre: se vuelve a probar. */
+    private suspend fun clearSettings() {
+        repeat(5) {
+            if (runCatching { context.settingsStore.edit { it.clear() } }.isSuccess) return
+            delay(100)
+        }
+        context.settingsStore.edit { it.clear() }
+    }
+
     override fun after() {
-        run { context.settingsStore.edit { it.clear() } }
+        run { clearSettings() }
         get<CoroutineScope>().cancel()
         stopKoin()
     }
