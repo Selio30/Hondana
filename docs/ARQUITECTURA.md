@@ -35,7 +35,7 @@
 - **Autodetección del modo** por serie: tipo de biblioteca de Kavita, etiquetas (`Manhwa`, `Webtoon`) o relación de aspecto de las primeras páginas.
 - **Recorte automático de bordes** blancos/negros, escalado (ajustar a ancho/alto/pantalla/original), zoom con doble toque e inteligente.
 - **Zonas de toque configurables** (L, Kindle, bordes) + teclas de volumen + gestos.
-- **Precarga** de N páginas siguientes y del capítulo siguiente; transición entre capítulos sin pantallas intermedias.
+- **Precarga** de N páginas siguientes y del capítulo siguiente; entre capítulos, en los dos sentidos, una página intermedia que dice de cuál a cuál se pasa.
 - Filtros: brillo propio, temperatura, escala de grises, invertir colores; **modo e-ink** (sin animaciones, refresco completo opcional).
 - **Perfil por serie**: el modo de lectura, recorte y escalado se recuerdan por serie, con valores por defecto por tipo.
 
@@ -114,13 +114,15 @@ reading_log(day, seriesId, durationMs, pages)
 
 Desde la versión 3 de la base de datos (migración automática 2→3), `series` guarda además la portada elegida por el usuario (`customCover`), el estado de lectura, favorito y la fecha en que se añadió; `chapter` guarda cuándo apareció en una comprobación de novedades (`fetchedAtEpochMs`).
 
-Desde la versión 5 (4→5, también automática), `series.volumeCover` guarda la portada del volumen que se está leyendo. La calcula `VolumeCovers` al refrescar, al guardar progreso y al marcar capítulos; si se leen volúmenes enteros (EPUB o tomos sin capítulos sueltos), la da el servidor; por capítulos sueltos, ver la versión 9. Orden de prioridad: `customCover`, `volumeCover`, `coverUrl`.
+Desde la versión 5 (4→5, también automática), `series.volumeCover` guarda la portada del tomo por el que se va. La calcula `VolumeCovers` al refrescar, al empezar o acabar un capítulo y al marcarlos. Si lo que toca es un tomo entero (EPUB, o un CBZ sin capítulos sueltos), la da el servidor o, en un libro importado, el propio archivo; por capítulos sueltos, ver la versión 9. Un extra en imágenes no lleva portada, así que se queda la última que se supiera. Orden de prioridad: `customCover`, `volumeCover`, `coverUrl`.
+
+`volumeCover` no cambia hasta tener la imagen en el móvil (`CoverLoader`). Al empezar un tomo se traen ya las de los tres siguientes: así cambia también leyendo sin red, y nunca queda un hueco.
 
 Desde la versión 7 (6→7, también automática), `series.adult` guarda si el usuario ha dicho que una serie es solo para adultos o que no lo es; sin decir nada (`null`) lo deciden sus géneros (`Genres.isAdult`). Kavita no da un género sino una clasificación por edad: a partir de «Adults Only» (13) se añade el género `+18`.
 
 Desde la versión 8 (7→8, también automática), `series.revision` guarda cómo estaba la serie en el servidor cuando se trajeron sus capítulos (§10, «Novedades»). `series.score`, `startedOn` y `finishedOn` son del seguimiento propio (§4.3d), y `registry_queue`, lo pendiente de enviar al registro (§4.7).
 
-Desde la versión 9 (8→9, también automática), `series_volumes` guarda los tomos de las series que se leen por capítulos sueltos: la portada de cada uno y de qué tomo es cada capítulo. Lo pide `VolumeCatalog` a MangaDex, sin cuenta, una vez al día y solo de lo empezado; la obra se busca por el título, pero solo vale si tiene la misma ficha de AniList o MyAnimeList. De muchas solo se sabe el tomo de algunos capítulos: los demás se reparten entre ellos (`WorkVolumes.volumeOf`), así que la portada puede ir un tomo por delante o por detrás. `track_link.adopted` dice si el seguimiento propio ya ha cogido lo que decía ese servicio (§4.3d).
+Desde la versión 9 (8→9, también automática), `series_volumes` guarda los tomos de las series que se leen por capítulos sueltos: la portada de cada uno y de qué tomo es cada capítulo. Lo pide `VolumeCatalog` a MangaDex, sin cuenta, una vez al día y solo de lo empezado; la obra se busca por el título, pero solo vale si tiene la misma ficha de AniList o MyAnimeList. De qué tomo es cada capítulo lo dicen tres, y los junta `LooseVolumes`: Kavita, si el archivo lo lleva puesto (`ComicInfo.xml` o su nombre); el nombre del capítulo («Vol.12 Ch.101»), que Kavita no siempre mira, y MangaDex. Mandan los dos primeros; si solo lo llevan unos pocos, valen los que cuadren con lo calculado, porque a veces toma por tomo la temporada («S3»). Los que no dice ninguno se reparten entre los conocidos (`WorkVolumes.volumeOf`), así que la portada puede ir un tomo por delante o por detrás. `track_link.adopted` dice si el seguimiento propio ya ha cogido lo que decía ese servicio (§4.3d).
 
 **Las portadas se mantienen al día** (`CoverUpdates`). Coil guarda las imágenes y no las vuelve a pedir, y en Kavita la dirección es la misma aunque cambie la imagen. Al refrescar la biblioteca o una ficha se pregunta si ha cambiado (`If-Modified-Since`); si es así, se trae la nueva y su fecha se pone detrás de la dirección (`…?seriesId=10#1798410264`), que pasa a ser otra. Lo que va detrás de «#» no se envía al servidor. Suwayomi dice él mismo cuándo cambió (`thumbnailUrlLastFetched`).
 
@@ -301,7 +303,7 @@ Servicio propio del homelab que guarda lo que se lee en Hondana, con su historia
 - **Convención de páginas**: en todo el modelo `lastPageRead` son páginas leídas en base 1; Suwayomi (índice base 0) se convierte en su cliente.
 - **Biblioteca**: "Seguir leyendo", búsqueda, filtro manga/LN, contador de no leídos.
 - **Ficha**: botón Continuar/Empezar, orden ascendente/descendente, marcar leído/no leído y "marcar anteriores como leídos" (pulsación larga).
-- **Lector**: capítulos encadenados con pantalla de transición y precarga del siguiente; RTL/LTR/vertical/webtoon recordado por serie (webtoon automático si el género es manhwa/webtoon); zonas de toque; teclas de volumen; zoom con doble toque y pellizco; barra de páginas; saltar a capítulo anterior/siguiente; pantalla completa y pantalla siempre encendida.
+- **Lector**: capítulos encadenados en los dos sentidos, con pantalla de transición y precarga del siguiente; RTL/LTR/vertical/webtoon recordado por serie (webtoon automático si el género es manhwa/webtoon); zonas de toque; teclas de volumen; zoom con doble toque y pellizco; barra de páginas; saltar a capítulo anterior/siguiente; pantalla completa y pantalla siempre encendida.
 
 ## 9. Estado de la fase 5
 
@@ -328,7 +330,7 @@ Revisión de Mihon (Apache-2.0) y ReadEra para traer lo que aporta. Las ideas y 
   - **Páginas apaisadas** en modo de una página (`Spreads.single`): enteras, partidas en dos mitades (en RTL primero la derecha) o giradas 90°; se hace con una transformación de Coil (`PartTransformation`).
   - **Pulsación larga** sobre una página: guardar en Imágenes/Hondana (MediaStore), compartir o copiar (FileProvider sobre `cache/shared`) y usar como portada de la serie (`Covers`, en `files/covers`; se restablece desde la ficha).
   - **Filtro de color** con intensidad y modo de mezcla (normal, multiplicar, trama, superponer, aclarar, oscurecer) y **destello** negro o blanco cada N páginas para pantallas e-ink.
-  - **Transición de capítulo**: avisa si faltan capítulos entre los dos (`ChapterGaps`) y de si el siguiente está descargado.
+  - **Transición de capítulo**: avisa si faltan capítulos entre los dos (`ChapterGaps`) y de si el otro está descargado. Sale en los dos sentidos, como en Mihon: «Terminado / Siguiente» al avanzar y «Anterior / Actual» al retroceder. El anterior no se pide hasta que se retrocede, y se pone delante de lo que hay (`ReaderViewModel.prependPreviousChapter`): por eso cada elemento se sigue por su clave y no por su número. A él se entra por el final, y mirarlo no es leerlo: no se guarda nada hasta que se retrocede a donde se dejó.
   - **Webtoon nítido**: en vertical se piden bitmaps de hasta 1440×16384 (Coil limita a 4096 por defecto y las tiras altas salían borrosas).
 - **Biblioteca**: estados de lectura, favoritos, categorías (desde la ficha: «Estado y categorías»), vistas, distintivos y orden (`LibraryPrefs`, `LibraryFilter`).
   - **Ocultar completadas**: las marcadas como completadas, las que lo están en MyAnimeList o AniList (si no se les ha puesto otro estado) y las leídas enteras cuya obra ha terminado. Estar al día de una que sigue saliendo no cuenta. Al buscar sí salen, para no volver a descargar algo que ya se tiene.
@@ -362,7 +364,8 @@ Revisión directa de Mihon y ReadEra en dispositivo físico para completar la pa
 
 - **Kavita como fuente principal**: Suwayomi descarga a la carpeta que lee Kavita, así que cada serie salía dos veces. `SuwayomiVisibility` (Ajustes → Biblioteca): ocultar Suwayomi (por defecto, ni se consulta), mostrar solo las series que no están en Kavita, o todas. Ocultar no borra progreso ni descargas.
 - **AniList** (§4.3b) junto a MyAnimeList.
-- **Fin de volumen** en novelas: al pasar de la última página, `VolumeEndSheet` con volúmenes leídos de la serie, tiempo acumulado (`reading_log`), citas y marcadores del volumen, trackers vinculados y botones para el siguiente volumen o la ficha.
+- **Fin de volumen** en novelas: al pasar de la última página, `VolumeEndSheet` con volúmenes leídos de la serie, tiempo acumulado (`reading_log`), citas y marcadores del volumen, trackers vinculados y botones para el siguiente volumen o la ficha. Si se cierra y se vuelve a avanzar, empieza el siguiente. Con el dedo las páginas las pasa Readium, que no dice que ya no hay más: lo mira `Modifier.onSwipe`.
+- **Volumen anterior** en novelas: al retroceder desde la primera página sale una pantalla que dice cuál es (`PreviousVolumePage`), y al insistir se abre por el final (`ReaderRoute.direction`). Es como abrir una cita: por dónde se iba en él y lo leído no cambian.
 - **Baseline Profiles**: `profileinstaller` en la app (instala ya los perfiles de Compose y demás librerías) y módulo `:baselineprofile` con el generador (arranque y pestañas) y un benchmark de arranque en frío.
 - **Descargas**: reanudar vuelve a encolar lo pendiente, el límite de concurrencia se lee en vivo y `runCatchingCancellable` sustituye a `runCatching` para no tragarse las cancelaciones de corrutinas.
 - **Calidad**: Kotlin 2.5, OkHttp 5, Retrofit 3, targetSdk 37; Android Lint en el CI (SARIF en *Code scanning*); Dependabot; tests de migraciones de Room 1→4 (Robolectric + `MigrationTestHelper`), del DAO de series, de `LibraryRepository` y de ViewModels; pantallas grandes partidas en ficheros por responsabilidad; textos de la UI en `strings.xml` (lo generado fuera de Compose —Toasts, errores de repositorio, notificaciones— sigue en código).

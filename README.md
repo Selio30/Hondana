@@ -70,7 +70,7 @@
 - Zonas de toque, teclas de volumen, desplazamiento automático y navegador vertical en webtoon.
 - Fondo a elegir, filtro de color y destello para pantallas de tinta electrónica.
 - Pulsación larga sobre una página para guardarla, compartirla, copiarla o usarla como portada.
-- Aviso cuando falta algún capítulo.
+- Los capítulos se encadenan **hacia delante y hacia atrás**, con una página intermedia que dice de cuál a cuál pasas y si falta alguno.
 
 </details>
 
@@ -84,7 +84,8 @@
 - **Pie de página** con el progreso, el tiempo que queda, el reloj y la batería.
 - **Lectura en voz alta** desde lo que se ve en pantalla, con voz a elegir y temporizador de apagado.
 - Citas con notas, marcadores, búsqueda, notas al pie, diccionario, traducción y visor de ilustraciones.
-- Botón «Volver» tras seguir un enlace, y resumen con acceso al siguiente al terminar un volumen.
+- Al terminar un volumen, un resumen con acceso al siguiente; al retroceder desde la primera página, el anterior, abierto por el final.
+- Botón «Volver» tras seguir un enlace.
 
 </details>
 
