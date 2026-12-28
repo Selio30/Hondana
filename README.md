@@ -10,8 +10,9 @@
 ![Android 16+](https://img.shields.io/badge/Android-16%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin 2.5](https://img.shields.io/badge/Kotlin-2.5-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-Material_3-4285F4?logo=jetpackcompose&logoColor=white)
+[![Licencia Apache 2.0](https://img.shields.io/badge/Licencia-Apache_2.0-blue)](LICENSE)
 
-[Capturas](#capturas) · [Funciones](#funciones) · [Instalación](#instalación) · [Compilar](#compilar) · [Arquitectura](docs/ARQUITECTURA.md)
+[Capturas](#capturas) · [Funciones](#funciones) · [Requisitos](#requisitos) · [Puesta en marcha](#puesta-en-marcha) · [Compilar](#compilar) · [Arquitectura](docs/ARQUITECTURA.md)
 
 </div>
 
@@ -22,7 +23,6 @@
 - **Una sola biblioteca** para lo que hay en tus servidores y en el móvil, sea manga o novela.
 - **Dos lectores a medida**: uno para manga y webtoon, y otro para novela ligera con lectura en voz alta.
 - **Pensada para leer sin conexión**: las descargas siguen con la app cerrada y el progreso se envía cuando vuelve la red.
-- **Busca y añade series** desde la propia app, y el servidor se encarga de descargarlas.
 - **Tuya**: claves cifradas en el móvil, bloqueo con huella y modo incógnito.
 
 ## Capturas
@@ -121,14 +121,16 @@
 - El progreso se envía solo y nunca retrocede. Sin red, se guarda y se envía después.
 - Si el capítulo por el que vas no es correcto, se corrige tocándolo, y se ajusta a la vez en los servicios y en Hondana.
 - **Vincula toda la biblioteca de una vez**: propone cada serie en los servicios que tengas y tú eliges cuáles.
-- **Registro de lectura** en tu servidor, si quieres: guarda cada avance con su historial, también de lo que no está en ningún servicio.
+- **Registro de lectura** en tu servidor: guarda cada avance con su historial, también de lo que no está en ningún servicio. Necesita un [servicio aparte](#servicios-opcionales).
 
 </details>
 
 <details>
 <summary><b>Buscar y añadir series</b></summary>
 
-- Con **manga-add**, el buscador del homelab: se busca por título, se elige la ficha y el servidor la descarga y la completa con las demás fuentes, las de España primero.
+Necesita un buscador en tu servidor, que es un [servicio aparte](#servicios-opcionales). Sin él, las series se añaden desde Kavita o Suwayomi y aparecen solas en la app.
+
+- Se busca por título, se elige la ficha y el servidor la descarga y la completa con las demás fuentes, las de España primero.
 - También añade novelas, por título o enlace.
 - Se puede **compartir con Hondana** un título o un enlace desde otra app.
 
@@ -147,27 +149,57 @@
 
 </details>
 
-## Servicios compatibles
+## Requisitos
 
-| Servicio | Para qué se usa |
-|----------|-----------------|
+- Un móvil con **Android 16 o posterior**.
+- Al menos una de estas fuentes. Se pueden usar las tres a la vez:
+
+| Fuente | Para qué se usa |
+|--------|-----------------|
 | [Kavita](https://www.kavitareader.com) | Manga y novela ligera ya organizados: leer, descargar y guardar el progreso |
 | [Suwayomi-server](https://github.com/Suwayomi/Suwayomi-Server) | Manga desde sus extensiones y cola de descargas del servidor |
-| [manga-add](docs/ARQUITECTURA.md#46-buscador-manga-add) | Buscar series y pedirlas al servidor sin salir de la app |
-| [MyAnimeList](https://myanimelist.net), [AniList](https://anilist.co) y [MangaUpdates](https://www.mangaupdates.com) | Estado, nota y progreso de cada serie |
+| Archivos del móvil | EPUB, CBZ y PDF, sin ningún servidor |
 
-Ninguno es obligatorio: también se puede leer solo lo que haya en el móvil.
+Hondana no trae contenido ni instala los servidores: se conecta a los que ya tengas. La interfaz está solo en español.
 
-## Instalación
+## Puesta en marcha
 
-1. Descarga el APK de la [última versión](../../releases/latest) e instálalo. Necesita **Android 16 o posterior**.
-2. En **Más → Ajustes → Servidores y seguimiento**, añade Kavita (dirección y API key), Suwayomi (dirección, usuario y contraseña) o los dos.
-3. En el mismo apartado puedes conectar MyAnimeList, AniList, MangaUpdates, manga-add y el [registro de lectura](https://github.com/Selio30/hondana-registro).
-4. Al abrirla por primera vez pide «Acceso a todos los archivos», que es lo que Android exige para escribir en la carpeta `Hondana`. Sin él funciona igual, pero las descargas se borran al desinstalarla.
+### 1. Instalar la app
 
-A partir de ahí la app avisa cuando hay una versión nueva y la instala ella misma, desde **Ajustes → Acerca de Hondana**. Como el repositorio es privado, necesita una clave de GitHub de solo lectura.
+Descarga el APK de la [última versión](../../releases/latest) e instálalo. Al abrirla por primera vez pide «Acceso a todos los archivos», que es lo que Android exige para escribir en la carpeta `Hondana`. Sin él funciona igual, pero las descargas se borran al desinstalarla.
 
-El APK de cada cambio, aunque no se haya publicado, está en [Actions](../../actions/workflows/android.yml): en la última ejecución, el artefacto `hondana-apk`.
+### 2. Conectar tus servidores
+
+En **Más → Ajustes → Servidores y seguimiento**, toca cada servidor, rellena sus datos y pulsa «Guardar y probar conexión».
+
+| Servidor | Dirección de ejemplo | Qué más pide |
+|----------|----------------------|--------------|
+| Kavita | `http://192.168.1.10:5000` o `https://kavita.example.com` | La API key de tu usuario, que está en sus ajustes de Kavita (*3rd Party Clients*) |
+| Suwayomi-server | `http://192.168.1.10:4567` o `https://suwayomi.example.com` | Usuario y contraseña, y si usa login o Basic Auth. Si no tiene autenticación, se dejan vacíos |
+
+- **Si usas los dos**, la biblioteca enseña solo las series de Kavita, pensando en que Suwayomi descargue a la carpeta que lee Kavita. Se cambia en **Ajustes → Biblioteca → Series de Suwayomi**.
+- **En casa** vale HTTP, con la IP o el nombre del servidor en la red local, o con Tailscale.
+- **Fuera de casa** hace falta HTTPS, con un proxy inverso como Nginx Proxy Manager o Caddy, o una VPN. Hondana no envía nada por HTTP fuera de la red local.
+- Si usas una autoridad de certificación propia, instala su certificado en Android y la app lo aceptará.
+
+### 3. Seguimiento, si quieres
+
+En el mismo apartado se conectan [MyAnimeList](https://myanimelist.net), [AniList](https://anilist.co) y [MangaUpdates](https://www.mangaupdates.com). El seguimiento propio no necesita ninguna cuenta.
+
+### Actualizaciones
+
+La app mira en GitHub, como mucho una vez al día, si hay una versión nueva. Avisa en «Más» y la instala ella misma, desde **Ajustes → Acerca de Hondana**. No hace falta ninguna clave.
+
+### Servicios opcionales
+
+Dos funciones dependen de servicios que hice para mi propio servidor y que **no están publicados**. Todo lo demás funciona sin ellos.
+
+| Servicio | Qué añade | Sin él |
+|----------|-----------|--------|
+| Buscador (`manga-add`) | Buscar series por título y pedirlas al servidor desde el botón **+** o al compartir con Hondana | Se añaden desde Kavita o Suwayomi, y la app las muestra igual |
+| Registro de lectura (`hondana-registro`) | Guardar en tu servidor el historial completo de lo que lees | El historial, las estadísticas y el seguimiento propio siguen en el móvil y en sus copias de seguridad |
+
+Si quieres hacer uno compatible, en la documentación está lo que la app espera del [buscador](docs/ARQUITECTURA.md#46-buscador-manga-add) y del [registro](docs/ARQUITECTURA.md#47-registro-de-lectura).
 
 ## Compilar
 
@@ -178,7 +210,9 @@ Hace falta el JDK 21 o posterior y el SDK de Android, o Android Studio.
 ./gradlew test lintDebug         # pruebas y análisis del código
 ```
 
-La versión de pruebas se instala como otra app, «Hondana (pruebas)», sin tocar la de uso diario ni sus datos.
+La versión de pruebas se instala como otra app, «Hondana (pruebas)», sin tocar la de uso diario ni sus datos. No busca actualizaciones sola.
+
+No hace falta ninguna clave para compilar. Sin las de MyAnimeList y AniList, esos dos servicios salen como no disponibles y el resto funciona.
 
 ### Claves
 
@@ -193,13 +227,20 @@ Van en `local.properties`, que nunca se sube al repositorio. En GitHub Actions s
 > **Importante:** todas las versiones se firman con la misma clave para poder actualizar la app sin desinstalarla. Si se pierde, la que esté instalada no podrá actualizarse.
 
 <details>
-<summary><b>Publicar una versión</b></summary>
+<summary><b>Publicar tu propia versión desde un fork</b></summary>
+
+1. Activa GitHub Actions en el fork y crea los secretos de la tabla. Para la firma, genera tu propia clave con `keytool` y guárdala en Base64.
+2. Sube una etiqueta con la versión, la misma que `versionName` en `app/build.gradle.kts`:
 
 ```bash
 git tag v0.13.0 && git push origin v0.13.0
 ```
 
 GitHub Actions compila, firma y adjunta el APK a la Release, y escribe las notas con los cambios desde la versión anterior. Si existe `.github/release-notes/<tag>.md`, su texto va delante. Sin los secretos de firma, el APK lleva una clave temporal y no se publica nada.
+
+- **De dónde se actualiza**: cada versión busca las nuevas en el repositorio que la compiló (`GITHUB_REPOSITORY`, que Actions rellena sola). Si compilas en tu equipo, pon esa variable con tu `usuario/repositorio`; si no, mirará en este, y Android no deja instalar encima una versión firmada con otra clave.
+- **Fork privado**: en **Ajustes → Acerca de Hondana** se puede guardar una clave de GitHub de solo lectura para que vea tus versiones.
+- **El APK de cada cambio**, aunque no se haya publicado, está en [Actions](../../actions/workflows/android.yml): en la última ejecución, el artefacto `hondana-apk`. Hay que tener sesión iniciada en GitHub.
 
 </details>
 
@@ -253,6 +294,8 @@ El diseño completo y el porqué de cada decisión están en [docs/ARQUITECTURA.
 
 </details>
 
-## Créditos
+## Licencia y créditos
 
-Proyecto personal, sin relación con Kavita, Suwayomi, MyAnimeList, AniList, Mihon ni ReadEra. Varias ideas vienen de [Mihon](https://github.com/mihonapp/mihon) (Apache-2.0) y de ReadEra.
+Hondana se publica con la licencia [Apache 2.0](LICENSE). Las fuentes incluidas llevan la suya, la [SIL Open Font License 1.1](app/src/main/assets/fonts/licencias).
+
+Proyecto personal, sin relación con Kavita, Suwayomi, MyAnimeList, AniList, MangaUpdates, Mihon ni ReadEra. No es un fork de [Mihon](https://github.com/mihonapp/mihon) (Apache 2.0), pero varias ideas y algunos detalles vienen de ahí: están en [NOTICE](NOTICE). Otras ideas vienen de ReadEra.
