@@ -52,24 +52,34 @@ private val profileJson = Json { ignoreUnknownKeys = true; encodeDefaults = true
 sealed interface ReaderItem {
     val chapterId: Long
 
-    data class Page(override val chapterId: Long, val index: Int, val total: Int, val ref: PageRef) : ReaderItem
+    /** Lo distingue de los demás. Su número no sirve: cambia al poner delante el capítulo anterior. */
+    val key: String
+
+    data class Page(override val chapterId: Long, val index: Int, val total: Int, val ref: PageRef) : ReaderItem {
+        override val key = "p$chapterId-$index"
+    }
 
     /** [missing]: capítulos que faltan entre los dos. [skipped]: los que están, pero se pasan por alto porque ya se han leído. */
-    data class Transition(override val chapterId: Long, val from: ChapterEntity, val to: ChapterEntity?, val missing: Int = 0, val skipped: Int = 0) : ReaderItem
+    data class Transition(override val chapterId: Long, val from: ChapterEntity, val to: ChapterEntity?, val missing: Int = 0, val skipped: Int = 0) : ReaderItem {
+        override val key = "t$chapterId"
+    }
 }
 
 data class ReaderUi(
     val loading: Boolean = true,
     val series: SeriesEntity? = null,
     val items: List<ReaderItem> = emptyList(),
-    /** Índice del elemento en el que abrir el lector. */
-    val startIndex: Int = 0,
+    /** El elemento que se ve. Al abrir, por el que hay que hacerlo. */
     val currentIndex: Int = 0,
+    /** Se ha llegado a él retrocediendo. */
+    val goingBack: Boolean = false,
     val mode: ReadingMode = ReadingMode.PAGED_RTL,
     val chapters: List<ChapterEntity> = emptyList(),
     val loadingNext: Boolean = false,
     /** Por qué no se ha podido cargar el capítulo siguiente. */
     val nextError: String? = null,
+    val loadingPrevious: Boolean = false,
+    val previousError: String? = null,
     val message: String? = null,
     val missingLocalFile: Boolean = false,
     val globalSettings: MangaSettings = MangaSettings(),
@@ -77,7 +87,13 @@ data class ReaderUi(
     val settings: MangaSettings = MangaSettings(),
 ) {
     val current: ReaderItem? get() = items.getOrNull(currentIndex)
-    val currentChapter: ChapterEntity? get() = current?.let { c -> chapters.firstOrNull { it.id == c.chapterId } }
+
+    /** El capítulo por el que se va. En la pantalla entre dos, el que se acaba de ver. */
+    val currentChapter: ChapterEntity?
+        get() = current?.let { item ->
+            val id = (item as? ReaderItem.Transition)?.to?.id?.takeIf { goingBack } ?: item.chapterId
+            chapters.firstOrNull { it.id == id }
+        }
     val previousChapter: ChapterEntity?
         get() = currentChapter?.let { c ->
             val idx = chapters.indexOfFirst { it.id == c.id }
@@ -89,6 +105,9 @@ data class ReaderUi(
             if (idx < 0) null else chapters.drop(idx + 1).firstOrNull { !settings.skipReadChapters || !it.isRead } ?: chapters.getOrNull(idx + 1)
         }
 
+    /** Al elemento [index] se llega retrocediendo. */
+    fun isBehind(index: Int): Boolean = if (index == currentIndex) goingBack else index < currentIndex
+
     /** Rango de índices de [items] que ocupan las páginas del capítulo actual. */
     fun pageRange(chapterId: Long): IntRange {
         val first = items.indexOfFirst { it is ReaderItem.Page && it.chapterId == chapterId }
@@ -98,7 +117,8 @@ data class ReaderUi(
 }
 
 /**
- * Lector de imágenes y PDFs. Los capítulos se encadenan con pantalla de transición y precarga.
+ * Lector de imágenes y PDFs. Los capítulos se encadenan en los dos sentidos, con una pantalla de transición entre cada dos. El siguiente se trae
+ * antes de llegar a él; el anterior, solo si se retrocede.
  */
 @OptIn(FlowPreview::class)
 class ReaderViewModel(
@@ -130,6 +150,10 @@ class ReaderViewModel(
 
     private val position = MutableStateFlow<ReaderItem?>(null)
     private var appendJob: Job? = null
+    private var prependJob: Job? = null
+
+    /** Los capítulos a los que se llega retrocediendo. Se entra por el final, y mirar sus últimas páginas no es leerlos. */
+    private val behind = HashSet<Long>()
     /** Por dónde se abrió. Abrir no es leer: hasta que no se pasa de página no se guarda ni se envía nada. */
     private var openedAt: ReaderItem? = null
     private var startedAt: Long = -1
@@ -192,12 +216,13 @@ class ReaderViewModel(
         }
         runCatchingCancellable { pagesFor(series, chapter) }
             .onSuccess { pages ->
-                val items = pages + transitionAfter(chapter, chapters, _state.value.settings.skipReadChapters)
+                val before = transitionBefore(chapter, chapters)
+                val items = listOfNotNull(before) + pages + transitionAfter(chapter, chapters, _state.value.settings.skipReadChapters)
                 val resume = if (chapter.isRead || chapter.lastPageRead <= 0) 0 else chapter.lastPageRead - 1
-                val start = resume.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+                val start = resume.coerceIn(0, (pages.size - 1).coerceAtLeast(0)) + if (before == null) 0 else 1
                 openedAt = items.getOrNull(start)
                 startedAt = chapter.id
-                _state.update { it.copy(loading = false, items = items, startIndex = start, currentIndex = start) }
+                _state.update { it.copy(loading = false, items = items, currentIndex = start, goingBack = false) }
                 triggerDownloadAhead(chapter.id)
             }
             .onFailure { e -> _state.update { it.copy(loading = false, message = "No se pudo cargar el capítulo: ${e.userMessage()}") } }
@@ -244,6 +269,13 @@ class ReaderViewModel(
         return ReaderItem.Transition(chapter.id, chapter, next, missing, skipped.size)
     }
 
+    /** Lo que hay antes de la primera página, o null si no hay ningún capítulo antes. Al retroceder no se salta ninguno, tampoco los leídos. */
+    private fun transitionBefore(chapter: ChapterEntity, chapters: List<ChapterEntity>): ReaderItem.Transition? {
+        val previous = chapters.getOrNull(chapters.indexOfFirst { it.id == chapter.id } - 1)?.takeIf { it.format != ChapterFormat.EPUB } ?: return null
+        behind += previous.id
+        return ReaderItem.Transition(previous.id, previous, chapter, ChapterGaps.missingBetween(previous, chapter))
+    }
+
     /** Aplica los ajustes. Al cambiar «Saltar capítulos leídos» se vuelve a mirar cuál es el siguiente. */
     private fun ReaderUi.with(global: MangaSettings, profile: SeriesReaderProfile): ReaderUi {
         val merged = global.mergedWith(profile)
@@ -253,21 +285,27 @@ class ReaderViewModel(
         return copy(globalSettings = global, profile = profile, settings = merged, items = next)
     }
 
-    /** Lo llama la UI cada vez que cambia el elemento visible. */
-    fun onPosition(index: Int) {
-        val s = _state.value
-        val item = s.items.getOrNull(index) ?: return
-        _state.update { it.copy(currentIndex = index) }
+    /** Lo llama la UI cada vez que cambia el elemento visible, con su clave. */
+    fun onPosition(key: String) {
+        val s = _state.updateAndGet { s ->
+            val index = s.items.indexOfFirst { it.key == key }
+            if (index < 0 || index == s.currentIndex) s else s.copy(currentIndex = index, goingBack = index < s.currentIndex)
+        }
+        val item = s.current?.takeIf { it.key == key } ?: return
         position.value = item
-        if (openChapterId != item.chapterId) openChapterId = item.chapterId
-        triggerDownloadAhead(item.chapterId)
-        if (item is ReaderItem.Transition) viewModelScope.launch { save(item) }
-        if (s.items.size - index <= PRELOAD_THRESHOLD) appendNextChapter()
+        if (item is ReaderItem.Page) {
+            if (openChapterId != item.chapterId && item.chapterId !in behind) openChapterId = item.chapterId
+            triggerDownloadAhead(item.chapterId)
+        } else {
+            viewModelScope.launch { save(item) }
+        }
+        if (s.items.size - s.currentIndex <= PRELOAD_THRESHOLD) appendNextChapter()
+        if (s.currentIndex == 0 || s.goingBack && s.currentIndex <= PRELOAD_BACK) prependPreviousChapter()
     }
 
-    /** En vertical, ya se ve el final de la última página: el elemento [index] es la pantalla que le sigue. */
-    fun onEndSeen(index: Int) {
-        val end = _state.value.items.getOrNull(index) as? ReaderItem.Transition ?: return
+    /** En vertical, ya se ve el final de la última página: [key] es la pantalla que le sigue. */
+    fun onEndSeen(key: String) {
+        val end = _state.value.items.firstOrNull { it.key == key } as? ReaderItem.Transition ?: return
         viewModelScope.launch { save(end) }
     }
 
@@ -304,6 +342,24 @@ class ReaderViewModel(
         }
     }
 
+    /** Pone delante el capítulo anterior, para poder volver a él. */
+    fun prependPreviousChapter() {
+        if (prependJob?.isActive == true) return
+        val s = _state.value
+        val from = (s.items.firstOrNull() as? ReaderItem.Transition)?.from ?: return
+        val series = s.series ?: return
+        prependJob = viewModelScope.launch {
+            _state.update { it.copy(loadingPrevious = true, previousError = null) }
+            val previous = db.chapterDao().get(from.id) ?: from
+            runCatchingCancellable { pagesFor(series, previous) }
+                .onSuccess { pages ->
+                    val more = listOfNotNull(transitionBefore(previous, s.chapters)) + pages
+                    _state.update { it.copy(items = more + it.items, currentIndex = it.currentIndex + more.size, loadingPrevious = false) }
+                }
+                .onFailure { e -> _state.update { it.copy(loadingPrevious = false, previousError = e.userMessage()) } }
+        }
+    }
+
     /** De uno en uno: si dos se cruzaran, el que leyó antes la base de datos podría deshacer lo del otro. */
     private suspend fun save(item: ReaderItem) = writing.withLock {
         val chapter = db.chapterDao().get(item.chapterId) ?: return@withLock
@@ -313,6 +369,14 @@ class ReaderViewModel(
             is ReaderItem.Page -> item.index + 1 to (item.index + 1 == item.total && _state.value.mode.paged)
         }
         if (written[chapter.id] == pagesRead to completed) return@withLock
+        if (chapter.id in behind) {
+            // Se empieza a leer si se retrocede hasta donde se dejó o, si no se había empezado o ya estaba leído, hasta el principio.
+            val left = if (chapter.isRead) 1 else chapter.lastPageRead.coerceAtLeast(1)
+            if (item !is ReaderItem.Page || pagesRead > left) return@withLock
+            behind -= chapter.id
+            openedAt = item // y llegar ahí tampoco es leer: hasta que no se avanza no se guarda nada
+            return@withLock
+        }
         if (chapter.isRead && !completed) return@withLock
         if (item == openedAt && !completed) return@withLock
         // Al encadenar con uno que ya iba a medias se empieza por su primera página: hasta pasar de donde iba no se cambia.
@@ -358,6 +422,9 @@ class ReaderViewModel(
 
     private companion object {
         const val PRELOAD_THRESHOLD = 5
+
+        /** Retrocediendo, a cuántos elementos del principio se trae el capítulo anterior. */
+        const val PRELOAD_BACK = 2
         const val OPEN_CHAPTER = "capitulo"
     }
 }

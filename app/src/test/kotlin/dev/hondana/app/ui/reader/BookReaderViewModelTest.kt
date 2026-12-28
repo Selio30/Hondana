@@ -41,8 +41,8 @@ class BookReaderViewModelTest {
 
     private fun volume(series: SeriesEntity) = app.chapters(series).single()
 
-    private fun open(series: SeriesEntity, chapter: ChapterEntity = volume(series)): BookReaderViewModel {
-        val vm = GlobalContext.get().get<BookReaderViewModel> { parametersOf(series.id, chapter.id, 0L) }
+    private fun open(series: SeriesEntity, chapter: ChapterEntity = volume(series), direction: Int = 0): BookReaderViewModel {
+        val vm = GlobalContext.get().get<BookReaderViewModel> { parametersOf(series.id, chapter.id, 0L, direction) }
         app.waitFor("el libro") { !vm.state.value.loading }
         assertNull(vm.state.value.error)
         return vm
@@ -137,6 +137,77 @@ class BookReaderViewModelTest {
         assertEquals(false, vm.state.value.finished)
     }
 
+    /** Dos volúmenes de 10 capítulos. [read]: páginas leídas del primero. */
+    private fun twoVolumes(read: Int = 0): SeriesEntity {
+        val epub = sampleEpub(folder.newFile("tomos.epub"), chapters = 10, paragraphs = 4)
+        return app.add(FakeKavita.Series(1, "Cuaderno", listOf(1, 2).map { FakeKavita.Chapter(it, volume = it.toFloat(), pages = 10, read = if (it == 1) read else 0, epub = epub) }, novel = true)).single()
+    }
+
+    @Test fun `al retroceder desde la primera página se enseña el volumen anterior, y al insistir se abre`() {
+        val series = twoVolumes()
+        val (first, second) = app.chapters(series)
+        val vm = open(series, second)
+        vm.see(vm.at(1))
+        vm.onPage(vm.at(1).href, page = 0, pages = 3)
+        assertEquals(true, vm.onFirstPage())
+        assertNull("la primera vez solo se enseña", vm.onBackAtStart())
+        assertEquals(true, vm.state.value.offersPrevious)
+        assertEquals(first.id, vm.onBackAtStart()?.id)
+        vm.see(vm.at(1, 0.4))
+        assertEquals("al pasar página se quita", false, vm.state.value.offersPrevious)
+        vm.onPage(vm.at(1).href, page = 1, pages = 3)
+        assertEquals(false, vm.onFirstPage())
+        assertNull("el primero no tiene ninguno antes", open(series, first).run { onBackAtStart(); onBackAtStart() })
+    }
+
+    @Test fun `volver a mirar el final del volumen anterior no cambia lo leído, y al avanzar se vuelve al que se leía`() {
+        val series = twoVolumes(read = 4)
+        val (first, second) = app.chapters(series)
+        val vm = open(series, first, direction = -1)
+        val end = vm.state.value.initialLocator!!
+        assertEquals("OEBPS/c10.xhtml" to 1.0, end.href.toString() to end.locations.progression)
+        vm.see(vm.at(10, 0.8))
+        vm.see(vm.at(10, 0.4))
+        vm.see(vm.at(10, 0.8))
+        assertEquals("se puede volver a donde se dejó", true, vm.state.value.returnTo != null)
+        assertEquals(second.id, vm.onForwardAtEnd()?.id)
+        val now = app.chapters(series).first()
+        assertEquals(Triple(false, 4, null), Triple(now.isRead, now.lastPageRead, now.locator))
+        assertEquals(emptyList<Int>(), queued())
+        repeat(8) { vm.see(vm.at(9, it / 10.0)) }
+        assertNull("si se ha leído de verdad, primero el resumen", vm.onForwardAtEnd())
+    }
+
+    @Test fun `al avanzar a uno ya leído se empieza otra vez, y abrirlo no cambia cuándo se leyó`() {
+        val series = twoVolumes()
+        val second = app.chapters(series)[1]
+        open(series, second).run { see(position(5)); see(position(10)) }
+        val read = app.chapters(series)[1].readAtEpochMs
+        assertEquals("abierto a propósito, por donde se quedó", "OEBPS/c10.xhtml", open(series, second).run { see(position(10)); openedAt() })
+        assertEquals(read, app.chapters(series)[1].readAtEpochMs)
+        assertEquals("pasando página desde el primero", null, open(series, second, direction = 1).openedAt())
+        open(series, second).run { see(position(3)) }
+        assertEquals("a medio releer, por donde se iba", "OEBPS/c3.xhtml", open(series, second, direction = 1).openedAt())
+    }
+
+    @Test fun `al terminar sale el resumen, y si se cierra y se insiste empieza el siguiente`() {
+        val series = twoVolumes()
+        val (first, second) = app.chapters(series)
+        val vm = open(series, first)
+        vm.see(vm.at(10, 0.9))
+        assertNull(vm.onForwardAtEnd())
+        app.waitFor("el resumen") { vm.state.value.volumeEnd != null }
+        assertEquals(true, app.chapters(series).first().isRead)
+        vm.dismissVolumeEnd()
+        assertEquals(second.id, vm.onForwardAtEnd()?.id)
+        val last = open(series, second)
+        last.see(last.at(10, 0.9))
+        last.onForwardAtEnd()
+        app.waitFor("el resumen del último") { last.state.value.volumeEnd != null }
+        last.dismissVolumeEnd()
+        assertNull("no hay más", last.onForwardAtEnd())
+    }
+
     @Test fun `un marcador vale para su página y no para la siguiente`() {
         val vm = open(novel())
         vm.annotations.launchIn(scope)
@@ -163,7 +234,7 @@ class BookReaderViewModelTest {
         val id = volume(series).id
         val broken = java.io.File(app.context.filesDir, "Hondana/Descargas/Kavita/Cuaderno/1.epub").apply { parentFile!!.mkdirs(); writeText("esto no es un libro") }
         app.run { app.db.chapterDao().setDownloadedPath(id, broken.path) }
-        val vm = GlobalContext.get().get<BookReaderViewModel> { parametersOf(series.id, id, 0L) }
+        val vm = GlobalContext.get().get<BookReaderViewModel> { parametersOf(series.id, id, 0L, 0) }
         app.waitFor("el fallo") { vm.state.value.error != null }
         vm.retry(redownload = true)
         app.waitFor("el libro") { vm.state.value.publication != null }

@@ -99,7 +99,7 @@ import androidx.compose.animation.EnterTransition
 @Serializable object QuotesRoute
 @Serializable object StatsRoute
 @Serializable data class SeriesRoute(val seriesId: Long)
-@Serializable data class ReaderRoute(val seriesId: Long, val chapterId: Long, val autoSpeak: Boolean = false, val annotationId: Long = 0)
+@Serializable data class ReaderRoute(val seriesId: Long, val chapterId: Long, val autoSpeak: Boolean = false, val annotationId: Long = 0, val direction: Int = 0)
 
 /** Aperturas del lector pedidas desde fuera de la navegación (el widget de inicio o chips de género). */
 object OpenRequests {
@@ -351,9 +351,10 @@ fun HondanaNavHost() {
                     chapterId = route.chapterId,
                     autoSpeak = route.autoSpeak,
                     annotationId = route.annotationId,
+                    direction = route.direction,
                     onBack = { entry.go { nav.popBackStack() } },
-                    onOpenChapter = { chapterId ->
-                        entry.go { nav.navigate(ReaderRoute(route.seriesId, chapterId)) { popUpTo<ReaderRoute> { inclusive = true } } }
+                    onOpenChapter = { chapterId, direction ->
+                        entry.go { nav.navigate(ReaderRoute(route.seriesId, chapterId, direction = direction)) { popUpTo<ReaderRoute> { inclusive = true } } }
                     },
                     onOpenSeries = {
                         // Si se llegó desde la ficha, se vuelve a ella; si no (Seguir leyendo, widget…), se abre.
