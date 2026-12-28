@@ -83,7 +83,8 @@
 - **Ocho temas**, con un par rápido de día y noche.
 - Menú con el título completo, el avance por capítulos y cada herramienta con su nombre: índice, búsqueda, citas, brillo y texto.
 - **Pie de página** con el progreso, el tiempo que queda, el reloj y la batería.
-- **Lectura en voz alta** desde lo que se ve en pantalla, con voz a elegir y temporizador de apagado.
+- **Lectura en voz alta** desde lo que se ve en pantalla, con temporizador de apagado, también con la pantalla apagada.
+- **Voces naturales** para escuchar, diez y en 31 idiomas. Se descargan una vez (139 MB) y funcionan sin internet, todo en el móvil.
 - Citas con notas, marcadores, búsqueda, notas al pie, diccionario, traducción y visor de ilustraciones.
 - Al terminar un volumen, un resumen con acceso al siguiente; al retroceder desde la primera página, el anterior, abierto por el final.
 - Botón «Volver» tras seguir un enlace.
@@ -291,6 +292,7 @@ El diseño completo y el porqué de cada decisión están en [docs/ARQUITECTURA.
 | 11 | Descargas y copias en la carpeta «Hondana», corregir el progreso, gesto del manga y +18 ocultas en toda la app |
 | 12 | Revisión general: progreso, servidores, lectores, biblioteca, descargas y copias |
 | 13 | Seguimiento propio con nota y fechas, MangaUpdates, registro de lectura en tu servidor y descargas en un solo archivo |
+| 14 | Capítulos agrupados por tomos, portadas que se quedan en el móvil y voces naturales para escuchar |
 
 </details>
 
@@ -299,3 +301,5 @@ El diseño completo y el porqué de cada decisión están en [docs/ARQUITECTURA.
 Hondana se publica con la licencia [Apache 2.0](LICENSE). Las fuentes incluidas llevan la suya, la [SIL Open Font License 1.1](app/src/main/assets/fonts/licencias).
 
 Proyecto personal, sin relación con Kavita, Suwayomi, MyAnimeList, AniList, MangaUpdates, Mihon ni ReadEra. No es un fork de [Mihon](https://github.com/mihonapp/mihon) (Apache 2.0), pero varias ideas y algunos detalles vienen de ahí: están en [NOTICE](NOTICE). Otras ideas vienen de ReadEra.
+
+Las voces naturales son [Supertonic 3](https://github.com/supertone-inc/supertonic) y suenan con [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
