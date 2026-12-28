@@ -486,10 +486,11 @@
     </plurals>
     <string name="version_x">Versión %1$s</string>
     <string name="actualizaciones">Actualizaciones</string>
-    <string name="clave_de_github_explicacion">El repositorio de Hondana es privado: para buscar versiones nuevas hace falta una clave de GitHub que solo pueda leerlo.\n\n1. Crea la clave y ponle un nombre.\n2. En «Repository access» elige «Only select repositories» y marca Hondana.\n3. En «Permissions» añade «Contents» en «Read-only».\n4. Cópiala y pégala aquí. Se guarda cifrada.</string>
+    <string name="clave_de_github_explicacion">Solo hace falta si el repositorio del que sale tu versión es privado. Tiene que ser una clave que solo pueda leerlo.\n\n1. Crea la clave y ponle un nombre.\n2. En «Repository access» elige «Only select repositories» y marca el repositorio.\n3. En «Permissions» añade «Contents» en «Read-only».\n4. Cópiala y pégala aquí. Se guarda cifrada.</string>
     <string name="crear_la_clave_en_github">Crear la clave en GitHub</string>
     <string name="clave_de_github">Clave de GitHub</string>
     <string name="cambiar_la_clave_de_github">Cambiar la clave de GitHub</string>
+    <string name="usar_una_clave_de_github">Usar una clave de GitHub</string>
     <string name="buscar_actualizacion">Buscar actualización</string>
     <string name="buscando_actualizacion">Buscando actualización…</string>
     <string name="tienes_la_ultima_version">Tienes la última versión.</string>

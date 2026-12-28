@@ -71,12 +71,11 @@ private fun Updates(updater: AppUpdater = koinInject(), settings: SettingsReposi
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by updater.state.collectAsStateWithLifecycle()
-    // null mientras se lee: así no se enseña un instante que falta la clave.
-    val token by remember { settings.updateToken }.collectAsStateWithLifecycle(initialValue = null)
+    val token by remember { settings.updateToken }.collectAsStateWithLifecycle(initialValue = "")
     var editing by remember { mutableStateOf(false) }
 
-    if (token?.isBlank() == true || editing) {
-        TokenForm(onCancel = if (editing) ({ editing = false }) else null) { value ->
+    if (editing) {
+        TokenForm(onCancel = { editing = false }) { value ->
             scope.launch {
                 settings.saveUpdateToken(value)
                 editing = false
@@ -109,7 +108,9 @@ private fun Updates(updater: AppUpdater = koinInject(), settings: SettingsReposi
                 else -> Unit
             }
             Button(onClick = { updater.check() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.buscar_actualizacion)) }
-            TextButton(onClick = { editing = true }) { Text(stringResource(R.string.cambiar_la_clave_de_github)) }
+            // Con el repositorio público no hace falta: solo se ofrece si ya hay una o si GitHub no deja ver las versiones.
+            if (token.isNotBlank()) TextButton(onClick = { editing = true }) { Text(stringResource(R.string.cambiar_la_clave_de_github)) }
+            else if (s is UpdateState.Failed && s.noAccess) TextButton(onClick = { editing = true }) { Text(stringResource(R.string.usar_una_clave_de_github)) }
         }
     }
     context.InstallPermission()
@@ -132,7 +133,7 @@ private fun Context.InstallPermission() {
 }
 
 @Composable
-private fun TokenForm(onCancel: (() -> Unit)?, onSave: (String) -> Unit) {
+private fun TokenForm(onCancel: () -> Unit, onSave: (String) -> Unit) {
     val context = LocalContext.current
     var value by remember { mutableStateOf("") }
     Text(stringResource(R.string.clave_de_github_explicacion), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -142,7 +143,7 @@ private fun TokenForm(onCancel: (() -> Unit)?, onSave: (String) -> Unit) {
     Field(stringResource(R.string.clave_de_github), value, secret = true, autofill = ContentType.Password) { value = it }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { onSave(value) }, enabled = value.isNotBlank()) { Text(stringResource(R.string.guardar)) }
-        onCancel?.let { TextButton(onClick = it) { Text(stringResource(R.string.cancelar)) } }
+        TextButton(onClick = onCancel) { Text(stringResource(R.string.cancelar)) }
     }
 }
 
