@@ -3,6 +3,7 @@ package dev.hondana.app.ui.series
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.derivedStateOf
@@ -10,15 +11,19 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import dev.hondana.app.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.hondana.app.data.ChapterDisplay
 import dev.hondana.app.data.TrackProgress
+import dev.hondana.app.data.VolumeCovers
 import dev.hondana.app.ui.components.ConfirmDialog
 import dev.hondana.app.ui.components.SelectionBar
 import dev.hondana.app.ui.components.focusOnShow
+import dev.hondana.app.ui.components.label
 import dev.hondana.core.model.runCatchingCancellable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
@@ -180,6 +185,7 @@ fun SeriesScreen(
         if (filteringChapters) {
             ChapterSettingsSheet(
                 prefs = state.chapterPrefs,
+                hasTomes = state.tomes.byChapter.isNotEmpty(),
                 onChange = vm::updateChapterPrefs,
                 onSetDefault = vm::setChapterPrefsAsDefault,
                 onReset = vm::resetChapterPrefs,
@@ -221,6 +227,15 @@ fun SeriesScreen(
 
         val listState = rememberLazyListState()
         val density = LocalDensity.current
+        val nextId = state.next?.id
+        // Abierto solo el tomo por el que se va al entrar, o al traer del servidor lo leído en otro sitio. Después se queda el mismo: marcar su
+        // último capítulo no lo cierra de golpe.
+        val openFirst = remember(state.tomes, state.refreshing) { state.next?.takeIf(VolumeCovers::isNumbered)?.let { state.tomes.byChapter[it.id]?.volume ?: TomeHeader.NONE } }
+        val filtered = state.chapterPrefs.hasFilters
+        /** Los que se han abierto (o cerrado) a mano. */
+        var toggled by rememberSaveable(filtered) { mutableStateOf(emptyMap<Int, Boolean>()) }
+        val rows = remember(state.groups, toggled, filtered, openFirst) { state.groups.rows { toggled[it.volume] ?: (filtered || it.volume == openFirst) } }
+        val tomes = remember(state.groups) { state.groups.mapNotNull { it.tome } }
         val started = state.chapters.any { it.isRead || it.lastPageRead > 0 || it.fractionRead() > 0f }
         val pastHeader by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
         val headerScrolled by remember {
@@ -566,12 +581,24 @@ fun SeriesScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 val volumes = series.kind == MediaKind.LIGHT_NOVEL && state.shown.all { it.format == ChapterFormat.EPUB } || TrackProgress.byVolumes(state.shown)
+                                val inTomes = if (tomes.isEmpty()) 0 else remember(state.shown, state.tomes) { state.tomes.count(state.shown) }
                                 Text(
-                                    pluralStringResource(if (volumes) R.plurals.volumenes else R.plurals.capitulos, state.shown.size, state.shown.size),
+                                    pluralStringResource(if (volumes) R.plurals.volumenes else R.plurals.capitulos, state.shown.size, state.shown.size) +
+                                        if (inTomes > 0) " · " + pluralStringResource(R.plurals.tomos, inTomes, inTomes) else "",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f),
                                 )
+                                if (tomes.isNotEmpty()) {
+                                    val allOpen = rows.all { it.open }
+                                    IconButton(onClick = { toggled = tomes.associate { it.volume to !allOpen } }, modifier = Modifier.size(32.dp)) {
+                                        Icon(
+                                            if (allOpen) Icons.Default.UnfoldLess else Icons.Default.UnfoldMore,
+                                            stringResource(if (allOpen) R.string.contraer_todo else R.string.expandir_todo),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
                                 IconButton(onClick = vm::toggleOrder, modifier = Modifier.size(32.dp)) {
                                     Icon(Icons.Default.SwapVert, stringResource(R.string.invertir_orden), modifier = Modifier.size(20.dp))
                                 }
@@ -579,15 +606,39 @@ fun SeriesScreen(
                         }
                     }
 
-                    itemsIndexed(state.shown, key = { _, ch -> ch.id }) { i, ch ->
+                    itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, row -> row.chapter == null }) { i, row ->
+                        val tome = row.group.tome
+                        // Al abrir o cerrar un tomo, los demás se apartan. Cada bloque, con su hueco.
+                        val place = (if (tome == null) Modifier else Modifier.animateItem()).padding(top = if (i > 0 && row.index == 0) 8.dp else 0.dp).groupedRow(row.index, row.count)
+                        val ch = row.chapter
+                        if (ch == null) {
+                            if (tome == null) return@itemsIndexed
+                            val ids = row.group.chapters.map { it.id }
+                            val isSelected = selectedChapterIds.containsAll(ids)
+                            val toggleSelect = { selectedChapterIds = if (isSelected) selectedChapterIds - ids.toSet() else selectedChapterIds + ids }
+                            val toggle = { toggled = toggled + (tome.volume to !row.open) }
+                            TomeRow(
+                                modifier = place,
+                                tome = tome,
+                                withCover = tomes.any { it.cover != null },
+                                isNext = started && nextId in ids,
+                                open = row.open,
+                                selected = isSelected,
+                                onClick = { if (selecting) toggleSelect() else toggle() },
+                                onLongClick = toggleSelect,
+                                onToggle = toggle,
+                            )
+                            return@itemsIndexed
+                        }
                         val isSelected = ch.id in selectedChapterIds
                         val toggleSelect = {
                             selectedChapterIds = if (isSelected) selectedChapterIds - ch.id else selectedChapterIds + ch.id
                         }
                         ChapterRow(
-                            modifier = Modifier.groupedRow(i, state.shown.size),
+                            modifier = place,
                             chapter = ch,
-                            isNext = started && ch.id == state.next?.id,
+                            inTome = tome != null && tome.volume != TomeHeader.NONE,
+                            isNext = started && ch.id == nextId,
                             display = state.chapterPrefs.display,
                             download = state.downloads[ch.id],
                             selected = isSelected,
@@ -605,9 +656,13 @@ fun SeriesScreen(
                     item { Spacer(Modifier.height(padding.calculateBottomPadding() + 88.dp)) }
                 }
                 // Los capítulos van al final de la lista, antes del último hueco.
+                val resources = LocalResources.current
                 FastScroller(
                     list = remember(listState) { listState.position() },
-                    label = { i -> state.shown.getOrNull(i - (listState.layoutInfo.totalItemsCount - state.shown.size - 1))?.title ?: state.shown.firstOrNull()?.title },
+                    label = { i ->
+                        val row = rows.getOrNull(i - (listState.layoutInfo.totalItemsCount - rows.size - 1)) ?: rows.firstOrNull()
+                        row?.chapter?.label(resources, byNumber = state.chapterPrefs.display == ChapterDisplay.NUMBER) ?: row?.group?.tome?.let { tomeName(it.volume, resources) }
+                    },
                     modifier = Modifier.padding(top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 96.dp),
                 )
                 // La lista pasa por debajo de los botones de navegación: que no se pisen.

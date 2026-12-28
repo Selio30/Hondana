@@ -691,4 +691,19 @@
     <string name="la_contrasena_no_se_guarda">La contraseña no se guarda: solo se usa para iniciar la sesión.</string>
     <string name="actual">Actual</string>
     <string name="retrocede_otra_vez">Retrocede otra vez para abrirlo</string>
+    <string name="tomo">Tomo %1$d</string>
+    <string name="sin_tomo">Sin tomo</string>
+    <string name="aprox">aprox.</string>
+    <string name="cap_n">Cap. %1$s</string>
+    <string name="cap_a">Cap. %1$s–%2$s</string>
+    <string name="x_de_y_leidos">%1$s de %2$s leídos</string>
+    <string name="agrupar_por_tomos">Agrupar por tomos</string>
+    <string name="seleccionar_tomo">Seleccionar el tomo</string>
+    <string name="expandir_todo">Expandir todo</string>
+    <string name="contraer_todo">Contraer todo</string>
+    <plurals name="tomos">
+        <item quantity="one">%1$d tomo</item>
+        <item quantity="many">%1$d tomos</item>
+        <item quantity="other">%1$d tomos</item>
+    </plurals>
 </resources>

@@ -51,6 +51,7 @@ import dev.hondana.app.R
 import dev.hondana.app.data.AppPrefs
 import dev.hondana.app.data.BookSettings
 import dev.hondana.app.data.BookTheme
+import dev.hondana.app.data.ChapterPrefs
 import dev.hondana.app.data.HondanaFolder
 import dev.hondana.app.data.LibraryDisplay
 import dev.hondana.app.data.LibraryExplore
@@ -72,6 +73,7 @@ import dev.hondana.app.ui.reader.FloatingSettingsPanel
 import dev.hondana.app.ui.reader.ReaderScreen
 import dev.hondana.app.ui.reader.ReaderViewModel
 import dev.hondana.app.ui.reader.palette
+import dev.hondana.app.ui.series.ChapterSettingsSheet
 import dev.hondana.app.ui.series.ProgressDialog
 import dev.hondana.app.ui.series.SeriesScreen
 import dev.hondana.app.ui.series.SeriesViewModel
@@ -88,6 +90,7 @@ import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.ReadingLogEntity
 import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.database.SeriesVolumesEntity
 import dev.hondana.core.database.TrackLinkEntity
 import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingStatus
@@ -345,6 +348,22 @@ class DesignPreviews {
         val vm = get().get<SeriesViewModel> { parametersOf(series) }
         shoot("ficha-capitulos", height = 2100, ready = { vm.state.value.series != null }) { SeriesScreen(seriesId = series, onBack = {}, onRead = { _, _ -> }, vm = vm) }
     }
+
+    /** Por tomos: de los del final aún no se sabe cuál es. */
+    @Test fun fichaTomos() {
+        runBlocking {
+            val total = SAMPLES[0].total
+            val covers = (1..total / 9).joinToString { "\"$it\":\"${cover(20 + it, "Tomo $it")}\"" }
+            val places = (1..total / 9 * 9).filter { it < 60 || it > 72 }.joinToString { """{"chapter":$it.0,"volume":${(it + 8) / 9}}""" }
+            get().get<HondanaDatabase>().seriesVolumesDao().save(SeriesVolumesEntity(series, """{"covers":{$covers},"chapters":[$places],"format":1}""", System.currentTimeMillis()))
+        }
+        for (dark in listOf(true, false)) {
+            val vm = get().get<SeriesViewModel> { parametersOf(series) }
+            shoot(if (dark) "ficha-tomos" else "clara-ficha-tomos", height = 2100, dark = dark, ready = { vm.state.value.series != null }) { SeriesScreen(seriesId = series, onBack = {}, onRead = { _, _ -> }, vm = vm) }
+        }
+    }
+
+    @Test fun filtrosDeCapitulos() = shoot("filtros-capitulos") { ChapterSettingsSheet(ChapterPrefs(), hasTomes = true, onChange = {}, onSetDefault = {}, onReset = {}, onDismiss = {}) }
 
     @Test fun bibliotecaLista() = shoot("biblioteca-lista", ready = { OpenRequests.tab.value == null }, before = { show(LibraryDisplay.LIST) }, content = home(HomeTab.LIBRARY))
 

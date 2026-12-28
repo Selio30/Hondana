@@ -6,12 +6,18 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import androidx.fragment.app.FragmentActivity
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -74,6 +80,16 @@ class ComposeScreen : ExternalResource() {
             Thread.sleep(3)
         }
     }
+
+    /** Los textos que hay en la pantalla, de arriba abajo, y dónde está cada uno. */
+    fun texts(): List<Pair<String, Rect>> {
+        val compose = (activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).getChildAt(0) as RootForTest
+        return compose.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+            .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text to node.boundsInWindow } }.sortedBy { it.second.top }
+    }
+
+    /** Dónde está el texto [text]. */
+    fun find(text: String): Offset = texts().firstOrNull { it.first == text }?.second?.center ?: error("no está «$text»: ${texts().map { it.first }}")
 
     fun press(at: Offset) {
         down = SystemClock.uptimeMillis()
