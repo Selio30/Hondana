@@ -288,9 +288,10 @@ fun SeriesScreen(
                         title = {
                             if (searchingChapters) {
                                 val keyboard = LocalSoftwareKeyboardController.current
+                                var typed by remember { mutableStateOf(state.chapterQuery) } // al momento, sin esperar a que vuelva del modelo
                                 TextField(
-                                    value = state.chapterQuery,
-                                    onValueChange = vm::setChapterQuery,
+                                    value = typed,
+                                    onValueChange = { typed = it; vm.setChapterQuery(it) },
                                     placeholder = { Text(stringResource(R.string.buscar_capitulo), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

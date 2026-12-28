@@ -484,13 +484,15 @@ private fun SearchPill(active: Boolean, query: String, onQuery: (String) -> Unit
     ) {
         Icon(Icons.Default.Search, null, tint = colors.onSurfaceVariant)
         Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) {
+            // Lo escrito se enseña al momento: si espera a que vuelva del modelo, al teclear deprisa alguna letra acaba en otro sitio.
+            var typed by remember(active) { mutableStateOf(if (tapped) "" else query) }
+            if (typed.isEmpty()) {
                 Text(stringResource(R.string.buscar_series), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (active) {
                 val keyboard = LocalSoftwareKeyboardController.current
                 BasicTextField(
-                    query, onQuery, Modifier.fillMaxWidth().focusRequester(focus),
+                    typed, { typed = it; onQuery(it) }, Modifier.fillMaxWidth().focusRequester(focus),
                     keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }), // ya se busca al escribir: que deje ver lo que ha salido
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
