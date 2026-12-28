@@ -26,6 +26,7 @@ class PhoneScreen(private val density: Float) {
         .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, statusBar.toInt(), 0, 0))
         .setInsets(WindowInsets.Type.displayCutout(), Insets.of(0, statusBar.toInt(), 0, 0))
         .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, navigation.toInt()))
+        .setInsets(WindowInsets.Type.tappableElement(), Insets.of(0, 0, 0, navigation.toInt())) // son botones, no la barra de gestos
         .apply {
             for (corner in listOf(RoundedCorner.POSITION_TOP_LEFT, RoundedCorner.POSITION_TOP_RIGHT, RoundedCorner.POSITION_BOTTOM_LEFT, RoundedCorner.POSITION_BOTTOM_RIGHT)) {
                 setRoundedCorner(corner, RoundedCorner(corner, radius.toInt(), 0, 0))

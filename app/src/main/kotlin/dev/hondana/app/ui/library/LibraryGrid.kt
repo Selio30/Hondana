@@ -1,5 +1,8 @@
 package dev.hondana.app.ui.library
 
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +57,7 @@ import dev.hondana.app.data.LibraryDisplay
 import dev.hondana.app.data.LibraryFilter
 import dev.hondana.app.data.LibraryPrefs
 import dev.hondana.app.data.LocalLibrary
+import dev.hondana.app.data.TriFilter
 import dev.hondana.app.data.sourceLabel
 import dev.hondana.app.ui.label
 import dev.hondana.core.database.SeriesWithUnread
@@ -93,6 +97,7 @@ internal fun LibraryGrid(
     onCategory: (Long?) -> Unit,
     onFilterKind: (MediaKind?) -> Unit,
     onFilterSource: (String?) -> Unit,
+    onPrefs: ((LibraryPrefs) -> LibraryPrefs) -> Unit,
     onToggleFav: (SeriesWithUnread) -> Unit,
     onOrganize: (SeriesWithUnread) -> Unit,
 ) {
@@ -106,6 +111,7 @@ internal fun LibraryGrid(
         else -> GridCells.Adaptive(112.dp)
     }
 
+    val narrowing = prefs.narrowing()
     val grid = rememberLazyGridState()
     val progress = remember(state.allSeries) { state.allSeries.associateBy { it.series.id } }
     LazyVerticalGrid(
@@ -150,6 +156,21 @@ internal fun LibraryGrid(
                 }
             }
         }
+        // Los filtros puestos, a la vista: si no, parecería que faltan series.
+        if (narrowing.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(narrowing, key = { it.first }) { (label, without) ->
+                        InputChip(
+                            selected = true,
+                            onClick = { onPrefs(without) },
+                            label = { Text(label) },
+                            trailingIcon = { Icon(Icons.Default.Close, stringResource(R.string.quitar), Modifier.size(InputChipDefaults.IconSize)) },
+                        )
+                    }
+                }
+            }
+        }
         if (items.isEmpty() && !state.refreshing) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
@@ -182,6 +203,18 @@ internal fun LibraryGrid(
         label = { i -> items.getOrNull((i - (grid.layoutInfo.totalItemsCount - items.size)).coerceAtLeast(0))?.series?.title },
         modifier = Modifier.padding(vertical = 8.dp),
     )
+}
+
+/** Los filtros de «Ver solo», estado y seguimiento que hay puestos, y cómo quitar cada uno. Los de «Ocultar» suelen quedarse así siempre. */
+@Composable
+private fun LibraryPrefs.narrowing(): List<Pair<String, (LibraryPrefs) -> LibraryPrefs>> = buildList {
+    if (onlyUnread) add(stringResource(R.string.sin_leer) to { it.copy(onlyUnread = false) })
+    if (onlyDownloaded) add(stringResource(R.string.con_descargas) to { it.copy(onlyDownloaded = false) })
+    if (onlyFavorites) add(stringResource(R.string.favoritas) to { it.copy(onlyFavorites = false) })
+    status?.let { s -> add(s.label() to { it.copy(status = null) }) }
+    if (tracked != TriFilter.ALL) {
+        add(stringResource(if (tracked == TriFilter.ONLY) R.string.vinculadas else R.string.sin_vincular) to { it.copy(tracked = TriFilter.ALL) })
+    }
 }
 
 /** Una serie de la biblioteca según la vista elegida, con distintivos estilo Mihon y extras ReadEra. */

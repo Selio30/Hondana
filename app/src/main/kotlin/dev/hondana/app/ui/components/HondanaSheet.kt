@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,6 +30,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
@@ -41,6 +44,9 @@ import kotlinx.coroutines.flow.collectLatest
  * se arrastra, se queda marcada como «en movimiento» y se traga todos los toques hasta que se cierra. La de Material cambia sola
  * de tamaño al llegar arriba, porque crece para no quedar bajo la hora; esta no pasa de la barra de estado y no lo necesita. Las
  * que crecen porque les llegan resultados mientras se arrastran se sueltan al pararse.
+ *
+ * Entre lo que se toca y los botones de Android queda una franja vacía: al ir a por «atrás», un dedo un poco alto activaba la opción que asomaba
+ * por debajo, casi sin verse.
  *
  * [lowered]: deja ver la página de detrás, para los ajustes que la cambian. Lo que no cabe se desplaza por dentro.
  */
@@ -66,7 +72,10 @@ internal fun HondanaSheet(onDismiss: () -> Unit, lowered: Boolean = false, conte
                 }
             },
         sheetState = state,
-        contentWindowInsets = { BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Bottom) },
+        contentWindowInsets = {
+            val hasButtons = WindowInsets.tappableElement.getBottom(LocalDensity.current) > 0
+            BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Bottom).add(WindowInsets(bottom = if (hasButtons) GAP else 0.dp))
+        },
     ) {
         SystemBarIcons((LocalView.current.parent as? DialogWindowProvider)?.window)
         CompositionLocalProvider(LocalSheet provides state) {
@@ -83,6 +92,8 @@ internal fun HondanaSheet(onDismiss: () -> Unit, lowered: Boolean = false, conte
 /** La hoja en la que está esto, o null. */
 @OptIn(ExperimentalMaterial3Api::class)
 internal val LocalSheet = staticCompositionLocalOf<SheetState?> { null }
+
+private val GAP = 24.dp
 
 /** Parte de la pantalla que ocupa una hoja baja, sin contar la barra para arrastrarla ni los botones de Android. */
 private const val LOWERED = 0.45f
