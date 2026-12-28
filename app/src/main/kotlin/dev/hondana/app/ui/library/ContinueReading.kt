@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -24,9 +25,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,8 +62,16 @@ internal fun ContinueReading(series: List<SeriesEntity>, progress: Map<Long, Ser
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Hero(latest, progress[latest.id], onForget = { forgetting = latest }) { onContinue(latest.id) }
         if (series.size > 1) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 4.dp)) {
-                items(series.drop(1), key = { it.id }) { s -> Small(s, progress[s.id]?.readFraction, onForget = { forgetting = s }) { onContinue(s.id) } }
+            val older = series.drop(1)
+            val row = rememberLazyListState()
+            // Lo que se acaba de leer entra por la izquierda, y la fila se quedaría donde estaba, con eso escondido.
+            var first by rememberSaveable { mutableStateOf(older.first().id) }
+            LaunchedEffect(older.first().id) {
+                if (first != older.first().id) row.scrollToItem(0)
+                first = older.first().id
+            }
+            LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 4.dp)) {
+                items(older, key = { it.id }) { s -> Small(s, progress[s.id]?.readFraction, onForget = { forgetting = s }) { onContinue(s.id) } }
             }
         }
     }
