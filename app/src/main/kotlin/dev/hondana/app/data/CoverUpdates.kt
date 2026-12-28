@@ -7,9 +7,6 @@ import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,11 +44,8 @@ class CoverUpdates(
         suspend fun series() = (if (seriesId == null) db.seriesDao().library() else listOfNotNull(db.seriesDao().get(seriesId))).onServer()
         volumes.update(series())
         val now = System.currentTimeMillis()
-        val urls = series().mapNotNull { it.volumeCover ?: it.coverUrl }.distinct().filter { now - (checked[it.plain()] ?: 0) > AGAIN_MS }
-        for (group in urls.chunked(PARALLEL)) {
-            val results = coroutineScope { group.map { url -> async { runCatchingCancellable { check(url) } } }.awaitAll() }
-            if (results.all { it.exceptionOrNull()?.isServerDown() == true }) break
-        }
+        series().mapNotNull { it.volumeCover ?: it.coverUrl }.distinct().filter { now - (checked[it.plain()] ?: 0) > AGAIN_MS }
+            .forEachByServer({ it.substringAfter("//").substringBefore('/') }) { check(it) }
     }
 
     private suspend fun check(url: String) {
@@ -77,7 +71,6 @@ class CoverUpdates(
     private fun String.plain() = substringBefore('#')
 
     private companion object {
-        const val PARALLEL = 4
         const val AGAIN_MS = 2 * 60_000L
     }
 }

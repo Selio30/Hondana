@@ -3,6 +3,8 @@ package dev.hondana.app.data
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.hondana.app.FakeKavita
 import dev.hondana.app.TestApp
+import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.model.MediaKind
 import java.util.Date
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -45,6 +47,20 @@ class CoverUpdatesTest {
         works = false; date(200); update()
         app.kavita.offline = true; update()
         assertEquals("$base#100", cover())
+    }
+
+    @Test fun `que un servidor no conteste no deja sin mirar lo de los demás`() {
+        app.run {
+            app.settings.save(ServerSettings(FakeKavita.URL, "clave", suwayomiUrl = "https://suwayomi.pruebas"))
+            app.settings.saveLibrary(LibraryPrefs(suwayomi = SuwayomiVisibility.ALL))
+            (1..8).forEach { app.db.seriesDao().insert(SeriesEntity(sourceId = "suwayomi", remoteId = "$it", title = "S$it", kind = MediaKind.MANGA, coverUrl = "https://suwayomi.pruebas/$it")) }
+        }
+        app.kavita.series[1] = FakeKavita.Series(1, "Tsuihou Sareta", listOf(FakeKavita.Chapter(1, number = 1f)))
+        app.run { app.get<LibraryRepository>().refresh(); app.get<SeriesRepository>().loadNew() }
+        val kavita = app.run { app.db.seriesDao().allForSource("kavita").single() }
+        assertEquals("sus capítulos", 1, app.chapters(kavita).size)
+        date(100); update()
+        assertEquals("$base#100", app.run { app.db.seriesDao().get(kavita.id)!!.coverUrl })
     }
 
     @Test fun `la de un tomo también`() {

@@ -175,12 +175,8 @@ class SeriesRepository(
      * Trae la ficha y los capítulos de las series que aún no se han abierto. La lista del servidor no los trae, y sin ellos no se sabe
      * si una serie es +18 ni qué le queda por leer. De pocas en pocas; si alguna falla, se volverá a probar la próxima vez.
      */
-    suspend fun loadNew() = coroutineScope {
-        for (group in db.seriesDao().library().filter { it.detailsSyncedAtEpochMs == null && it.sourceId != LocalLibrary.SOURCE_ID }.chunked(PARALLEL)) {
-            val errors = group.map { s -> async { runCatchingCancellable { refresh(s.id) }.exceptionOrNull() } }.awaitAll()
-            if (errors.all { it?.isServerDown() == true }) break
-        }
-    }
+    suspend fun loadNew() =
+        db.seriesDao().library().filter { it.detailsSyncedAtEpochMs == null && it.sourceId != LocalLibrary.SOURCE_ID }.forEachByServer({ it.sourceId }) { refresh(it.id) }
 
     suspend fun setReadingMode(seriesId: Long, mode: ReadingMode?) = db.seriesDao().setReadingMode(seriesId, mode)
 
@@ -211,7 +207,6 @@ class SeriesRepository(
     }
 
     private companion object {
-        const val PARALLEL = 4
         const val CAUGHT_UP_MS = 2 * 60_000L
         const val CATCH_UP_LIMIT_MS = 1_500L
         const val FULL_REFRESH_MS = 7 * 24 * 60 * 60_000L
