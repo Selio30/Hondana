@@ -30,7 +30,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +46,8 @@ import dev.hondana.core.database.SeriesEntity
 @Composable
 fun ChapterSettingsSheet(
     prefs: ChapterPrefs,
+    /** Se sabe de qué tomo son los capítulos. */
+    hasTomes: Boolean,
     onChange: ((ChapterPrefs) -> ChapterPrefs) -> Unit,
     onSetDefault: () -> Unit,
     onReset: () -> Unit,
@@ -96,6 +97,10 @@ fun ChapterSettingsSheet(
                     )
                 }
             }
+            // En otro orden los de un tomo no van juntos.
+            if (hasTomes && prefs.sort == ChapterSort.NUMBER) {
+                CheckRow(stringResource(R.string.agrupar_por_tomos), if (prefs.byVolume) TriFilter.ONLY else TriFilter.ALL) { onChange { it.copy(byVolume = !it.byVolume) } }
+            }
 
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -112,6 +117,16 @@ fun ChapterSettingsSheet(
 
 @Composable
 private fun TriFilterRow(label: String, state: TriFilter, onChange: (TriFilter) -> Unit) {
+    val text = when (state) {
+        TriFilter.ALL -> label
+        TriFilter.ONLY -> stringResource(R.string.solo, label)
+        TriFilter.EXCLUDE -> stringResource(R.string.excluir, label)
+    }
+    CheckRow(text, state) { onChange(state.next()) }
+}
+
+@Composable
+private fun CheckRow(text: String, state: TriFilter, onClick: () -> Unit) {
     val icon = when (state) {
         TriFilter.ALL -> Icons.Default.CheckBoxOutlineBlank
         TriFilter.ONLY -> Icons.Default.CheckBox
@@ -122,13 +137,8 @@ private fun TriFilterRow(label: String, state: TriFilter, onChange: (TriFilter) 
         TriFilter.ONLY -> MaterialTheme.colorScheme.primary
         TriFilter.EXCLUDE -> MaterialTheme.colorScheme.error
     }
-    val text = when (state) {
-        TriFilter.ALL -> label
-        TriFilter.ONLY -> stringResource(R.string.solo, label)
-        TriFilter.EXCLUDE -> stringResource(R.string.excluir, label)
-    }
     Row(
-        Modifier.fillMaxWidth().clickable { onChange(state.next()) }.padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = tint, modifier = Modifier.padding(end = 12.dp))

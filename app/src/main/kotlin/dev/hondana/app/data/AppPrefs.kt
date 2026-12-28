@@ -43,6 +43,8 @@ data class ChapterPrefs(
     val sort: ChapterSort = ChapterSort.NUMBER,
     val descending: Boolean = true,
     val display: ChapterDisplay = ChapterDisplay.TITLE,
+    /** Agrupar por tomos los capítulos sueltos, cuando se sabe de cuál es cada uno. */
+    val byVolume: Boolean = true,
 ) {
     val hasFilters: Boolean get() = unread != TriFilter.ALL || downloaded != TriFilter.ALL || bookmarked != TriFilter.ALL
 }

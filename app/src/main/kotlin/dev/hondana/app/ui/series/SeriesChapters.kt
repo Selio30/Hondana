@@ -1,8 +1,13 @@
 package dev.hondana.app.ui.series
 
+import android.content.res.Resources
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalResources
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -52,6 +57,9 @@ import dev.hondana.app.data.DownloadState
 import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.SwipeAction
 import dev.hondana.app.data.TrackProgress
+import dev.hondana.app.ui.components.Cover
+import dev.hondana.app.ui.components.SMALL_COVER_SHAPE
+import dev.hondana.app.ui.components.chapterNumber
 import dev.hondana.app.ui.components.label
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.model.PublicationStatus
@@ -89,6 +97,8 @@ internal fun ChapterRow(
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onDeleteDownload: () -> Unit,
+    /** Va debajo de la cabecera de su tomo, así que no hace falta decir cuál es. */
+    inTome: Boolean = false,
 ) {
     fun triggerSwipe(action: SwipeAction) {
         when (action) {
@@ -147,7 +157,7 @@ internal fun ChapterRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    chapterDetail(chapter)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    chapterDetail(chapter, withVolume = !inTome)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     val progress = chapter.fractionRead()
                     if (!chapter.isRead && progress > 0f) {
                         LinearProgressIndicator(
@@ -206,6 +216,61 @@ internal fun ChapterRow(
     }
 }
 
+/** Cabecera de un tomo: al tocarla se ven o se esconden sus capítulos. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun TomeRow(
+    modifier: Modifier,
+    tome: TomeHeader,
+    /** Con hueco para la portada, aunque este no la tenga: la tiene algún otro de la serie. */
+    withCover: Boolean,
+    /** Por él se va leyendo la serie. */
+    isNext: Boolean,
+    open: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onToggle: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val name = tomeName(tome.volume, LocalResources.current)
+    val chapters = if (tome.first == tome.last) stringResource(R.string.cap_n, chapterNumber(tome.first)) else stringResource(R.string.cap_a, chapterNumber(tome.first), chapterNumber(tome.last))
+    val read = when (tome.read) {
+        0 -> null
+        tome.total -> stringResource(R.string.leido)
+        else -> stringResource(R.string.x_de_y_leidos, tome.read, tome.total)
+    }
+    val toggle = stringResource(if (open) R.string.contraer else R.string.expandir)
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "flecha")
+    Row(
+        modifier.background(if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh)
+            .combinedClickable(onClick = onClick, onClickLabel = toggle, onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.seleccionar_tomo))
+            .heightIn(min = 64.dp).padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).alpha(if (tome.read == tome.total) 0.5f else 1f),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (withCover) Cover(tome.cover, name, Modifier.size(width = 36.dp, height = 52.dp), SMALL_COVER_SHAPE, decorative = true)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isNext) Icon(Icons.Default.PlayArrow, stringResource(R.string.por_donde_vas), Modifier.padding(end = 4.dp).size(18.dp), tint = scheme.primary)
+                    Text(name, style = MaterialTheme.typography.titleMedium, color = if (isNext) scheme.primary else Color.Unspecified, maxLines = 1)
+                    if (tome.isApproximate) {
+                        Text(stringResource(R.string.aprox), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+                Text(listOfNotNull(chapters, read).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        IconButton(onClick = onToggle) { Icon(Icons.Default.ExpandMore, toggle, Modifier.rotate(turn), tint = scheme.onSurfaceVariant) }
+    }
+}
+
+internal fun tomeName(volume: Int, resources: Resources): String = if (volume == TomeHeader.NONE) resources.getString(R.string.sin_tomo) else resources.getString(R.string.tomo, volume)
+
 /** Icono de descarga del capítulo: descargar, progreso (toca para cancelar), descargado o error. */
 @Composable
 internal fun DownloadButton(
@@ -248,11 +313,12 @@ internal fun PublicationStatus.label() = when (this) {
 
 /** Debajo del título: el volumen, por dónde se quedó o cuántas páginas tiene, y cuándo salió. Null si no hay nada que contar. */
 @Composable
-private fun chapterDetail(chapter: ChapterEntity): String? {
+private fun chapterDetail(chapter: ChapterEntity, withVolume: Boolean): String? {
     val pages = chapter.pageCount ?: 0
     return listOfNotNull(
         when {
-            TrackProgress.isRealVolume(chapter.volume) || chapter.volume == 0f -> stringResource(R.string.vol, chapter.volume.toString().removeSuffix(".0"))
+            !withVolume -> null
+            TrackProgress.isRealVolume(chapter.volume) || chapter.volume == 0f -> stringResource(R.string.vol, chapterNumber(chapter.volume ?: 0f))
             chapter.volume != null -> stringResource(R.string.extra)
             else -> null
         },

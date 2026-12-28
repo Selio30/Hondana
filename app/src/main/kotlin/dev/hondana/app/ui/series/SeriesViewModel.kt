@@ -34,8 +34,10 @@ import dev.hondana.tracker.api.TrackStatus
 import dev.hondana.tracker.mal.malIdFromUrl
 import dev.hondana.app.data.AniListLoginCoordinator
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -56,6 +59,9 @@ data class SeriesUi(
     val series: SeriesEntity? = null,
     val chapters: List<ChapterEntity> = emptyList(),
     val shown: List<ChapterEntity> = emptyList(),
+    /** Los de [shown], por tomos. */
+    val groups: List<ChapterGroup> = emptyList(),
+    val tomes: Tomes = Tomes(),
     val chapterPrefs: ChapterPrefs = ChapterPrefs(),
     val appPrefs: AppPrefs = AppPrefs(),
     val chapterQuery: String = "",
@@ -160,7 +166,10 @@ class SeriesViewModel(
         val appPrefs: AppPrefs,
     )
 
-    val state: StateFlow<SeriesUi> = combine(baseData, status, chapterQuery) { d, (refreshing, error), q ->
+    /** Aparte y sin repetirse: cambia si hay capítulos nuevos o se sabe más de los tomos, no a cada página que se lee. */
+    private val tomes = combine(repo.observeChapters(seriesId), db.seriesVolumesDao().observe(seriesId), Tomes::of).distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    val state: StateFlow<SeriesUi> = combine(baseData, status, chapterQuery, tomes) { d, (refreshing, error), q, tomes ->
         val ids = d.chapters.mapTo(HashSet()) { it.id }
         val cPrefs = d.series?.chapterPrefs?.let {
             runCatchingCancellable { chapterPrefsJson.decodeFromString(ChapterPrefs.serializer(), it) }.getOrNull()
@@ -170,6 +179,9 @@ class SeriesViewModel(
             series = d.series,
             chapters = d.chapters,
             shown = shown,
+            // Lo que se busca sale seguido, y en otro orden los de un tomo no van juntos.
+            groups = if (cPrefs.byVolume && cPrefs.sort == ChapterSort.NUMBER && q.isBlank()) groupByTome(shown, d.chapters, tomes) else listOf(ChapterGroup(shown)),
+            tomes = tomes,
             chapterPrefs = cPrefs,
             appPrefs = d.appPrefs,
             chapterQuery = q,
