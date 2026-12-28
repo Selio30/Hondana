@@ -46,7 +46,7 @@ import dev.hondana.core.database.SeriesEntity
 @Composable
 fun ChapterSettingsSheet(
     prefs: ChapterPrefs,
-    /** Se sabe de qué tomo son los capítulos. */
+    /** Los capítulos se pueden agrupar por tomos. */
     hasTomes: Boolean,
     onChange: ((ChapterPrefs) -> ChapterPrefs) -> Unit,
     onSetDefault: () -> Unit,

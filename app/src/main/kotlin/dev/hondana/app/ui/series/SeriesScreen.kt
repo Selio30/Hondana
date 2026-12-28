@@ -185,7 +185,7 @@ fun SeriesScreen(
         if (filteringChapters) {
             ChapterSettingsSheet(
                 prefs = state.chapterPrefs,
-                hasTomes = state.tomes.byChapter.isNotEmpty(),
+                hasTomes = state.canGroup,
                 onChange = vm::updateChapterPrefs,
                 onSetDefault = vm::setChapterPrefsAsDefault,
                 onReset = vm::resetChapterPrefs,
