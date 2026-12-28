@@ -46,7 +46,7 @@
 - Temas: claro, sepia, oscuro, AMOLED y personalizado; modo paginado o scroll.
 - **Ilustraciones** a pantalla completa con zoom (muy habitual en LN).
 - Selección de texto → **diccionario / traducción**, marcadores, subrayados y notas exportables.
-- **TTS** con el motor del sistema, la voz que se elija y avance automático.
+- **TTS** con una voz natural hecha en el móvil o con el motor del sistema, la voz que se elija y avance automático (§12, «Voces naturales»).
 - **Volver tras un salto** (`JumpHistory`): al seguir un enlace del libro, abrir un resultado de búsqueda, un marcador o una cita, usar el índice o mover la barra, aparece «Volver a la página N». Se va al usarlo, con la ✕ o al leer más de 5 páginas en el destino; tras un enlace también vale «Atrás». Mientras se mira una nota o una cita no se mueve el punto de lectura ni se envía progreso, y caer en el 99 % por un salto no da el volumen por leído: las notas suelen estar al final y los trackers no retroceden.
 - Barra de progreso por capítulo y por volumen, tiempo estimado de lectura restante.
 
@@ -427,6 +427,21 @@ Repaso de toda la app. Lo que conviene saber para no volver a tropezar:
 - **Servidores**: una dirección mal escrita se rechaza al guardarla y, si aun así llegara, no da servidor en vez de cerrar la app (`SourceManager`). Los servidores solo se crean de nuevo cuando cambian sus ajustes, no con cualquier otro.
 - **Un EPUB es un tomo**, también los importados del móvil: a MyAnimeList y AniList van como volúmenes. Si Kavita sustituye un archivo crea otro capítulo; se reconoce por el tomo y el número y conserva las citas y lo leído.
 - **Pruebas de flujos enteros**: `TestApp` arranca la app con sus piezas de verdad, una base de datos en memoria y un Kavita de pega (`FakeKavita`); `ComposeScreen` dibuja una pantalla y la toca.
+
+### Voces naturales
+
+La lectura en voz alta puede usar **Supertonic 3** en vez del motor del sistema. Todo pasa en el móvil: no se envía ningún texto. El código está en `speech/`.
+
+- **Qué va en el APK y qué se descarga.** El motor es `sherpa-onnx` (25 MB, 10 comprimido), que solo se publica en las Releases de GitHub: por eso hay un repositorio Ivy en `settings.gradle.kts`, y al compilar se comprueba su huella (`gradle/verification-metadata.xml`). Los 139 MB de voces los baja `NaturalVoices` de Hugging Face, de una revisión fija y comprobando la huella de cada archivo; si se corta, sigue por donde iba. Se guardan en `files/voces` y no entran en las copias de Android.
+- **`NaturalEngine` es un `TtsEngine` de Readium**, así que resaltar, saltar, el temporizador, la notificación y leer con la pantalla apagada son los mismos que con la voz del sistema. `BookSpeech` abre uno u otro y, si se cambia entre los dos, empieza por el párrafo en el que se iba. Si la natural falla, sigue la del móvil.
+- **Lo que tarda.** En un Snapdragon 8 Elite Gen 5 hace la voz unas cuatro veces más rápido de lo que suena, con dos hilos (con cuatro, más lento). Una frase no se puede dejar a medias ni oír hasta que está entera, así que se trabaja por delante: `UpcomingSentences` recorre el libro partiéndolo igual que Readium y `SpeechClips` tiene siempre hechas unas 400 letras, unos 25 segundos. Solo se espera al empezar o al saltar; para que sea menos de un segundo, el principio de esa frase se separa por una coma.
+- **Frases.** `SpeechTokenizer` junta las muy cortas («—¿Qué? —preguntó Hana—.»): sueltas suenan cortadas y cuestan casi lo mismo que una entera. Las largas se parten por un signo, nunca entre dos palabras si se puede evitar. El silencio que trae cada trozo se quita y se pone el que toca: coma, punto o fin de párrafo.
+- **Texto.** `SpeechText` quita comillas, guiones de diálogo y símbolos. `SpanishText` escribe con letras las cifras, las horas, los números romanos y las siglas: con cifras, la voz calcula mal lo que dura y se atropella.
+- **Idioma.** Estas voces los hablan todos, así que hay que decirles cuál. Se mira en el texto (`SpeechLanguage`), porque la ficha de muchos libros dice el del original.
+- **Velocidad.** De 0,8× a 1,5× la hace la propia voz; el resto lo acelera `AudioTrack` sin cambiar el tono. Al cambiarla, Readium para la frase y la pide otra vez; el motor lo reconoce y sigue por donde iba.
+- **Pantalla apagada.** Un `WakeLock` mientras lee: entre frase y frase no suena nada y Android dormiría el móvil.
+- **Seguir a la voz con la página.** `applyDecorations` de Readium no se puede cancelar: al salir del libro justo cuando la voz cambiaba de frase, se movía una página ya cerrada y la app fallaba. Después de esa espera hay que comprobar que se sigue ahí.
+- **Memoria.** Cargadas ocupan unos 200 MB; se sueltan un minuto después de dejar de leer. Todo lo de `sherpa-onnx` va en un solo hilo, porque soltarlo mientras genera cerraría la app.
 
 ## 13. Cómo compilar
 
