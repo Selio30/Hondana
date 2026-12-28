@@ -15,6 +15,7 @@ import androidx.compose.ui.text.input.ImeAction
 import dev.hondana.app.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.hondana.app.data.TrackProgress
 import dev.hondana.app.ui.components.ConfirmDialog
 import dev.hondana.app.ui.components.SelectionBar
 import dev.hondana.app.ui.components.focusOnShow
@@ -564,7 +565,7 @@ fun SeriesScreen(
                                 Modifier.fillMaxWidth().padding(start = 32.dp, end = 24.dp, top = 12.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                val volumes = series.kind == MediaKind.LIGHT_NOVEL && state.shown.all { it.format == ChapterFormat.EPUB }
+                                val volumes = series.kind == MediaKind.LIGHT_NOVEL && state.shown.all { it.format == ChapterFormat.EPUB } || TrackProgress.byVolumes(state.shown)
                                 Text(
                                     pluralStringResource(if (volumes) R.plurals.volumenes else R.plurals.capitulos, state.shown.size, state.shown.size),
                                     style = MaterialTheme.typography.labelLarge,

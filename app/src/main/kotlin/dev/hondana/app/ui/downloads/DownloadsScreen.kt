@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.DownloadState
 import dev.hondana.app.ui.components.ConfirmDialog
+import dev.hondana.app.ui.components.label
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -182,7 +183,7 @@ private fun PhoneQueue(
                 headlineContent = { Text(entry.seriesTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = {
                     Column {
-                        Text(entry.chapter.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(entry.chapter.label(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(4.dp))
                         when (val st = entry.state) {
                             is DownloadState.Running -> {

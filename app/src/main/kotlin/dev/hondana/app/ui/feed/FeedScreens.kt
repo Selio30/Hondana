@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hondana.app.ui.components.ConfirmDialog
 import dev.hondana.app.ui.components.ForgetDialog
+import dev.hondana.app.ui.components.label
 import dev.hondana.core.database.ChapterWithSeries
 import org.koin.compose.viewmodel.koinViewModel
 import java.time.Instant
@@ -190,7 +191,7 @@ private fun ChapterFeed(
                     Column(Modifier.weight(1f)) {
                         if (!repeated) Text(item.seriesTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            item.chapter.title,
+                            item.chapter.label(),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

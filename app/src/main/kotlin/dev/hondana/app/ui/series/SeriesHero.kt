@@ -41,6 +41,7 @@ import dev.hondana.app.R
 import dev.hondana.app.ui.components.COVER_SHAPE
 import dev.hondana.app.ui.components.Cover
 import dev.hondana.app.ui.components.CoverBackdrop
+import dev.hondana.app.ui.components.label
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.database.cover
@@ -96,7 +97,7 @@ internal fun SeriesHero(
                 Icon(Icons.Default.PlayArrow, null)
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    stringResource(if (started) R.string.continuar_x else R.string.empezar_x, next.title),
+                    stringResource(if (started) R.string.continuar_x else R.string.empezar_x, next.label()),
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
