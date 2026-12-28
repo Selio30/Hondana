@@ -57,8 +57,8 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
         get<CoroutineScope>().launch {
             get<SettingsRepository>().updates.distinctUntilChanged().collect { get<LibraryUpdates>().schedule(it) }
         }
-        // Versión nueva de la app, como mucho una vez al día.
-        get<AppUpdater>().checkDaily()
+        // Versión nueva de la app, como mucho una vez al día. La de pruebas es otra app: lo publicado no se puede instalar encima.
+        if (!BuildConfig.DEBUG) get<AppUpdater>().checkDaily()
         // Copias de seguridad automáticas programadas.
         get<CoroutineScope>().launch {
             get<SettingsRepository>().autoBackup.distinctUntilChanged().collect { get<Backups>().schedule(it) }

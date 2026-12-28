@@ -40,13 +40,16 @@ sealed interface UpdateState {
 
     /** Descargada: Android la está instalando o espera la confirmación. */
     data class Installing(val release: AppRelease) : UpdateState
-    /** [badKey]: GitHub ya no acepta la clave, y hasta que se cambie no se sabrá si hay versiones nuevas. */
-    data class Failed(val message: String, val badKey: Boolean = false) : UpdateState
+    /**
+     * [noAccess]: GitHub no deja ver las versiones, con clave o sin ella. [badKey]: hay una clave guardada y no vale, así que hasta que se
+     * cambie no se sabrá si hay versiones nuevas.
+     */
+    data class Failed(val message: String, val noAccess: Boolean = false, val badKey: Boolean = false) : UpdateState
 }
 
 /**
- * Busca, descarga e instala las versiones nuevas de Hondana desde sus Releases de GitHub. El repositorio es
- * privado: hace falta una clave de solo lectura, que se guarda cifrada.
+ * Busca, descarga e instala las versiones nuevas de Hondana desde las Releases de su repositorio de GitHub. Si es público no hace falta nada
+ * más; si es privado (un fork propio, por ejemplo), una clave de solo lectura, que se guarda cifrada.
  */
 class AppUpdater(
     private val context: Context,
@@ -66,17 +69,21 @@ class AppUpdater(
     private var ready: Pair<AppRelease, File>? = null
     private val folder get() = File(context.cacheDir, "update")
 
-    /** Al abrir la app, como mucho una vez al día y solo si hay clave. Si falla no molesta. */
+    /** Al abrir la app, como mucho una vez al día. Si falla no molesta, salvo que haya una clave guardada y ya no valga. */
     fun checkDaily(now: Long = System.currentTimeMillis()) {
         scope.launch {
             runCatchingCancellable {
                 withContext(Dispatchers.IO) { folder.deleteRecursively() } // la que ya se instaló
-                if (settings.updateToken.first().isBlank() || now - settings.lastUpdateCheck() < DAY_MS) return@launch
+                if (now - settings.lastUpdateCheck() < DAY_MS) return@launch
                 val found = find()
                 // Si hay una, hasta que se instale se vuelve a mirar cada vez que se abre la app: si no, al cerrarla se olvidaría.
                 if (found == null) settings.saveLastUpdateCheck(now)
                 else if (_state.value == UpdateState.Idle) _state.value = UpdateState.Available(found)
-            }.onFailure { if (it is GithubAccessException && _state.value == UpdateState.Idle) failed(it) }
+            }.onFailure {
+                if (it !is GithubAccessException) return@onFailure
+                if (!it.withKey) settings.saveLastUpdateCheck(now) // sin clave no va a cambiar de un rato a otro: hasta mañana
+                else if (_state.value == UpdateState.Idle) failed(it)
+            }
         }
     }
 
@@ -99,7 +106,8 @@ class AppUpdater(
     }
 
     private fun failed(error: Throwable) {
-        _state.value = UpdateState.Failed(error.userMessage(), badKey = error is GithubAccessException)
+        val access = error as? GithubAccessException
+        _state.value = UpdateState.Failed(error.userMessage(), noAccess = access != null, badKey = access?.withKey == true)
     }
 
     internal fun failed(message: String) {
@@ -142,14 +150,32 @@ class AppUpdater(
             file
         }
 
+    /** Con la clave, si hay. Si GitHub no la acepta se prueba sin ella: con el repositorio público, una caducada no tiene que estorbar. */
     private suspend fun <T> get(url: String, accept: String, read: (Response) -> T): T {
         val token = settings.updateToken.first()
+        if (token.isBlank()) return request(url, accept, null, read)
+        return try {
+            request(url, accept, token, read)
+        } catch (withKey: GithubAccessException) {
+            try {
+                request(url, accept, null, read)
+            } catch (_: GithubAccessException) {
+                throw withKey
+            }
+        }
+    }
+
+    private suspend fun <T> request(url: String, accept: String, token: String?, read: (Response) -> T): T {
         val request = Request.Builder().url(url).header("Accept", accept)
-            .apply { if (token.isNotBlank()) header("Authorization", "Bearer $token") } // OkHttp la quita si GitHub redirige a otro servidor
+            .apply { if (token != null) header("Authorization", "Bearer $token") } // OkHttp la quita si GitHub redirige a otro servidor
             .build()
         return withContext(Dispatchers.IO) {
             client.newCall(request).execute().use { response ->
-                if (response.code in setOf(401, 403, 404)) throw GithubAccessException()
+                // Sin clave, GitHub deja 60 consultas por hora a cada dirección de internet.
+                if (response.code == 429 || response.code == 403 && response.header("x-ratelimit-remaining") == "0") {
+                    throw IOException("GitHub no admite más consultas por ahora: prueba dentro de una hora")
+                }
+                if (response.code in setOf(401, 403, 404)) throw GithubAccessException(withKey = token != null)
                 if (!response.isSuccessful) throw IOException("GitHub HTTP ${response.code}")
                 read(response)
             }
@@ -193,7 +219,10 @@ class AppUpdater(
     }
 }
 
-private class GithubAccessException : IOException("GitHub no da acceso: revisa la clave o si ha caducado")
+private class GithubAccessException(val withKey: Boolean) : IOException(
+    if (withKey) "GitHub no da acceso: revisa la clave o si ha caducado"
+    else "No hay versiones publicadas o el repositorio es privado",
+)
 
 @Serializable
 private data class GithubRelease(

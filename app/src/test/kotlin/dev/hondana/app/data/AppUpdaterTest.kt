@@ -79,9 +79,47 @@ class AppUpdaterTest {
 
     @Test fun `con una clave mala o caducada lo dice`() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setResponseCode(404)) // y sin ella tampoco
         updater.check()
-        val failed = updater.state.first { it is UpdateState.Failed } as UpdateState.Failed
+        val failed = withTimeout(10_000) { updater.state.first { it is UpdateState.Failed } } as UpdateState.Failed
         assertTrue(failed.message.contains("clave"))
+        assertTrue(failed.badKey && failed.noAccess)
+    }
+
+    @Test fun `con el repositorio público no hace falta clave`() = runBlocking {
+        settings.saveUpdateToken("")
+        server.enqueue(release("v0.10.0"))
+        server.enqueue(MockResponse().setBody(Buffer().write(apk)))
+        val found = updater.find()!!
+        assertEquals("0.10.0", found.version)
+        assertTrue(updater.download(found) { }.readBytes().contentEquals(apk))
+        repeat(2) { assertNull(server.takeRequest().getHeader("Authorization")) }
+    }
+
+    @Test fun `con el repositorio público, una clave caducada no estorba`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(release("v0.10.0"))
+        assertEquals("0.10.0", updater.find()?.version)
+        assertEquals("Bearer clave", server.takeRequest().getHeader("Authorization"))
+        assertNull(server.takeRequest().getHeader("Authorization"))
+    }
+
+    @Test fun `sin clave, si no se ven las versiones lo dice sin culpar a la clave`() = runBlocking {
+        settings.saveUpdateToken("")
+        server.enqueue(MockResponse().setResponseCode(404))
+        updater.check()
+        val failed = withTimeout(10_000) { updater.state.first { it is UpdateState.Failed } } as UpdateState.Failed
+        assertTrue(failed.noAccess)
+        assertFalse(failed.badKey)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun `si GitHub no admite más consultas no es cosa de la clave`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(403).setHeader("x-ratelimit-remaining", "0"))
+        updater.check()
+        val failed = withTimeout(10_000) { updater.state.first { it is UpdateState.Failed } } as UpdateState.Failed
+        assertFalse(failed.noAccess || failed.badKey)
+        assertTrue(failed.message, failed.message.contains("consultas"))
     }
 
     @Test fun `descarga el APK y comprueba que ha llegado entero`() = runBlocking {
@@ -120,16 +158,27 @@ class AppUpdaterTest {
 
     // Cada prueba, en sus propios días: los ajustes son un archivo compartido, y a veces se lee aún la fecha que dejó la anterior.
 
-    @Test fun `busca sola una vez al día y sin clave no pregunta`() = runBlocking {
+    @Test fun `busca sola una vez al día, y mientras haya una por instalar vuelve a mirar`() = runBlocking {
         val day = 24 * 60 * 60 * 1000L
         server.enqueue(release("v0.10.0"))
         updater.checkDaily(now = 100 * day)
         val found = withTimeout(10_000) { updater.state.first { it is UpdateState.Available } }
         assertEquals("0.10.0", (found as UpdateState.Available).release.version)
         assertTrue("mientras haya una por instalar se vuelve a mirar al abrir la app", settings.lastUpdateCheck() != 100 * day)
-        settings.saveUpdateToken("")
-        updater.checkDaily(now = 200 * day)
         assertEquals(1, server.requestCount)
+    }
+
+    @Test fun `sin clave también busca sola, y si no puede no molesta hasta mañana`() = runBlocking {
+        val day = 24 * 60 * 60 * 1000L
+        settings.saveUpdateToken("")
+        server.enqueue(MockResponse().setResponseCode(404))
+        updater.checkDaily(now = 300 * day)
+        withTimeout(10_000) { while (settings.lastUpdateCheck() != 300 * day) delay(10) }
+        assertEquals(UpdateState.Idle, updater.state.value)
+        server.enqueue(release("v0.10.0"))
+        updater.checkDaily(now = 301 * day)
+        withTimeout(10_000) { updater.state.first { it is UpdateState.Available } }
+        assertEquals(2, server.requestCount)
     }
 
     @Test fun `si está al día no vuelve a mirar hasta mañana, y si la clave ya no vale lo dice`() = runBlocking {
@@ -139,9 +188,10 @@ class AppUpdaterTest {
         withTimeout(10_000) { while (settings.lastUpdateCheck() != 10 * day) delay(10) }
         updater.checkDaily(now = 10 * day + 1)
         server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(MockResponse().setResponseCode(404)) // y el repositorio es privado
         updater.checkDaily(now = 12 * day)
         val state = withTimeout(10_000) { updater.state.first { it is UpdateState.Failed } } as UpdateState.Failed
         assertTrue(state.badKey)
-        assertEquals(2, server.requestCount)
+        assertEquals(3, server.requestCount)
     }
 }
