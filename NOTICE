@@ -1,0 +1,28 @@
+Hondana
+Copyright 2026 Selio30
+
+Publicado con la licencia Apache 2.0 (archivo LICENSE).
+
+------------------------------------------------------------------------
+Mihon — https://github.com/mihonapp/mihon
+Copyright © 2015 Javier Tomás
+Copyright © 2024 Mihon Open Source Project
+Licencia Apache 2.0
+
+Hondana no es un fork de Mihon, pero durante su desarrollo se consultó su
+código. Siguen a Mihon el diseño de varias pantallas, las regiones de las
+zonas de toque, los modos de mezcla y la matriz de inversión del filtro de
+color, parte de los tonos de algunas paletas, las condiciones para buscar
+capítulos nuevos y los campos que se leen de ComicInfo.xml.
+
+------------------------------------------------------------------------
+Fuentes incluidas en app/src/main/assets/fonts
+
+Alice, Comfortaa, Merriweather, Noto Serif y Roboto, todas con la licencia
+SIL Open Font License 1.1. El texto y los autores de cada una están en
+app/src/main/assets/fonts/licencias, que también va dentro del APK.
+
+------------------------------------------------------------------------
+Gradle Wrapper (gradlew, gradlew.bat y gradle/wrapper)
+Copyright © 2015-2021 the original authors
+Licencia Apache 2.0
