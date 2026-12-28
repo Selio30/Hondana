@@ -248,11 +248,16 @@ abstract class SeriesDao {
     )
     abstract fun observeNews(): Flow<List<SeriesNews>>
 
-    /** Lo último que se ha leído, si le queda algo por leer. Una serie terminada vuelve a salir cuando llega un capítulo nuevo. */
+    /**
+     * Lo último que se ha leído, si le queda algo por leer. Una serie terminada vuelve a salir cuando llega un capítulo nuevo, y una a la que se le
+     * ha quitado todo lo leído, cuando se empieza otra vez.
+     */
     @Query(
         """
         SELECT * FROM series s WHERE lastReadAtEpochMs IS NOT NULL AND inLibrary = 1
-        AND (EXISTS (SELECT 1 FROM chapter WHERE seriesId = s.id AND isRead = 0) OR NOT EXISTS (SELECT 1 FROM chapter WHERE seriesId = s.id))
+        AND (NOT EXISTS (SELECT 1 FROM chapter WHERE seriesId = s.id)
+            OR EXISTS (SELECT 1 FROM chapter WHERE seriesId = s.id AND isRead = 0)
+            AND EXISTS (SELECT 1 FROM chapter WHERE seriesId = s.id AND (isRead = 1 OR lastPageRead > 0 OR readAtEpochMs IS NOT NULL)))
         ORDER BY lastReadAtEpochMs DESC
         """,
     )

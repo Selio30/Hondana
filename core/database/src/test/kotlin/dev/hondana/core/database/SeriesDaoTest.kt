@@ -157,6 +157,17 @@ class SeriesDaoTest {
         assertEquals(listOf(finished, reading, unknown), dao.observeContinueReading().first().map { it.id })
     }
 
+    @Test fun `una serie que se deja sin nada leído no sale en seguir leyendo hasta que se vuelve a empezar`() = runTest {
+        val id = dao.insert(series("kavita", "1", "Mashle"))
+        val chapters = listOf(chapter(id, "mashle 1", isRead = true, page = 40, locator = null), chapter(id, "mashle 2", isRead = false, page = 3, locator = null))
+        dao.touchRead(id, 1_000)
+        assertEquals(listOf(id), dao.observeContinueReading().first().map { it.id })
+        db.chapterDao().setRead(chapters, false)
+        assertEquals(emptyList<Long>(), dao.observeContinueReading().first().map { it.id })
+        db.chapterDao().updateProgress(chapters.first(), 0, false, 2_000) // el primer archivo de una novela: aún son 0 páginas
+        assertEquals(listOf(id), dao.observeContinueReading().first().map { it.id })
+    }
+
     @Test fun `olvidar una serie la quita del historial, de seguir leyendo y de las estadísticas, pero no lo leído`() = runTest {
         val id = dao.insert(series("kavita", "1", "Shimoneta"))
         val other = dao.insert(series("kavita", "2", "Mashle"))
