@@ -6,7 +6,15 @@ import dev.hondana.app.TestApp
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.MediaKind
 import java.util.Date
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +69,32 @@ class CoverUpdatesTest {
         assertEquals("sus capítulos", 1, app.chapters(kavita).size)
         date(100); update()
         assertEquals("$base#100", app.run { app.db.seriesDao().get(kavita.id)!!.coverUrl })
+    }
+
+    @Test fun `la serie que se abre no espera a que se miren los tomos de todas`() {
+        val (slow, opened) = app.add(
+            FakeKavita.Series(1, "Lenta", listOf(FakeKavita.Chapter(1, number = 1f, read = 20))), FakeKavita.Series(2, "Abierta", listOf(FakeKavita.Chapter(2, number = 1f))),
+        )
+        app.run { listOf(slow, opened).forEach { s -> app.db.seriesDao().edit(s.id) { it.copy(externalLinks = "https://anilist.co/manga/${s.id}") } } }
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.requestUrl!!.queryParameter("title") == "Lenta") { asked.countDown(); answer.await(10, TimeUnit.SECONDS) }
+                return MockResponse().setBody("""{"data":[]}""")
+            }
+        }
+        server.start()
+        val catalog = VolumeCatalog(app.db, app.get(), MangaDex(OkHttpClient(), "pruebas", server.url("/").toString().trimEnd('/'), waitMs = 0))
+        val updates = CoverUpdates(app.db, app.get(), catalog, app.get(), app.get(), CoverLoader { true })
+        updates.soon()
+        app.waitFor("la pregunta de la lenta") { asked.count == 0L }
+        updates.soon(opened.id)
+        app.waitFor("lo de la abierta") { app.run { app.db.seriesVolumesDao().get(opened.id) } != null }
+        assertNull("la otra sigue sin contestar", app.run { app.db.seriesVolumesDao().get(slow.id) })
+        answer.countDown()
+        server.shutdown()
     }
 
     @Test fun `la de un tomo también`() {

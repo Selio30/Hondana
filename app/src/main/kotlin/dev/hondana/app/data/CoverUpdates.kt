@@ -39,13 +39,17 @@ class CoverUpdates(
         scope.launch { runCatchingCancellable { update(seriesId) } }
     }
 
-    suspend fun update(seriesId: Long? = null) = working.withLock {
+    suspend fun update(seriesId: Long? = null) {
         fun List<SeriesEntity>.onServer() = filter { it.sourceId != LocalLibrary.SOURCE_ID }
         suspend fun series() = (if (seriesId == null) db.seriesDao().library() else listOfNotNull(db.seriesDao().get(seriesId))).onServer()
-        volumes.update(series())
-        val now = System.currentTimeMillis()
-        series().mapNotNull { it.volumeCover ?: it.coverUrl }.distinct().filter { now - (checked[it.plain()] ?: 0) > AGAIN_MS }
-            .forEachByServer({ it.substringAfter("//").substringBefore('/') }) { check(it) }
+        // La que se está viendo no espera a que acaben las demás, que tardan unos dos segundos cada una.
+        if (seriesId != null) volumes.update(series(), opened = true)
+        working.withLock {
+            if (seriesId == null) volumes.update(series())
+            val now = System.currentTimeMillis()
+            series().mapNotNull { it.volumeCover ?: it.coverUrl }.distinct().filter { now - (checked[it.plain()] ?: 0) > AGAIN_MS }
+                .forEachByServer({ it.substringAfter("//").substringBefore('/') }) { check(it) }
+        }
     }
 
     private suspend fun check(url: String) {

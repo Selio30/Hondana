@@ -195,6 +195,9 @@ interface SeriesVolumesDao {
     @Query("SELECT * FROM series_volumes WHERE seriesId = :seriesId")
     suspend fun get(seriesId: Long): SeriesVolumesEntity?
 
+    @Query("SELECT * FROM series_volumes WHERE seriesId = :seriesId")
+    fun observe(seriesId: Long): Flow<SeriesVolumesEntity?>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(volumes: SeriesVolumesEntity)
 }
