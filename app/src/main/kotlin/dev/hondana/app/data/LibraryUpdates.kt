@@ -1,6 +1,7 @@
 package dev.hondana.app.data
 
 import android.net.ConnectivityManager
+import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.model.runCatchingCancellable
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -46,7 +47,6 @@ class LibraryUpdates(
     private val settings: SettingsRepository,
     private val series: SeriesRepository,
     private val downloads: DownloadRepository? = null,
-    private val covers: CoverUpdates? = null,
 ) {
     /** [downloading]: los capítulos nuevos ya se están descargando solos. */
     data class Outcome(val newChapters: List<NewChapters>, val errors: Int, val checked: Int, val downloading: Boolean = false)
@@ -113,6 +113,7 @@ class LibraryUpdates(
         infos.any { it.state == WorkInfo.State.RUNNING }
     }
 
+    /** Busca y dice lo que hay de nuevo. Hasta que no se cuenta con [notify], lo que haya traído sigue siendo nuevo la próxima vez. */
     suspend fun check(): Outcome = coroutineScope {
         val prefs = settings.updates.first()
         val autoDownload = settings.downloads.first().autoDownloadNew
@@ -128,30 +129,42 @@ class LibraryUpdates(
             true
         }
         val start = System.currentTimeMillis()
+        val since = settings.beginUpdates(start)
         val revisions = series.revisions(targets)
         val gate = Semaphore(PARALLEL)
         val results = targets.map { s ->
             async {
                 gate.withPermit {
-                    runCatchingCancellable {
-                        if (series.isUpToDate(s, revisions[s.key])) return@runCatchingCancellable emptyList()
-                        series.refresh(s.id)
-                        // Los que ya se hayan leído en la web del servidor no son noticia, ni hace falta bajarlos.
-                        val added = db.chapterDao().forSeries(s.id).filter { (it.fetchedAtEpochMs ?: 0) >= start && !it.isRead }
-                        if (autoDownload && added.isNotEmpty()) downloads?.enqueue(added)
-                        added
-                    }
+                    val upToDate = series.isUpToDate(s, revisions[s.key])
+                    val failed = !upToDate && runCatchingCancellable { series.refresh(s.id) }.isFailure
+                    // Aunque no haya cambiado o falle: puede quedar algo por contar de la vez anterior.
+                    if (since == start && (upToDate || failed)) return@withPermit Checked(emptyList(), failed)
+                    // Los que ya se hayan leído en la web del servidor no son noticia, ni hace falta bajarlos.
+                    val added = db.chapterDao().forSeries(s.id).filter { (it.fetchedAtEpochMs ?: 0) >= since && !it.isRead }
+                    if (autoDownload && added.isNotEmpty()) runCatchingCancellable { downloads?.enqueue(added) }
+                    Checked(added, failed)
                 }
             }
         }.awaitAll()
-        runCatchingCancellable { covers?.update() }
         val hidden = HiddenSeries(db, settings).ids.first() // se buscan y se descargan igual, pero no se avisa
-        val fresh = targets.zip(results).mapNotNull { (s, r) -> r.getOrNull()?.takeIf { it.isNotEmpty() && s.id !in hidden }?.let { NewChapters(s, it) } }
-        Outcome(fresh, results.count { it.isFailure }, targets.size, downloading = autoDownload)
+        val fresh = targets.zip(results).filter { (s, r) -> r.added.isNotEmpty() && s.id !in hidden }.map { (s, r) -> NewChapters(s, r.added) }
+        Outcome(fresh, results.count { it.failed }, targets.size, downloading = autoDownload)
     }
 
-    /** Avisa de los capítulos nuevos. Sin permiso de notificaciones no hace nada. */
-    suspend fun notify(outcome: Outcome) = NewChapterNotices(context).show(outcome.newChapters, offerDownload = !outcome.downloading)
+    private class Checked(val added: List<ChapterEntity>, val failed: Boolean)
+
+    /** Avisa de los capítulos nuevos, que dejan de serlo. Sin permiso de notificaciones no se ve nada. */
+    suspend fun notify(outcome: Outcome) {
+        NewChapterNotices(context).show(outcome.newChapters, offerDownload = !outcome.downloading)
+        settings.endUpdates()
+    }
+
+    /** Las portadas se miran después de avisar y en otro trabajo: son muchas peticiones, y Android puede cortarlo a la mitad. */
+    internal suspend fun checkCovers() {
+        val network = if (settings.updates.first().onlyWifi) NetworkType.UNMETERED else NetworkType.CONNECTED
+        val request = OneTimeWorkRequestBuilder<CoverUpdateWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(network).build()).build()
+        WorkManager.getInstance(context).enqueueUniqueWork(COVERS, ExistingWorkPolicy.KEEP, request)
+    }
 
     private fun SeriesEntity.isFinished() =
         status == PublicationStatus.COMPLETED || status == PublicationStatus.CANCELLED ||
@@ -168,6 +181,7 @@ class LibraryUpdates(
         const val ACTION_OPEN_UPDATES = "dev.hondana.app.action.UPDATES"
         private const val PERIODIC = "library-update-periodic"
         private const val NOW = "library-update-now"
+        private const val COVERS = "library-update-covers"
         internal const val CHANNEL = "updates"
         private const val PARALLEL = 3
 
@@ -189,6 +203,18 @@ class LibraryUpdateWorker(context: Context, params: WorkerParameters) : Coroutin
         runCatchingCancellable { folder.scan() }
         val outcome = updates.check()
         updates.notify(outcome)
+        updates.checkCovers()
         return Result.success(LibraryUpdates.Summary(outcome).toData())
+    }
+}
+
+class CoverUpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
+
+    private val covers: CoverUpdates by inject()
+
+    /** Si algo falla no se repite: se vuelven a mirar en la próxima búsqueda y al abrir la app. */
+    override suspend fun doWork(): Result {
+        runCatchingCancellable { covers.update() }
+        return Result.success()
     }
 }

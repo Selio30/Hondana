@@ -194,6 +194,24 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         context.settingsStore.edit { it[LAST_UPDATE_CHECK] = at }
     }
 
+    /**
+     * Empieza una búsqueda de capítulos nuevos ([at]). Devuelve desde cuándo son nuevos: desde ahora o, si la anterior se cortó antes de
+     * avisar, desde que empezó aquella.
+     */
+    suspend fun beginUpdates(at: Long): Long {
+        var since = at
+        context.settingsStore.edit { p ->
+            since = minOf(at, p[UNTOLD_SINCE] ?: at)
+            p[UNTOLD_SINCE] = since
+        }
+        return since
+    }
+
+    /** Ya se ha avisado de lo que había. */
+    suspend fun endUpdates() {
+        context.settingsStore.edit { it.remove(UNTOLD_SINCE) }
+    }
+
     /** Cifra los secretos que una versión anterior guardó en claro. Se llama al arrancar la app. */
     suspend fun encryptLegacySecrets() {
         context.settingsStore.edit { p ->
@@ -231,6 +249,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         val REGISTRY_KEY = stringPreferencesKey("registry_key")
         val GITHUB_TOKEN = stringPreferencesKey("github_token")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
+        val UNTOLD_SINCE = longPreferencesKey("new_chapters_untold_since")
         val SUWA_AUTH = stringPreferencesKey("suwayomi_auth")
         val BOOK = stringPreferencesKey("book_reader")
         val DOWNLOAD_WIFI = booleanPreferencesKey("download_only_wifi")
