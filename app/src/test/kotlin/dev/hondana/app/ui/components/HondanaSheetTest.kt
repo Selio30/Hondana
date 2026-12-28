@@ -71,8 +71,7 @@ class HondanaSheetTest {
         show(filler = 600.dp, last = true)
         val buttons = screen.height - phone.insets.getInsets(WindowInsets.Type.navigationBars()).bottom
         val bottom = option.y + px(OPTION) / 2
-        assertTrue("la opción acaba en $bottom y los botones empiezan en $buttons", bottom <= buttons)
-        assertEquals("y justo encima, sin dejar hueco", buttons.toFloat(), bottom, 2f)
+        assertEquals("con una franja en medio, para que un dedo que va a «atrás» no la toque sin querer", buttons - px(24.dp), bottom, 2f)
         tap()
         assertEquals("la opción no responde", 1, taps)
     }

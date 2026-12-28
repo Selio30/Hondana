@@ -61,6 +61,7 @@ import dev.hondana.app.data.SecretCipher
 import dev.hondana.app.data.ServerSettings
 import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.ThemeMode
+import dev.hondana.app.data.TriFilter
 import dev.hondana.app.di.appModule
 import dev.hondana.app.ui.components.ForgetDialog
 import dev.hondana.app.ui.downloads.DownloadsScreen
@@ -370,6 +371,12 @@ class DesignPreviews {
     @Test fun bibliotecaCompacta() = shoot("biblioteca-compacta", ready = { OpenRequests.tab.value == null }, before = { show(LibraryDisplay.COMPACT) }, content = home(HomeTab.LIBRARY))
 
     private fun show(display: LibraryDisplay) = runBlocking { get().get<SettingsRepository>().saveLibrary(LibraryPrefs(display = display, showContinue = false)) }
+
+    /** Con dos filtros puestos: se ven debajo del tipo, y se quitan ahí mismo. */
+    @Test fun bibliotecaFiltrada() = shoot(
+        "biblioteca-filtrada", ready = { OpenRequests.tab.value == null },
+        before = { runBlocking { get().get<SettingsRepository>().saveLibrary(LibraryPrefs(onlyUnread = true, tracked = TriFilter.EXCLUDE)) } }, content = home(HomeTab.LIBRARY),
+    )
 
     @Test fun bibliotecaClara() = shoot("clara-biblioteca", dark = false, ready = { OpenRequests.tab.value == null }, content = home(HomeTab.LIBRARY))
 

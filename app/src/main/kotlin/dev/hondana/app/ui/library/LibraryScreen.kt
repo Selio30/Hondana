@@ -385,7 +385,7 @@ fun LibraryScreen(
                             },
                             onCategory = vm::setCategory,
                             onFilterKind = vm::setFilter,
-                            onFilterSource = { src -> vm.updatePrefs { it.copy(sourceId = src) } },
+                            onFilterSource = { src -> vm.updatePrefs { it.copy(sourceId = src) } }, onPrefs = vm::updatePrefs,
                             onToggleFav = { vm.toggleFavorite(it.series.id, it.series.favorite) },
                             onOrganize = { organizeTarget = listOf(it.series.id) },
                         )
@@ -409,7 +409,7 @@ fun LibraryScreen(
                         },
                         onCategory = vm::setCategory,
                         onFilterKind = vm::setFilter,
-                        onFilterSource = { src -> vm.updatePrefs { it.copy(sourceId = src) } },
+                        onFilterSource = { src -> vm.updatePrefs { it.copy(sourceId = src) } }, onPrefs = vm::updatePrefs,
                         onToggleFav = { vm.toggleFavorite(it.series.id, it.series.favorite) },
                         onOrganize = { organizeTarget = listOf(it.series.id) },
                     )
