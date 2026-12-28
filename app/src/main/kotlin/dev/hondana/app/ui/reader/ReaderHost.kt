@@ -19,8 +19,10 @@ fun ReaderHost(
     chapterId: Long,
     autoSpeak: Boolean = false,
     annotationId: Long = 0,
+    /** Hacia dónde se iba al llegar desde otro volumen: 1, adelante; -1, atrás. */
+    direction: Int = 0,
     onBack: () -> Unit,
-    onOpenChapter: (Long) -> Unit,
+    onOpenChapter: (id: Long, direction: Int) -> Unit,
     onOpenSeries: () -> Unit = onBack,
 ) {
     val db: HondanaDatabase = koinInject()
@@ -29,7 +31,7 @@ fun ReaderHost(
     }
     when (format) {
         null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        ChapterFormat.EPUB -> BookReaderScreen(seriesId, chapterId, onBack, onOpenChapter, autoSpeak = autoSpeak, annotationId = annotationId, onOpenSeries = onOpenSeries)
-        else -> ReaderScreen(seriesId = seriesId, chapterId = chapterId, onBack = onBack, onOpenChapter = onOpenChapter)
+        ChapterFormat.EPUB -> BookReaderScreen(seriesId, chapterId, onBack, onOpenChapter, autoSpeak = autoSpeak, annotationId = annotationId, direction = direction, onOpenSeries = onOpenSeries)
+        else -> ReaderScreen(seriesId = seriesId, chapterId = chapterId, onBack = onBack, onOpenChapter = { onOpenChapter(it, 0) })
     }
 }

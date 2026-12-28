@@ -11,7 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -63,6 +65,7 @@ import dev.hondana.app.data.TapZones
 import dev.hondana.app.ui.components.DeleteQuoteDialog
 import dev.hondana.app.ui.components.HondanaSheet
 import dev.hondana.core.database.AnnotationEntity
+import dev.hondana.core.database.ChapterEntity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -90,13 +93,15 @@ fun BookReaderScreen(
     seriesId: Long,
     chapterId: Long,
     onBack: () -> Unit,
-    onOpenChapter: (Long) -> Unit,
+    onOpenChapter: (id: Long, direction: Int) -> Unit,
     autoSpeak: Boolean = false,
     /** Cita o marcador por el que abrir el libro; 0 = donde se dejó. */
     annotationId: Long = 0,
+    /** Hacia dónde se iba al llegar desde otro volumen: 1, adelante; -1, atrás. */
+    direction: Int = 0,
     onOpenSeries: () -> Unit = onBack,
 ) {
-    val vm: BookReaderViewModel = koinViewModel(key = "book-$chapterId") { parametersOf(seriesId, chapterId, annotationId) }
+    val vm: BookReaderViewModel = koinViewModel(key = "book-$chapterId") { parametersOf(seriesId, chapterId, annotationId, direction) }
     val state by vm.state.collectAsStateWithLifecycle()
     var showUi by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<BookSheet?>(null) }
@@ -146,6 +151,9 @@ fun BookReaderScreen(
     // No son hojas ni diálogos: sin esto «Atrás» cerraría el libro.
     val floating = sheet == BookSheet.Illustrations || sheet == BookSheet.Settings && state.settings.floatingSettings
     BackHandler(enabled = floating) { sheet = null }
+    BackHandler(enabled = state.offersPrevious) { vm.dismissPrevious() }
+    fun forwardTo(volume: ChapterEntity?) { volume?.let { onOpenChapter(it.id, 1) } }
+    fun backTo(volume: ChapterEntity?) { volume?.let { onOpenChapter(it.id, -1) } }
 
     ImmersiveMode(hideBars = !showUi)
     ReaderOrientationEffect(state.settings.orientation.takeIf { state.series != null })
@@ -182,6 +190,8 @@ fun BookReaderScreen(
                 onFootnote = { footnote = it },
                 onEditAnnotation = { editingId = it.id },
                 onNewNote = { newNoteId = it.id; editingId = it.id },
+                onForwardAtEnd = { forwardTo(vm.onForwardAtEnd()) },
+                onBackAtStart = { backTo(vm.onBackAtStart()) },
             )
         }
         // El hueco de la cámara también es pantalla: ahí caen las esquinas que cambian el tema y ponen el marcador.
@@ -249,7 +259,7 @@ fun BookReaderScreen(
                 onSeek = { value ->
                     scope.launch { publication?.locateProgression(value)?.let { to -> jump(to.href) { navigator?.go(to) } } }
                 },
-                onOpenChapter = onOpenChapter,
+                onOpenChapter = { onOpenChapter(it, 0) },
                 onBrightness = { v -> vm.updateSettings { it.copy(brightness = v) } },
                 onToc = { sheet = BookSheet.Toc },
                 onSearch = { sheet = BookSheet.Search },
@@ -287,7 +297,7 @@ fun BookReaderScreen(
                 title = state.chapter?.title ?: state.series?.title.orEmpty(),
                 end = end,
                 next = state.next?.title,
-                onNext = { vm.dismissVolumeEnd(); state.next?.let { onOpenChapter(it.id) } },
+                onNext = { vm.dismissVolumeEnd(); forwardTo(state.next) },
                 onSeries = { vm.dismissVolumeEnd(); onOpenSeries() },
                 onDismiss = vm::dismissVolumeEnd,
             )
@@ -298,8 +308,16 @@ fun BookReaderScreen(
                 palette = palette,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (state.settings.showFooter) 36.dp else 0.dp),
                 onClose = { cardClosed = true },
-                onClick = { onOpenChapter(state.next!!.id) },
+                onClick = { forwardTo(state.next) },
             )
+        }
+
+        // Se queda con el último volumen mientras se va.
+        val lastPrevious = remember { mutableStateOf<ReaderItem.Transition?>(null) }
+        val volume = state.chapter
+        if (volume != null) state.previous?.let { lastPrevious.value = ReaderItem.Transition(it.id, from = it, to = volume) }
+        AnimatedVisibility(state.offersPrevious, enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }) {
+            lastPrevious.value?.let { PreviousVolumePage(it, palette, state.settings.tapLayout, onOpen = { backTo(vm.onBackAtStart()) }, onClose = vm::dismissPrevious) }
         }
 
         // Panel flotante compacto con vista previa en vivo (estilo ReadEra)
@@ -438,6 +456,10 @@ internal fun BookNavigator(
     onFootnote: (String) -> Unit,
     onEditAnnotation: (AnnotationEntity) -> Unit,
     onNewNote: (AnnotationEntity) -> Unit,
+    /** Se quiere pasar de la última página. */
+    onForwardAtEnd: () -> Unit,
+    /** Se quiere retroceder desde la primera. */
+    onBackAtStart: () -> Unit,
 ) {
     val context = LocalContext.current
     val factory = vm.navigatorFactory ?: return
@@ -447,6 +469,8 @@ internal fun BookNavigator(
     val footnote by rememberUpdatedState(onFootnote)
     val edit by rememberUpdatedState(onEditAnnotation)
     val newNote by rememberUpdatedState(onNewNote)
+    val forwardAtEnd by rememberUpdatedState(onForwardAtEnd)
+    val backAtStart by rememberUpdatedState(onBackAtStart)
     val currentAnnotations by rememberUpdatedState(annotations)
     var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
 
@@ -494,24 +518,23 @@ internal fun BookNavigator(
     // Solo si sigue siendo la de este libro: al pasar de volumen, el lector que se va acaba después de que el nuevo ponga la suya.
     DisposableEffect(fragments) { onDispose { if (BookFragmentFactory.delegate === fragments) BookFragmentFactory.delegate = null } }
 
+    /** No hay más páginas hacia ahí: se pasa a otro volumen. */
+    fun leave(forward: Boolean) = if (forward) forwardAtEnd() else backAtStart()
+
     /**
-     * Pasa página y detecta el final del libro. goForward de Readium devuelve true aunque no haya más páginas (el paso es asíncrono): se
+     * Pasa página, y detecta el final y el principio del libro. Readium dice que ha pasado aunque no haya más páginas (el paso es asíncrono): se
      * sabe por el número de página y, si aún no lo ha dicho, mirando si la posición sigue igual poco después.
      */
-    fun forwardOrEnd(nav: EpubNavigatorFragment, animated: Boolean) {
-        when (vm.onLastPage()) {
-            true -> return vm.onReachedEnd()
-            false -> { nav.goForward(animated = animated); return }
-            null -> Unit
-        }
+    fun turnOrLeave(nav: EpubNavigatorFragment, forward: Boolean, animated: Boolean) {
+        val onEdge = if (forward) vm.onLastPage() else vm.onFirstPage()
+        if (onEdge == true) return leave(forward)
         val before = nav.currentLocator.value
-        if (!nav.goForward(animated = animated)) {
-            vm.onReachedEnd()
-            return
-        }
+        val turned = if (forward) nav.goForward(animated = animated) else nav.goBackward(animated = animated)
+        if (onEdge == false) return
+        if (!turned) return leave(forward)
         scope.launch {
             delay(if (animated) 600 else 300)
-            vm.onForwardSettled(before, nav.currentLocator.value)
+            if (vm.isStuck(before, nav.currentLocator.value, forward)) leave(forward)
         }
     }
 
@@ -520,13 +543,13 @@ internal fun BookNavigator(
         scope.launch {
             if (nav.evaluateJavascript(scrollScript(forward)) == "true") return@launch
             when {
-                !forward && vm.onFirstResource() -> Unit
+                !forward && vm.onFirstResource() -> leave(forward = false)
                 !forward -> {
                     nav.goBackward(animated = false)
                     // Readium deja el archivo anterior unas veces por el final y otras por arriba.
                     repeat(3) { delay(TO_END_MS); nav.evaluateJavascript(TO_END_SCRIPT) }
                 }
-                vm.onLastResource() -> vm.onReachedEnd()
+                vm.onLastResource() -> leave(forward = true)
                 else -> nav.goForward(animated = false)
             }
         }
@@ -535,9 +558,10 @@ internal fun BookNavigator(
     fun turn(nav: EpubNavigatorFragment, forward: Boolean) {
         val s = settings
         when {
+            // Con el volumen anterior a la vista: atrás lo abre y adelante vuelve al libro.
+            vm.state.value.offersPrevious -> if (forward) vm.dismissPrevious() else leave(forward = false)
             s.scroll -> scrollPage(nav, forward)
-            forward -> forwardOrEnd(nav, s.pageTurnAnimation)
-            else -> nav.goBackward(animated = s.pageTurnAnimation)
+            else -> turnOrLeave(nav, forward, s.pageTurnAnimation)
         }
     }
 
@@ -581,7 +605,12 @@ internal fun BookNavigator(
     val edges = WindowInsets.displayCutout.only(WindowInsetsSides.Vertical).union(WindowInsets(top = PAGE_EDGE, bottom = if (state.settings.showFooter) 0.dp else PAGE_EDGE))
     key(configKey) {
         AndroidFragment<EpubNavigatorFragment>(
-            Modifier.fillMaxSize().windowInsetsPadding(edges).padding(bottom = footer),
+            // Las páginas las pasa Readium con el dedo; en la primera y en la última no hace nada, y ahí se pasa a otro volumen.
+            Modifier.fillMaxSize().onSwipe(
+                enabled = { !settings.scroll },
+                canSwipe = { forward -> (if (forward) vm.onLastPage() else vm.onFirstPage()) == true },
+                onSwipe = ::leave,
+            ).windowInsetsPadding(edges).padding(bottom = footer),
             // Sin guardar su estado: Android lo guarda aparte en vertical y en horizontal, y al girar volvería a la página que se veía la
             // última vez que se tuvo así. Por dónde se va lo sabe el ViewModel.
             fragmentState = remember { FragmentState() },

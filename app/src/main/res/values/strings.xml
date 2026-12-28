@@ -643,7 +643,7 @@
     <string name="se_salta_1_ya_leido">Se salta 1 que ya está leído</string>
     <string name="se_saltan_ya_leidos">Se saltan %1$s que ya están leídos</string>
     <string name="en_doble_pagina_se_ven_enteras">En doble página siempre se ven enteras.</string>
-    <string name="el_siguiente_no_se_pudo_cargar">No se pudo cargar: %1$s</string>
+    <string name="no_se_pudo_cargar">No se pudo cargar: %1$s</string>
     <string name="modo">Modo</string>
     <string name="color">Color</string>
     <string name="esta_en_otra_parte">«%1$s» está en tu biblioteca, pero no en lo que estás mirando.</string>
@@ -689,4 +689,6 @@
     <string name="entrar_en">Entrar en %1$s</string>
     <string name="entrar">Entrar</string>
     <string name="la_contrasena_no_se_guarda">La contraseña no se guarda: solo se usa para iniciar la sesión.</string>
+    <string name="actual">Actual</string>
+    <string name="retrocede_otra_vez">Retrocede otra vez para abrirlo</string>
 </resources>

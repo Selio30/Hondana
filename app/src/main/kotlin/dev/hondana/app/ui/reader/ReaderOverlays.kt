@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.hondana.app.data.ReaderOrientation
 import dev.hondana.app.ui.components.HondanaSheet
+import dev.hondana.app.ui.components.label
 import dev.hondana.core.model.ReadingMode
 import kotlin.math.roundToInt
 
@@ -145,7 +146,7 @@ internal fun MangaTopBar(
     Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.besideSystemBars().statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.atras)) }
-            ReaderTitle(state.series?.title.orEmpty(), state.currentChapter?.title.orEmpty())
+            ReaderTitle(state.series?.title.orEmpty(), state.currentChapter?.label().orEmpty())
             IconButton(onClick = onToggleAutoScroll) {
                 Icon(
                     if (autoScroll) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -175,9 +176,7 @@ internal fun BottomOverlay(
     onOpenSettings: () -> Unit,
 ) {
     val jump = LocalSliderJump.value
-    val current = state.current
-    val chapterId = current?.chapterId ?: return
-    val range = state.pageRange(chapterId)
+    val range = state.pageRange((state.currentChapter ?: return).id)
     val prev = state.previousChapter
     val next = state.nextChapter
 
@@ -197,8 +196,8 @@ internal fun BottomOverlay(
                 if (!range.isEmpty() && range.last > range.first) {
                     var dragging by remember { mutableStateOf<Float?>(null) }
                     val pos = (state.currentIndex - range.first).coerceIn(0, range.last - range.first).toFloat()
-                    val pageNum = dragging?.let { it.roundToInt() + 1 } ?: (current as? ReaderItem.Page)?.let { it.index + 1 } ?: (range.last - range.first + 1)
-                    val totalNum = (current as? ReaderItem.Page)?.total ?: (range.last - range.first + 1)
+                    val pageNum = (dragging ?: pos).roundToInt() + 1
+                    val totalNum = range.last - range.first + 1
                     // De derecha a izquierda se da la vuelta todo: la página por la que se va, junto al extremo por el que se empieza.
                     CompositionLocalProvider(LocalLayoutDirection provides if (nextOnLeft) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {

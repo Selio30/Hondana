@@ -191,8 +191,8 @@ val appModule = module {
         // Guarda por qué capítulo se va, por si Android cierra la app mientras no se ve.
         ReaderViewModel(seriesId, chapterId, getOrNull() ?: SavedStateHandle(), get(), get(), get(), get(), get(), get(), get(), get(), get())
     }
-    viewModel { (seriesId: Long, chapterId: Long, annotationId: Long) ->
-        BookReaderViewModel(seriesId, chapterId, annotationId, get(), get(), get(), get(), get(), get(), get(), get(), androidApplication())
+    viewModel { (seriesId: Long, chapterId: Long, annotationId: Long, direction: Int) ->
+        BookReaderViewModel(seriesId, chapterId, annotationId, direction, get(), get(), get(), get(), get(), get(), get(), get(), androidApplication())
     }
     viewModelOf(::SettingsViewModel)
 }

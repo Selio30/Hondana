@@ -101,7 +101,7 @@ class PageStartTest {
                     PagedReader(
                         state = ReaderUi(items = listOf(item)), pager = rememberPagerState { 1 }, spreads = listOf(listOf(Spreads.Part(0))),
                         look = PageLook.from(settings), ink = androidx.compose.ui.graphics.Color.White, settings = settings, mode = mode, single = true,
-                        onColor = null, onWide = { _, _ -> }, onLongPress = {}, onTurn = {}, onToggleMenu = {}, onRetryNext = {}, actionAt = { _, _ -> TapAction.MENU },
+                        onColor = null, onWide = { _, _ -> }, onLongPress = {}, onTurn = {}, onToggleMenu = {}, onRetry = {}, actionAt = { _, _ -> TapAction.MENU },
                     )
                 }
             },

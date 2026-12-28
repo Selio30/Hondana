@@ -4,12 +4,14 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.graphics.luminance
 import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import dev.hondana.app.data.PdfPageFetcher
+import dev.hondana.app.ui.components.label
 import dev.hondana.core.model.ReadingMode
 import dev.hondana.core.model.runCatchingCancellable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -92,20 +94,21 @@ internal fun PagedReader(
     onLongPress: (ReaderItem.Page) -> Unit,
     onTurn: (Int) -> Unit,
     onToggleMenu: () -> Unit,
-    onRetryNext: () -> Unit,
+    onRetry: (back: Boolean) -> Unit,
     actionAt: (Offset, IntSize) -> TapAction,
 ) {
     HorizontalPager(
         state = pager,
         reverseLayout = mode.nextOnLeft,
         beyondViewportPageCount = 2,
-        key = { i -> spreads.getOrNull(i)?.joinToString("+") { state.items.getOrNull(it.item)?.key().orEmpty() + it.half.name } ?: "s$i" },
+        key = { i -> spreads.getOrNull(i)?.joinToString("+") { state.items.getOrNull(it.item)?.key.orEmpty() + it.half.name } ?: "s$i" },
         modifier = Modifier.fillMaxSize(),
     ) { index ->
         val parts = spreads.getOrNull(index).orEmpty()
-        val transition = parts.singleOrNull()?.let { state.items.getOrNull(it.item) } as? ReaderItem.Transition
+        val at = parts.singleOrNull()?.item ?: -1
+        val transition = state.items.getOrNull(at) as? ReaderItem.Transition
         if (transition != null) {
-            TransitionPage(transition, state.loadingNext, state.nextError, ink, Modifier.fillMaxSize(), onRetryNext) { pos, size ->
+            TransitionPage(transition, state.crossing(at), ink, Modifier.fillMaxSize(), onRetry) { pos, size ->
                 when (actionAt(pos, size)) {
                     TapAction.MENU -> onToggleMenu()
                     TapAction.NEXT -> onTurn(+1)
@@ -138,13 +141,13 @@ internal fun PagedReader(
                             alignment = if (i == 0) Alignment.CenterEnd else Alignment.CenterStart,
                             sharp = zoomed,
                             onColor = onColor,
-                            onSize = { w, h -> onWide(page.key(), w > h) },
+                            onSize = { w, h -> onWide(page.key, w > h) },
                         )
                     }
                 }
             } else {
                 val (page, half) = pages.firstOrNull() ?: return@ZoomablePage
-                val report = if (half == Spreads.Half.FULL) { w: Int, h: Int -> onWide(page.key(), w > h) } else null
+                val report = if (half == Spreads.Half.FULL) { w: Int, h: Int -> onWide(page.key, w > h) } else null
                 when {
                     !single || look.scale == PageScale.FIT_SCREEN ->
                         PageImage(page, look, ContentScale.Fit, Modifier.fillMaxSize(), half = half, sharp = zoomed, onColor = onColor, onSize = report)
@@ -184,7 +187,7 @@ internal fun VerticalReader(
     onColor: ((ReaderItem.Page, Color) -> Unit)?,
     onLoaded: (ReaderItem.Page) -> Unit,
     onLongPress: (ReaderItem.Page) -> Unit,
-    onRetryNext: () -> Unit,
+    onRetry: (back: Boolean) -> Unit,
     onTap: (Offset, IntSize) -> Unit,
 ) {
     var size by remember { mutableStateOf(IntSize(1, 1)) }
@@ -209,7 +212,7 @@ internal fun VerticalReader(
                 )
             },
     ) {
-        items(state.items, key = { it.key() }) { item ->
+        itemsIndexed(state.items, key = { _, item -> item.key }) { index, item ->
             when (item) {
                 is ReaderItem.Page ->
                     PageImage(
@@ -219,7 +222,7 @@ internal fun VerticalReader(
                         onPlaced = { onLoaded(item) },
                     )
                 is ReaderItem.Transition ->
-                    TransitionPage(item, state.loadingNext, state.nextError, ink, Modifier.fillMaxWidth().height(320.dp), onRetryNext, onTap = null)
+                    TransitionPage(item, state.crossing(index), ink, Modifier.fillMaxWidth().height(320.dp), onRetry, onTap = null)
             }
         }
     }
@@ -296,15 +299,28 @@ internal fun PageImage(
     }
 }
 
-/** Entre dos capítulos. [ink]: color del texto que se lee sobre el fondo del lector. */
+/** Cómo se pasa por una pantalla de transición: hacia dónde, y si ya está lo que hay al otro lado. */
+internal class Crossing(val back: Boolean, val loading: Boolean = false, val error: String? = null)
+
+/** Solo falta por traer lo que hay más allá de la primera y de la última. */
+private fun ReaderUi.crossing(index: Int): Crossing = when (index) {
+    0 -> Crossing(isBehind(index), loadingPrevious, previousError)
+    items.lastIndex -> Crossing(isBehind(index), loadingNext, nextError)
+    else -> Crossing(isBehind(index))
+}
+
+/**
+ * Entre dos capítulos: el que se ha terminado y el siguiente o, al retroceder, el anterior y el actual. [ink]: color del texto que se lee sobre el
+ * fondo del lector. [hint]: cómo seguir, si no es pasando página.
+ */
 @Composable
 internal fun TransitionPage(
     item: ReaderItem.Transition,
-    loadingNext: Boolean,
-    nextError: String?,
+    crossing: Crossing,
     ink: Color,
     modifier: Modifier,
-    onRetry: () -> Unit,
+    onRetry: (back: Boolean) -> Unit,
+    hint: String? = null,
     onTap: ((Offset, IntSize) -> Unit)?,
 ) {
     var size by remember { mutableStateOf(IntSize(1, 1)) }
@@ -317,9 +333,9 @@ internal fun TransitionPage(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(stringResource(R.string.terminado), color = Color.Gray, style = MaterialTheme.typography.labelLarge)
-        Text(item.from.title, color = ink, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(24.dp))
+        Text(stringResource(if (crossing.back) R.string.anterior else R.string.terminado), color = Color.Gray, style = MaterialTheme.typography.titleSmall)
+        Text(item.from.label(), Modifier.padding(top = 4.dp), color = ink, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(32.dp))
         val next = item.to
         if (next == null) {
             Text(
@@ -328,8 +344,8 @@ internal fun TransitionPage(
             )
             return@Column
         }
-        Text(stringResource(R.string.siguiente), color = Color.Gray, style = MaterialTheme.typography.labelLarge)
-        Text(next.title, color = ink, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(stringResource(if (crossing.back) R.string.actual else R.string.siguiente), color = Color.Gray, style = MaterialTheme.typography.titleSmall)
+        Text(next.label(), Modifier.padding(top = 4.dp), color = ink, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         if (item.missing > 0) {
             Text(
                 if (item.missing == 1) stringResource(R.string.falta_1_capitulo_entre_estos_dos) else stringResource(R.string.faltan_capitulos_entre_estos_dos, item.missing),
@@ -340,8 +356,9 @@ internal fun TransitionPage(
             )
         }
         val detail = when {
-            nextError != null -> stringResource(R.string.el_siguiente_no_se_pudo_cargar, nextError)
-            next.downloadedPath != null -> stringResource(R.string.en_el_movil_se_lee_sin)
+            crossing.error != null -> stringResource(R.string.no_se_pudo_cargar, crossing.error)
+            hint != null -> hint
+            (if (crossing.back) item.from else next).downloadedPath != null -> stringResource(R.string.en_el_movil_se_lee_sin)
             else -> stringResource(R.string.se_cargara_del_servidor)
         }
         val skipped = when (item.skipped) {
@@ -349,15 +366,10 @@ internal fun TransitionPage(
             1 -> stringResource(R.string.se_salta_1_ya_leido) + ". "
             else -> stringResource(R.string.se_saltan_ya_leidos, item.skipped) + ". "
         }
-        Text(skipped + detail, color = Color.Gray, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
-        if (loadingNext) CircularProgressIndicator(Modifier.padding(top = 16.dp))
-        else if (nextError != null) TextButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.reintentar)) }
+        Text(skipped + detail, color = Color.Gray, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
+        if (crossing.loading) CircularProgressIndicator(Modifier.padding(top = 16.dp))
+        else if (crossing.error != null) TextButton(onClick = { onRetry(crossing.back) }, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.reintentar)) }
     }
-}
-
-internal fun ReaderItem.key(): String = when (this) {
-    is ReaderItem.Page -> "p$chapterId-$index"
-    is ReaderItem.Transition -> "t$chapterId"
 }
 
 internal fun LazyListState.viewportHeight(): Float = layoutInfo.viewportSize.height.toFloat()

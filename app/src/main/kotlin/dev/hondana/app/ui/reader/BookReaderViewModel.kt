@@ -85,6 +85,8 @@ data class BookUi(
     val sectionTitle: String? = null,
     /** Se ha pasado de la última página y se sigue en ella. */
     val finished: Boolean = false,
+    /** Se ha retrocedido desde la primera página: se enseña cuál es el volumen anterior. */
+    val offersPrevious: Boolean = false,
     /** Resumen de fin de volumen, o null si no se muestra. */
     val volumeEnd: VolumeEndUi? = null,
     /** Se puede volver a la página desde la que se saltó, o null. */
@@ -125,6 +127,8 @@ class BookReaderViewModel(
     private val chapterId: Long,
     /** Cita o marcador por el que se abre el libro; 0 = donde se dejó. */
     private val annotationId: Long,
+    /** Hacia dónde se iba al llegar desde otro volumen: 1, adelante; -1, atrás. 0 si se ha abierto directamente. */
+    private val direction: Int,
     private val db: HondanaDatabase,
     private val seriesRepository: SeriesRepository,
     private val books: BookRepository,
@@ -233,13 +237,19 @@ class BookReaderViewModel(
             books.open(file)
         }.onSuccess { publication ->
             navigatorFactory = EpubNavigatorFactory(publication)
-            val saved = resumeLocator(publication, chapter)
-            val quote = annotationId.takeIf { it > 0 }?.let { db.annotationDao().get(it) }?.toLocator()
-            jumps.clear()
-            if (quote != null) jumps.jump(saved?.let(::place), JumpKind.QUOTE, quote.href.chapter(), now())
-            val initLoc = quote ?: saved
             val positions = runCatchingCancellable { publication.positions() }.getOrDefault(emptyList())
             val totalPos = positions.size.takeIf { it > 0 }
+            // Uno ya leído se queda por el final: al llegar a él pasando página, se empieza otra vez.
+            val saved = resumeLocator(publication, chapter)?.takeUnless {
+                direction > 0 && chapter.isRead && BookProgress.isCompleted(it.locations.totalProgression, it.locations.position, totalPos)
+            }
+            val quote = annotationId.takeIf { it > 0 }?.let { db.annotationDao().get(it) }?.toLocator()
+            val end = if (direction < 0) publication.lastPlace() else null
+            jumps.clear()
+            if (quote != null) jumps.jump(saved?.let(::place), JumpKind.QUOTE, quote.href.chapter(), now())
+            // También es echar un vistazo. Si se había dejado a medias, se puede volver a donde se iba.
+            else if (end != null) jumps.jump(saved?.takeUnless { chapter.isRead }?.let(::place), JumpKind.QUOTE, end.href.chapter(), now())
+            val initLoc = quote ?: end ?: saved
             val marks = computeChapterMarks(publication, positions)
             val images = extractIllustrations(publication)
             _state.update {
@@ -376,6 +386,7 @@ class BookReaderViewModel(
         val total = value.locations.totalProgression ?: _state.value.progression
         val page = value.locations.position ?: _state.value.totalPages?.let { (total * it).toInt().coerceIn(1, it) }
         if (endPlace?.isSamePlace(value) == false) endPlace = null // se ha vuelto atrás
+        val moved = locator.value?.isSamePlace(value) == false
         _state.update {
             it.copy(
                 // En la última posición ya no queda nada por delante, aunque empiece en el 98 %.
@@ -383,6 +394,7 @@ class BookReaderViewModel(
                 currentPage = page ?: it.currentPage,
                 sectionTitle = title,
                 finished = endPlace != null,
+                offersPrevious = it.offersPrevious && !moved,
                 returnTo = returnUi(),
             )
         }
@@ -393,13 +405,13 @@ class BookReaderViewModel(
     fun onPage(file: Url, page: Int, pages: Int) { pageInResource = Triple(page, pages, file.removeFragment()) }
 
     /** Se está en la última página del libro: al pasar otra ya no hay más. null: no se sabe. */
-    fun onLastPage(): Boolean? {
-        val here = locator.value ?: return null
-        val (page, pages, file) = pageInResource ?: return null
-        // Recién llegado a un archivo, lo que se sabe es aún del anterior.
-        if (file != here.href.removeFragment()) return null
-        return onLastResource() && page >= pages - 1
-    }
+    fun onLastPage(): Boolean? = pageHere()?.let { (page, pages) -> onLastResource() && page >= pages - 1 }
+
+    /** Se está en la primera página del libro. null: no se sabe. */
+    fun onFirstPage(): Boolean? = pageHere()?.let { (page, _) -> onFirstResource() && page == 0 }
+
+    /** Recién llegado a un archivo, lo que se sabe es aún del anterior: entonces, null. */
+    private fun pageHere() = pageInResource?.takeIf { (_, _, file) -> file == locator.value?.href?.removeFragment() }
 
     /** Se está en el último archivo del libro. */
     fun onLastResource(): Boolean = resourceIndex()?.let { it == _state.value.publication?.readingOrder?.lastIndex } == true
@@ -430,15 +442,36 @@ class BookReaderViewModel(
     }
 
     private var endShown = false
+    private var endDismissed = false
 
-    /** Tras pasar página: si no se ha movido y está en el último recurso del libro, es el final. */
-    fun onForwardSettled(before: Locator, after: Locator) {
-        val publication = _state.value.publication ?: return
-        val samePlace = after.href == before.href &&
-            kotlin.math.abs((after.locations.progression ?: 0.0) - (before.locations.progression ?: 0.0)) < 1e-4
-        val lastResource = publication.readingOrderIndex(after) == publication.readingOrder.lastIndex
-        if (samePlace && lastResource) onReachedEnd()
+    /** Tras pasar página: si no se ha movido y está en el primer o el último archivo, por ahí ya no hay más. */
+    fun isStuck(before: Locator, after: Locator, forward: Boolean): Boolean {
+        val order = _state.value.publication?.readingOrder ?: return false
+        val index = _state.value.publication?.readingOrderIndex(after)
+        val samePlace = after.href == before.href && abs((after.locations.progression ?: 0.0) - (before.locations.progression ?: 0.0)) < 1e-4
+        return samePlace && index == if (forward) order.lastIndex else 0
     }
+
+    /**
+     * Se quiere avanzar desde la última página. Devuelve el volumen siguiente si hay que abrirlo ya: se ha venido de él, o se ha cerrado el
+     * resumen y se insiste. Si no, null, y sale el resumen.
+     */
+    fun onForwardAtEnd(): ChapterEntity? {
+        val next = _state.value.next
+        if (next != null && (endDismissed || direction < 0 && jumps.holdsProgress)) return next
+        onReachedEnd()
+        return null
+    }
+
+    /** Se quiere retroceder desde la primera página. La primera vez, null, y se enseña cuál es el volumen anterior; si se insiste, se devuelve para abrirlo. */
+    fun onBackAtStart(): ChapterEntity? {
+        val previous = _state.value.previous ?: return null
+        if (_state.value.offersPrevious) return previous
+        _state.update { it.copy(offersPrevious = true) }
+        return null
+    }
+
+    fun dismissPrevious() = _state.update { it.copy(offersPrevious = false) }
 
     /** Resumen al pasar de la última página: progreso en la serie, tiempo, citas y trackers. */
     private suspend fun showVolumeEnd() {
@@ -464,7 +497,10 @@ class BookReaderViewModel(
         _state.update { it.copy(volumeEnd = end) }
     }
 
-    fun dismissVolumeEnd() = _state.update { it.copy(volumeEnd = null) }
+    fun dismissVolumeEnd() {
+        endDismissed = true
+        _state.update { it.copy(volumeEnd = null) }
+    }
 
     // ---- Marcadores y citas ----
 
@@ -606,7 +642,7 @@ class BookReaderViewModel(
         val completed = forceCompleted || !holdsEnd && BookProgress.isCompleted(value.locations.totalProgression, value.locations.position, _state.value.totalPages)
         val page = if (completed) chapter.pageCount ?: size else BookProgress.toServerPage(index, size, chapter.pageCount)
         if (chapter.isRead && !completed) return
-        if (!completed && openedAt?.isSamePlace(value) == true) return
+        if (!forceCompleted && (!completed || chapter.isRead) && openedAt?.isSamePlace(value) == true) return
         openedAt = null
         if (sent == page to completed) return
         sent = page to completed
@@ -642,6 +678,9 @@ private const val PAGES_WHEN_UNKNOWN = 100
 private const val PAGE_MARGIN = 0.05
 
 private fun Url.chapter(): String = removeFragment().toString()
+
+/** La última página del libro. */
+private fun Publication.lastPlace(): Locator? = readingOrder.lastOrNull()?.let(::locatorFromLink)?.let { it.copy(locations = Locator.Locations(progression = 1.0)) }
 
 private fun Publication.readingOrderIndex(locator: Locator): Int? =
     readingOrder.indexOfFirst { it.url().removeFragment() == locator.href.removeFragment() }.takeIf { it >= 0 }

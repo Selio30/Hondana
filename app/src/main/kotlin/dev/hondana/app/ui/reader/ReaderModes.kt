@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +21,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -37,8 +37,12 @@ import dev.hondana.app.data.TapAction
 import dev.hondana.app.data.TapZones
 import dev.hondana.app.data.VerticalNavPosition
 import dev.hondana.core.model.ReadingMode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -81,11 +85,15 @@ internal fun BoxScope.VerticalPages(vm: ReaderViewModel, state: ReaderUi, look: 
     val items by rememberUpdatedState(state.items)
     val loaded = remember { mutableStateMapOf<String, Unit>() }
 
-    KeepSpotOnRotation(list) { index -> items.getOrNull(index)?.let { it is ReaderItem.Transition || it.key() in loaded } != false }
-    LaunchedEffect(list) { snapshotFlow { list.firstVisibleItemIndex }.collect(vm::onPosition) }
+    KeepSpotOnRotation(list) { index -> items.getOrNull(index)?.let { it is ReaderItem.Transition || it.key in loaded } != false }
+    GrowUpwards(list)
+    LaunchedEffect(list) { snapshotFlow { list.layoutInfo.visibleItemsInfo.firstOrNull()?.key as? String }.filterNotNull().collect(vm::onPosition) }
     LaunchedEffect(list) {
-        snapshotFlow { endsSeen(list.layoutInfo.visibleItemsInfo.map { it.index }, items, loaded.keys) }
-            .distinctUntilChanged().collect { ends -> ends.forEach(vm::onEndSeen) }
+        snapshotFlow {
+            val shown = list.layoutInfo.visibleItemsInfo
+            // Recién puesto delante el capítulo anterior, lo que se ve aún lleva los números de antes.
+            if (shown.any { items.getOrNull(it.index)?.key != it.key }) emptyList() else endsSeen(shown.map { it.index }, items, loaded.keys).map { items[it].key }
+        }.distinctUntilChanged().collect { ends -> ends.forEach(vm::onEndSeen) }
     }
 
     fun scroll(direction: Int) {
@@ -108,9 +116,9 @@ internal fun BoxScope.VerticalPages(vm: ReaderViewModel, state: ReaderUi, look: 
         gap = state.mode == ReadingMode.VERTICAL,
         sidePaddingPercent = settings.webtoonSidePadding,
         onColor = actions.onColor,
-        onLoaded = { loaded[it.key()] = Unit },
+        onLoaded = { loaded[it.key] = Unit },
         onLongPress = actions.onLongPress,
-        onRetryNext = vm::appendNextChapter,
+        onRetry = { back -> if (back) vm.prependPreviousChapter() else vm.appendNextChapter() },
     ) { pos, size ->
         auto.active = false
         when (state.actionAt(pos, size)) {
@@ -119,7 +127,7 @@ internal fun BoxScope.VerticalPages(vm: ReaderViewModel, state: ReaderUi, look: 
             TapAction.PREV -> scroll(-1)
         }
     }
-    val range = state.current?.chapterId?.let(state::pageRange) ?: IntRange.EMPTY
+    val range = state.currentChapter?.id?.let(state::pageRange) ?: IntRange.EMPTY
     if (settings.verticalNavigator != VerticalNavPosition.OFF && !showUi && range.last > range.first) {
         val onLeft = settings.verticalNavigator == VerticalNavPosition.LEFT
         VerticalQuickNav(
@@ -139,8 +147,25 @@ internal fun BoxScope.VerticalPages(vm: ReaderViewModel, state: ReaderUi, look: 
  * cuenta, porque no ocupa lo que va a ocupar y el final asoma antes de tiempo.
  */
 internal fun endsSeen(visible: List<Int>, items: List<ReaderItem>, loaded: Set<String>): List<Int> {
-    fun waiting(index: Int) = (items.getOrNull(index) as? ReaderItem.Page)?.let { it.key() !in loaded } == true
+    fun waiting(index: Int) = (items.getOrNull(index) as? ReaderItem.Page)?.let { it.key !in loaded } == true
     return visible.filter { end -> items.getOrNull(end) is ReaderItem.Transition && !waiting(end - 1) && visible.none { it < end && waiting(it) } }
+}
+
+/**
+ * Al subir, la página que acaba de cargar crece hacia arriba: lo que asoma de ella es su final. La lista la haría crecer hacia abajo, y se
+ * saltaría a su principio sin haber visto lo demás.
+ */
+@Composable
+internal fun GrowUpwards(list: LazyListState) {
+    LaunchedEffect(list) {
+        /** La primera que se ve y lo que mide. */
+        var before: Pair<Any, Int>? = null
+        snapshotFlow { list.layoutInfo.visibleItemsInfo.firstOrNull()?.let { it.key to it.size } }.collect { now ->
+            val was = before
+            before = now
+            if (was != null && now != null && was.first == now.first && list.lastScrolledBackward) list.dispatchRawDelta((now.second - was.second).toFloat())
+        }
+    }
 }
 
 /**
@@ -176,23 +201,27 @@ internal fun SidewaysPages(vm: ReaderViewModel, state: ReaderUi, look: PageLook,
     val spreads = remember(state.items, double, settings.coverAlone, settings.widePages, state.mode.rightToLeft, wideKeys) {
         val slots = state.items.map { item ->
             when (item) {
-                is ReaderItem.Page -> Spreads.Slot(item.chapterId, item.index, item.key() in wideKeys)
+                is ReaderItem.Page -> Spreads.Slot(item.chapterId, item.index, item.key in wideKeys)
                 is ReaderItem.Transition -> Spreads.Slot(item.chapterId, null)
             }
         }
         if (double) Spreads.build(slots, settings.coverAlone) else Spreads.single(slots, settings.widePages, state.mode.rightToLeft)
     }
-    // La primera página de lo que se ve. Al girar el móvil o descubrir una apaisada, las páginas se reparten de otra forma: esta es la que
-    // tiene que seguir a la vista, o se saltaría sin leerla.
-    var anchor by rememberSaveable { mutableIntStateOf(state.currentIndex) }
+    // La primera página de lo que se ve. Al girar el móvil, al descubrir una apaisada o al poner delante el capítulo anterior, las páginas se
+    // reparten de otra forma: esta es la que tiene que seguir a la vista, o se saltaría sin leerla.
+    var anchor by rememberSaveable { mutableStateOf(state.current?.key.orEmpty()) }
     val latest = rememberUpdatedState(spreads)
-    val pager = remember { PagerState(Spreads.indexOf(spreads, anchor)) { latest.value.size } }
+    val pager = remember { PagerState(Spreads.indexOf(spreads, state.items.indexOfFirst { it.key == anchor })) { latest.value.size } }
     LaunchedEffect(pager, spreads) {
-        if (spreads.getOrNull(pager.currentPage).orEmpty().none { it.item == anchor }) pager.scrollToPage(Spreads.indexOf(spreads, anchor))
+        val items = state.items
+        fun isAnchored() = spreads.getOrNull(pager.currentPage).orEmpty().any { items.getOrNull(it.item)?.key == anchor }
+        // Si la página es la misma y solo ha cambiado de número, el pager la encuentra por su clave al volver a medir.
+        if (!isAnchored()) withFrameNanos { }
+        if (!isAnchored()) pager.jumpTo(Spreads.indexOf(spreads, items.indexOfFirst { it.key == anchor }))
         snapshotFlow { pager.currentPage }.collect { page ->
             val shown = spreads.getOrNull(page) ?: return@collect
-            anchor = shown.first().item
-            vm.onPosition(shown.last().item)
+            anchor = items[shown.first().item].key
+            vm.onPosition(items[shown.last().item].key)
         }
     }
 
@@ -217,7 +246,7 @@ internal fun SidewaysPages(vm: ReaderViewModel, state: ReaderUi, look: PageLook,
         onLongPress = actions.onLongPress,
         onTurn = { direction -> auto.active = false; turn(direction) },
         onToggleMenu = { auto.active = false; actions.onToggleMenu() },
-        onRetryNext = vm::appendNextChapter,
+        onRetry = { back -> if (back) vm.prependPreviousChapter() else vm.appendNextChapter() },
         actionAt = state::actionAt,
     )
 }
@@ -226,6 +255,13 @@ private suspend fun PagerState.go(direction: Int, animate: Boolean) {
     val target = (currentPage + direction).coerceIn(0, pageCount - 1)
     if (target == currentPage) return
     if (animate) animateScrollToPage(target) else scrollToPage(target)
+}
+
+/** Como `scrollToPage`, pero si se está pasando la página con el dedo, manda el dedo. */
+private suspend fun PagerState.jumpTo(page: Int) = try {
+    scrollToPage(page)
+} catch (_: CancellationException) {
+    currentCoroutineContext().ensureActive()
 }
 
 private const val PAGE_LOAD_MS = 3_000L

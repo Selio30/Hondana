@@ -95,7 +95,7 @@ fun ReaderScreen(
     // Fondo automático: el color del borde de cada página, que se apunta al cargarla. Los filtros se le ponen aquí, para que cambie con ellos.
     val edges = remember { mutableStateMapOf<String, Color>() }
     var lastEdge by remember { mutableStateOf<Color?>(null) }
-    val edge = state.current?.let { edges[it.key()] }
+    val edge = state.current?.let { edges[it.key] }
     LaunchedEffect(edge) { if (edge != null) lastEdge = edge }
     val rawBg = when {
         settings.eink -> Color.White
@@ -108,12 +108,12 @@ fun ReaderScreen(
     val ink = if (rawBg.luminance() > 0.5f) Color.Black else Color.White
 
     // Con las páginas ya puestas: si no, abrir por la 50 contaría como haber pasado una.
-    if (state.items.isNotEmpty()) state.series?.let { TrackReading(it.id, state.currentIndex) }
+    if (state.items.isNotEmpty()) state.series?.let { TrackReading(it.id, state.current?.key) }
 
     // Destello al pasar página (pantallas e-ink).
     var flashOn by remember { mutableStateOf(false) }
     var turns by remember { mutableIntStateOf(0) }
-    LaunchedEffect(state.currentIndex) {
+    LaunchedEffect(state.current?.key) {
         turns++
         if (!settings.flash || turns <= 1 || (turns - 1) % settings.flashEvery.coerceAtLeast(1) != 0) return@LaunchedEffect
         try {
@@ -152,7 +152,7 @@ fun ReaderScreen(
                 // La posición que Android guarda de la pantalla solo vale para el lector que la guardó: uno nuevo sabe por dónde se va.
                 state.items.isNotEmpty() -> key(vm.session) {
                     val actions = ReaderActions(
-                        onColor = if (settings.background == ReaderBackground.AUTO && !settings.eink) { page, color -> edges[page.key()] = color } else null,
+                        onColor = if (settings.background == ReaderBackground.AUTO && !settings.eink) { page, color -> edges[page.key] = color } else null,
                         onLongPress = { menuPage = it },
                         onToggleMenu = { showUi = !showUi },
                     )

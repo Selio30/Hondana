@@ -11,6 +11,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.res.pluralStringResource
 import dev.hondana.app.R
+import dev.hondana.app.data.TapAction
+import dev.hondana.app.data.TapInvert
+import dev.hondana.app.data.TapLayout
+import dev.hondana.app.data.TapZones
 import dev.hondana.app.ui.components.HondanaSheet
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -63,7 +67,7 @@ internal fun NextVolumeCard(next: String, palette: Palette, modifier: Modifier, 
     ) {
         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.volumen_terminado), style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.siguiente_volumen), style = MaterialTheme.typography.labelMedium)
                 Text(next, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(8.dp))
@@ -71,6 +75,23 @@ internal fun NextVolumeCard(next: String, palette: Palette, modifier: Modifier, 
             // Tapa las últimas líneas: hay que poder quitarla.
             IconButton(onClick = onClose) { Icon(Icons.Default.Close, stringResource(R.string.cerrar)) }
         }
+    }
+}
+
+/**
+ * El paso al volumen anterior, que sale al retroceder desde la primera página: es como la pantalla entre capítulos de un manga. Retroceder otra vez
+ * lo abre, y cualquier otra cosa vuelve al libro.
+ */
+@Composable
+internal fun PreviousVolumePage(item: ReaderItem.Transition, palette: Palette, tapLayout: TapLayout, onOpen: () -> Unit, onClose: () -> Unit) {
+    TransitionPage(
+        item, Crossing(back = true), palette.content,
+        Modifier.fillMaxSize().background(palette.background).onSwipe { forward -> if (forward) onClose() else onOpen() },
+        onRetry = {},
+        hint = stringResource(R.string.retrocede_otra_vez),
+    ) { pos, size ->
+        val action = TapZones.actionAt(tapLayout, TapInvert.NONE, pos.x / size.width, pos.y / size.height, rtl = false, vertical = false)
+        if (action == TapAction.PREV) onOpen() else onClose()
     }
 }
 
