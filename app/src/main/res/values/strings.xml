@@ -437,7 +437,7 @@
     <string name="en_marcha">En marcha</string>
     <string name="terminado_con_error">Terminado con error</string>
     <string name="x_en_cola_detras">%1$d más en cola</string>
-    <string name="configura_el_buscador">Para buscar mangas y novelas, configura el buscador (manga-add) en Ajustes → Servidores y seguimiento.</string>
+    <string name="configura_el_buscador">Para buscar series y pedirlas desde aquí hace falta un buscador en tu servidor (manga-add), que es un servicio aparte y opcional. Si lo tienes, configúralo en Ajustes → Servidores y seguimiento.</string>
     <string name="buscador_manga_add">Buscador de mangas (manga-add)</string>
     <string name="usuario">Usuario</string>
     <string name="no_hay_x_en_tu_biblioteca">No hay nada con «%1$s» en tu biblioteca.</string>

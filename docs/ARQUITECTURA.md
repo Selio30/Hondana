@@ -232,9 +232,11 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 - Kavita y Suwayomi en Docker, publicados por HTTPS a través de Nginx Proxy Manager con un certificado comodín.
 - URLs públicas por HTTPS (funcionan dentro y fuera de casa si el DNS de la LAN apunta al proxy), una para Kavita y otra para Suwayomi.
 - Suwayomi con autenticación `SIMPLE_LOGIN`: la app usa la mutación GraphQL `login` (JWT con `accessToken` + `refreshToken`), compatible también con `UI_LOGIN`.
-- Detalles internos (IPs, puertos, usuarios) en `docs/HOMELAB.local.md`, que no se sube al repositorio.
+- Los detalles de cada instalación (IPs, puertos, usuarios) se pueden apuntar en `docs/HOMELAB.local.md`: Git ignora los `*.local.md`.
 
 ### 4.6 Buscador (manga-add)
+
+Opcional: sin configurarlo, la app funciona igual y las series se añaden desde Kavita o Suwayomi. El servicio no está publicado; aquí está lo que Hondana espera de él, por si alguien quiere hacer uno compatible.
 
 `manga-add` es un servicio propio del homelab que busca una obra en las fuentes en español de Suwayomi, comprueba que las imágenes se descargan de verdad, ordena las fuentes (España primero), evita duplicados y encola los capítulos. `MangaFinder` es su cliente: Hondana no repite nada de eso.
 
@@ -245,11 +247,12 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 
 ### 4.7 Registro de lectura
 
-Servicio propio del homelab que guarda lo que se lee en Hondana, con su historial, también de lo que no está en ningún servicio. Es independiente de la app y está en su propio repositorio, [hondana-registro](https://github.com/Selio30/hondana-registro).
+Opcional y tampoco publicado: `hondana-registro`, un servicio propio del homelab que guarda lo que se lee en Hondana, con su historial, también de lo que no está en ningún servicio. Es independiente de la app y está en su propio repositorio.
 
 - **La app envía cómo está cada serie que cambia** (`Registry`, `POST /api/series`), no lo que ha cambiado: si algo se pierde, lo siguiente lo arregla. El servicio compara y apunta los avances. Lo pendiente espera en `registry_queue` y sale por la misma cola que el resto (§3.5).
+- **Peticiones**: `GET /api/ping` para comprobar la dirección y la clave, y `POST /api/series`, las dos con `Authorization: Bearer <clave>`. La respuesta tiene que contener `hondana-registro`; si no, la app entiende que en esa dirección hay otra cosa.
 - **Al conectarlo** se envía todo lo leído hasta entonces.
-- **Lo que se envía** está en `ejemplo.json` del otro repositorio, y `RegistryTest` lo compara con su copia (`registro-ejemplo.json`): si cambia el formato, hay que cambiarlo en los dos.
+- **Lo que se envía** está en [`registro-ejemplo.json`](../app/src/test/resources/registro-ejemplo.json), copia del `ejemplo.json` del servicio, y `RegistryTest` lo comprueba: si cambia el formato, hay que cambiarlo en los dos.
 
 ## 5. Descargas offline
 
@@ -327,7 +330,7 @@ Servicio propio del homelab que guarda lo que se lee en Hondana, con su historia
 
 ## 10. Estado de la fase 6
 
-Revisión de Mihon (Apache-2.0) y ReadEra para traer lo que aporta. Las ideas y algunos detalles (regiones de las zonas de toque, modos de mezcla del filtro de color, restricciones de la búsqueda de novedades, campos de `ComicInfo.xml`) siguen a Mihon; el código es propio.
+Revisión de Mihon (Apache-2.0) y ReadEra para traer lo que aporta. Las ideas y algunos detalles (regiones de las zonas de toque, modos de mezcla del filtro de color, restricciones de la búsqueda de novedades, campos de `ComicInfo.xml`) siguen a Mihon; el código es propio. La lista está en [NOTICE](../NOTICE).
 
 - **Lector de manga**:
   - **Zonas de toque** (`TapZones`): Automático, En L, Kindle, Bordes, Lados o desactivadas, con inversión horizontal/vertical y vista previa 3×3 en los ajustes. En RTL se reflejan.
@@ -392,7 +395,7 @@ Revisión directa de Mihon y ReadEra en dispositivo físico para completar la pa
 - **«Escuchar» desde la ficha** no llegaba a leer: se preguntaba qué se veía en pantalla antes de que la página pudiera contestar, y Readium no deja cancelar esa espera (`suspendCoroutine`). `visibleLocator` pregunta aparte, con un límite de tiempo, y repite.
 - **Compartir con Hondana** (`SharedText`): un enlace de MyAnimeList o AniList da el título exacto (por el catálogo de AniList) y se busca solo; de otra web o de un mensaje se saca el título más probable y se puede corregir antes de buscar. Si la obra ya está en la biblioteca, se abre su ficha.
 - **Avisos de capítulos nuevos** (`NewChapterNotices`): uno por serie, con su portada, «Marcar como leído» y «Descargar» (si no se descargan solos), agrupados bajo un resumen.
-- **Actualizarse desde la app** (`AppUpdater`, Ajustes → Acerca de): mira la última Release de GitHub al abrir la app, como mucho una vez al día. El repositorio es privado, así que necesita una clave de solo lectura («Contents: read»), que se guarda cifrada. El APK se comprueba con la huella SHA-256 que da GitHub y lo instala Android (`PackageInstaller`), que exige la misma firma. Antes de pasárselo se hace una copia de seguridad; si no se puede, se actualiza igual.
+- **Actualizarse desde la app** (`AppUpdater`, Ajustes → Acerca de): mira la última Release de GitHub al abrir la app, como mucho una vez al día. Con el repositorio público no necesita nada más; si es privado, una clave de solo lectura («Contents: read»), que se guarda cifrada. Si GitHub no acepta la clave, prueba sin ella. La versión de pruebas no mira sola. El APK se comprueba con la huella SHA-256 que da GitHub y lo instala Android (`PackageInstaller`), que exige la misma firma. Antes de pasárselo se hace una copia de seguridad; si no se puede, se actualiza igual.
 - **Informe de fallos** (`CrashReports`): si la app falla se guarda la causa, sin claves, y se enseña `CrashActivity`, que va en otro proceso porque el de la app ya no sirve. Si no estaba a la vista, se cuenta al volver a abrirla.
 - **Orden de la cola** (`DownloadRepository.move`): un capítulo o una serie entera pueden bajar antes o quedarse para el final.
 - **Barra rápida** (`FastScroller`) en los capítulos y en la biblioteca, a partir de 40 elementos.
