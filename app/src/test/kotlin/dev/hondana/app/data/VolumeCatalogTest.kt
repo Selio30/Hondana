@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.hondana.app.FakeKavita
 import dev.hondana.app.TestApp
 import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.database.SeriesVolumesEntity
 import dev.hondana.core.database.TrackLinkEntity
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -123,6 +124,63 @@ class VolumeCatalogTest {
         val work = WorkVolumes((1..45).associateWith { "$it" }, listOf(WorkVolumes.Place(1f, 1), WorkVolumes.Place(2f, 1), WorkVolumes.Place(200f, 23), WorkVolumes.Place(402f, 45)), 402f)
         assertEquals(listOf(1, 1, 12, 23, 23, 45, 45), listOf(0f, 2f, 101f, 199f, 200f, 401f, 410f).map { work.volumeOf(it, 402f) })
         assertNull(WorkVolumes().volumeOf(3f, 9f))
+    }
+
+    @Test fun `si no se ponen de acuerdo en el tomo, vale el que más se repite`() = runBlocking {
+        volumes = """{"1":{"volume":"1","chapters":{"1":{"chapter":"1","count":4},"2":{"chapter":"2","count":1}}},"2":{"volume":"2","chapters":{"2":{"chapter":"2","count":5},"3":{"chapter":"3","count":2}}}}"""
+        val work = MangaDex(OkHttpClient(), "pruebas", server.url("/").toString().trimEnd('/'), waitMs = 0).volumes("x", 161741, null, null)!!
+        assertEquals(listOf(1, 2, 2), work.chapters.map { it.volume })
+        assertEquals("se piden también los retirados", "1", generateSequence { server.takeRequest(0, java.util.concurrent.TimeUnit.SECONDS) }.last().requestUrl!!.queryParameter("includeUnavailable"))
+    }
+
+    @Test fun `lo que se guardó sin los retirados se vuelve a pedir sin esperar al día siguiente`() {
+        val s = series()
+        app.run { app.db.seriesVolumesDao().save(SeriesVolumesEntity(s.id, """{"covers":{"1":"https://md/vieja"},"chapters":[],"last":1.0}""", clock)) }
+        read(s, 2)
+        assertEquals(image("dos"), shown(s))
+        assertEquals(3, server.requestCount)
+        read(s, 2)
+        assertEquals("y ya no se repite", 3, server.requestCount)
+    }
+
+    @Test fun `de qué tomo es cada uno, para enseñarlo`() {
+        fun places(vararg known: Pair<Float, Int>) = known.map { WorkVolumes.Place(it.first, it.second) }
+        fun WorkVolumes.tomes(vararg chapters: Float, last: Float = 40f) = chapters.map { c -> tomeOf(c, last)?.let { "${it.volume}" + if (it.isExact) "" else "?" } }
+        val work = WorkVolumes((1..3).associateWith { "$it" }, places(1f to 1, 9f to 1, 10f to 2, 20f to 3, 25f to 3), 40f)
+        assertEquals("los de en medio también se saben; tras el último tomo, aún en ninguno", listOf("1", "1", "2", "2?", "3?", "3", "3", null, null), work.tomes(1f, 5.5f, 10f, 12f, 18f, 20f, 23f, 26f, 40f))
+        assertEquals("sin nada más que las portadas, todo es calculado", listOf("1?", "2?", "3?"), WorkVolumes((1..3).associateWith { "$it" }).tomes(1f, 20f, 40f))
+        assertEquals("sin portadas vale lo que diga el servidor", listOf("1?", "1", "2", null), WorkVolumes(emptyMap(), places(1f to 1, 4f to 1, 5f to 2)).tomes(0f, 3f, 5f, 6f))
+        assertEquals(listOf(null), WorkVolumes().tomes(3f))
+    }
+
+    /** Una obra de tomos de nueve capítulos de la que faltan por saber los que diga [unknown]. */
+    private fun nines(volumes: Int, covers: Int = volumes, unknown: (Int) -> Boolean) = WorkVolumes(
+        (1..covers).associateWith { "$it" }, (1..volumes * 9).filterNot(unknown).map { WorkVolumes.Place(it.toFloat(), (it + 8) / 9) },
+    )
+
+    @Test fun `en un hueco se llenan los tomos como los demás de la obra`() {
+        // Del 7 se conocen cinco y del 9, todos: los cuatro primeros que faltan son del 7 y los otros nueve, del 8.
+        val gap = nines(12) { it in 60..72 }
+        assertEquals((60..72).map { (it + 8) / 9 }, (60..72).map { gap.tomeOf(it.toFloat(), 108f)!!.volume })
+        // Con huecos por los dos lados, lo que le falta se reparte.
+        val both = nines(12) { it in 57..62 || it in 64..70 }
+        assertEquals(7, both.tomeOf(62f, 108f)?.volume)
+        assertEquals(8, both.tomeOf(65f, 108f)?.volume)
+    }
+
+    @Test fun `los que siguen al último tomo que ha salido aún no están en ninguno`() {
+        // Hay portada de dos más de los que se conocen: diecisiete capítulos y medio después se acaban.
+        val work = nines(10, covers = 12) { false }
+        assertEquals(listOf(11, 11, 12, 12, null, null), listOf(91f, 99f, 100f, 108f, 109f, 115f).map { work.tomeOf(it, 115f)?.volume })
+        assertEquals("para la portada vale la última", 12, work.volumeOf(115f, 115f))
+    }
+
+    @Test fun `si los tomos van a más, cuentan los de esa zona`() {
+        val sizes = List(20) { if (it < 10) 4 else 10 }
+        val all = sizes.flatMapIndexed { i, size -> List(size) { i + 1 } }.mapIndexed { i, volume -> WorkVolumes.Place(i + 1f, volume) }
+        val known = all.filterNot { it.volume == 18 || it.volume in 19..20 }
+        val work = WorkVolumes((1..20).associateWith { "$it" }, known)
+        assertEquals(all.filter { it.volume >= 18 }.map { it.volume }, all.filter { it.volume >= 18 }.map { work.tomeOf(it.chapter, 150f)?.volume })
     }
 
     @Test fun `los que están mal puestos no cuentan`() {
