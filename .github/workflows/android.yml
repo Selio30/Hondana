@@ -116,7 +116,7 @@ jobs:
 
       - name: Publicar Release
         if: startsWith(github.ref, 'refs/tags/v') && steps.apk.outputs.file != '' && steps.signing.outputs.signed == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: ${{ steps.apk.outputs.file }}
           body_path: release-notes.md
