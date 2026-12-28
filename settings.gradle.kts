@@ -11,6 +11,12 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // sherpa-onnx, el motor de las voces naturales, solo se publica en las Releases de GitHub.
+        ivy("https://github.com/k2-fsa/sherpa-onnx/releases/download") {
+            patternLayout { artifact("v[revision]/[module]-[revision].[ext]") }
+            metadataSources { artifact() }
+            content { includeGroup("com.k2fsa.sherpa.onnx") }
+        }
     }
 }
 

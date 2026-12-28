@@ -23,6 +23,23 @@ SIL Open Font License 1.1. El texto y los autores de cada una están en
 app/src/main/assets/fonts/licencias, que también va dentro del APK.
 
 ------------------------------------------------------------------------
+sherpa-onnx — https://github.com/k2-fsa/sherpa-onnx
+Copyright © Xiaomi Corporation y colaboradores
+Licencia Apache 2.0
+
+El motor de las voces naturales de la lectura en voz alta, que va dentro del
+APK. Lleva ONNX Runtime, de Microsoft Corporation, con licencia MIT.
+
+------------------------------------------------------------------------
+Supertonic 3 — https://github.com/supertone-inc/supertonic
+Copyright © 2025 Supertone Inc.
+Código con licencia MIT; voces con licencia OpenRAIL-M
+
+Las voces naturales. No van en la app ni en este repositorio: las descarga
+quien las quiera, desde el lector, de la copia preparada para sherpa-onnx en
+https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11
+
+------------------------------------------------------------------------
 Gradle Wrapper (gradlew, gradlew.bat y gradle/wrapper)
 Copyright © 2015-2021 the original authors
 Licencia Apache 2.0

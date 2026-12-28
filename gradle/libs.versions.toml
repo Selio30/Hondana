@@ -23,6 +23,7 @@ work = "2.12.0"
 browser = "1.10.0"
 junit = "4.13.2"
 readium = "3.4.0"
+sherpaOnnx = "2.0.4"
 media3 = "1.11.2"
 fragment = "1.9.2"
 desugar = "2.1.5"
@@ -80,6 +81,7 @@ readium-streamer = { module = "org.readium.kotlin-toolkit:readium-streamer", ver
 readium-navigator = { module = "org.readium.kotlin-toolkit:readium-navigator", version.ref = "readium" }
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 readium-navigator-media-tts = { module = "org.readium.kotlin-toolkit:readium-navigator-media-tts", version.ref = "readium" }
+sherpa-onnx = { module = "com.k2fsa.sherpa.onnx:sherpa-onnx-static-link-onnxruntime", version.ref = "sherpaOnnx" }
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar" }
 androidx-fragment-compose = { module = "androidx.fragment:fragment-compose", version.ref = "fragment" }
 

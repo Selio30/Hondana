@@ -24,6 +24,9 @@
 -keep class dev.hondana.app.ui.*Route { *; }
 -keep class dev.hondana.app.ui.*Route$Companion { *; }
 
+# La parte nativa de sherpa-onnx (voces naturales) lee los campos de estas clases por su nombre.
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+
 # WorkManager instancia el worker por reflexión.
 -keep class dev.hondana.app.data.*Worker { <init>(...); }
 -keep class dev.hondana.app.widget.*Worker { <init>(...); }
