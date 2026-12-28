@@ -7,6 +7,7 @@ import dev.hondana.app.BuildConfig
 import dev.hondana.app.data.AppMessages
 import dev.hondana.app.data.BookRepository
 import dev.hondana.app.data.Caches
+import dev.hondana.app.data.CoverLoader
 import dev.hondana.app.data.DataStoreMalTokenStore
 import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.Covers
@@ -59,6 +60,7 @@ import dev.hondana.core.network.HttpClients
 import dev.hondana.tracker.mal.MalOAuth
 import dev.hondana.tracker.mal.MalTokenStore
 import dev.hondana.tracker.mal.MalTracker
+import kotlinx.coroutines.withContext
 import org.koin.android.ext.koin.androidApplication
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
@@ -109,15 +111,17 @@ val appModule = module {
     single { AppMessages() }
     single<SyncScheduler> { SyncJobs(androidContext()) }
     single { ProgressSync(get(), get(), get(), get()) }
-    single { VolumeCovers(get(), get()) }
-    single { VolumeCatalog(get(), get(), MangaDex(get(), userAgent = USER_AGENT)) }
     single {
         val context = androidContext()
-        CoverUpdates(get(), get(), get(), get(), get(), load = { url ->
-            val request = ImageRequest.Builder(context).data(url).size(PRELOAD_PX).memoryCachePolicy(CachePolicy.DISABLED).build()
-            SingletonImageLoader.get(context).execute(request) is SuccessResult
-        })
+        CoverLoader { url ->
+            val images = SingletonImageLoader.get(context)
+            withContext(Dispatchers.IO) { images.diskCache?.openSnapshot(url)?.use { true } }
+                ?: (images.execute(ImageRequest.Builder(context).data(url).size(PRELOAD_PX).memoryCachePolicy(CachePolicy.DISABLED).build()) is SuccessResult)
+        }
     }
+    single { VolumeCovers(get(), get(), get(), get()) }
+    single { VolumeCatalog(get(), get(), MangaDex(get(), userAgent = USER_AGENT)) }
+    single { CoverUpdates(get(), get(), get(), get(), get(), get()) }
     single { TrackAdoption(get(), get(), markRead = { get<SeriesRepository>().setRead(it, read = true, dated = false) }) }
     single { Registry(get(), get(), get()) }
     single { OwnTracking(get(), get(), get()) }
@@ -127,7 +131,7 @@ val appModule = module {
     single { SeriesRepository(get(), get(), get(), get(), get(), get()) }
     single { BookRepository(androidContext(), get(), get()) }
     single { Caches(androidContext(), get()) }
-    single { LocalLibrary(androidContext(), get(), get(), get(), get()) }
+    single { LocalLibrary(androidContext(), get(), get(), get(), get(), get()) }
     single { Covers(androidContext(), get()) }
     single { LibraryUpdates(androidContext(), get(), get(), get(), get()) }
     single { LocalFolder(androidContext(), get()) }

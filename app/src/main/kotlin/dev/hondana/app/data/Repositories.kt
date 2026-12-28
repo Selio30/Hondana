@@ -246,7 +246,8 @@ class ProgressRepository(
         own?.afterReading(chapter.seriesId, setOf(chapter.id), dated = true)
         registry?.mark(listOf(chapter.seriesId))
         schedule()
-        covers?.refresh(chapter.seriesId)
+        // Al pasar las páginas de uno ya empezado, el tomo sigue siendo el mismo.
+        if (read != chapter.isRead || chapter.lastPageRead == 0) covers?.refresh(chapter.seriesId)
     }
 
     /** Se han marcado capítulos a mano: el seguimiento propio avanza, y al registro va todo, también lo que se desmarca. */

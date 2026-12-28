@@ -35,6 +35,7 @@ class LocalLibrary(
     private val books: BookRepository,
     private val settings: SettingsRepository? = null,
     private val own: OwnTracking? = null,
+    private val covers: VolumeCovers? = null,
 ) {
     private val root = File(context.filesDir, "local")
 
@@ -107,7 +108,7 @@ class LocalLibrary(
         copy(uri, file)
         val count = PdfPageFetcher.pageCount(file)
         if (count <= 0) throw IOException("El PDF no contiene páginas")
-        val coverFile = File(dir, "cover.jpg")
+        val coverFile = File(dir, COVER)
         PdfPageFetcher.renderPage(file, 0, maxWidth = 600)?.let { bitmap ->
             coverFile.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
             bitmap.recycle()
@@ -168,7 +169,7 @@ class LocalLibrary(
         val file = File(dir, "book.epub")
         copy(uri, file)
         val publication = books.open(file)
-        val coverFile = File(dir, "cover.jpg")
+        val coverFile = File(dir, COVER)
         val title: String
         val authors: String
         val summary: String?
@@ -282,6 +283,7 @@ class LocalLibrary(
             ),
         )
         own?.arrived(seriesId, before)
+        covers?.refresh(seriesId)
         return seriesId
     }
 
@@ -309,6 +311,9 @@ class LocalLibrary(
 
     companion object {
         const val SOURCE_ID = "local"
+
+        /** La portada de un libro, junto a él. */
+        const val COVER = "cover.jpg"
 
         /** Dentro de la carpeta de cada archivo importado, su tamaño y su huella. */
         private const val MARK = "origen.txt"

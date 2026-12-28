@@ -7,6 +7,7 @@ import dev.hondana.core.database.SeriesVolumesEntity
 import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.tracker.mal.malIdFromUrl
 import java.io.IOException
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -35,15 +36,12 @@ data class WorkVolumes(
     @Serializable
     data class Place(val chapter: Float, val volume: Int)
 
-    /** La portada del tomo en el que está [chapter]. [inLibrary]: el último capítulo que hay en la biblioteca. */
-    fun coverFor(chapter: Float, inLibrary: Float): String? {
-        val volume = volumeOf(chapter, inLibrary) ?: return null
-        return covers.filterKeys { it <= volume }.maxByOrNull { it.key }?.value
-    }
+    /** La portada de un tomo o, si aún no la tiene, la del último de antes. */
+    fun coverOf(volume: Int): String? = covers.filterKeys { it <= volume }.maxByOrNull { it.key }?.value
 
     /**
      * El tomo en el que está [chapter]. De muchas obras solo se sabe el de algunos capítulos: los demás se reparten por igual entre los
-     * conocidos, así que puede bailar en un tomo.
+     * conocidos, así que puede bailar en un tomo. [inLibrary]: el último capítulo que hay en la biblioteca.
      */
     fun volumeOf(chapter: Float, inLibrary: Float): Int? {
         val top = covers.keys.maxOrNull() ?: return null
@@ -70,11 +68,49 @@ internal fun List<WorkVolumes.Place>.consistent(): List<WorkVolumes.Place> {
     val ends = ArrayList<Int>() // en cuál acaba la mejor serie de cada longitud
     val before = IntArray(size)
     for (i in indices) {
-        val at = ends.indexOfFirst { this[it].volume > this[i].volume }.let { if (it < 0) ends.size else it }
+        val at = ends.binarySearch { if (this[it].volume > this[i].volume) 1 else -1 }.inv() // detrás de los iguales
         before[i] = if (at > 0) ends[at - 1] else -1
         if (at == ends.size) ends += i else ends[at] = i
     }
     return generateSequence(ends.lastOrNull()) { before[it].takeIf { p -> p >= 0 } }.map { this[it] }.toList().asReversed()
+}
+
+/**
+ * La portada de cada capítulo suelto de una serie, que es la de su tomo. De qué tomo es lo dicen el servidor, el nombre del capítulo y MangaDex.
+ *
+ * Mandan los dos primeros: es el de la edición que hay en casa. Si solo lo llevan unos pocos, valen los que cuadren con lo que se calcularía sin
+ * ellos: Kavita toma a veces por tomo otra cosa, como la temporada.
+ */
+internal class LooseVolumes(chapters: List<ChapterEntity>, private val work: WorkVolumes) {
+
+    private val last = chapters.maxOfOrNull { it.number } ?: 0f
+
+    /** Los números que salen en más de un tomo, porque la cuenta vuelve a empezar en cada uno. */
+    private val repeated: Set<Float>
+    private val known: WorkVolumes
+
+    init {
+        val said = chapters.mapNotNull { c -> c.tome?.let { WorkVolumes.Place(c.number, it) } }
+        repeated = said.distinct().groupingBy { it.chapter }.eachCount().filterValues { it > 1 }.keys
+        val most = said.size * 2 > chapters.indexOfLast { it.tome != null }
+        val valid = said.filter { it.chapter !in repeated && (most || isLikely(it)) }
+        known = work.copy(chapters = (valid + work.chapters).distinctBy { it.chapter }.sortedBy { it.chapter }.consistent())
+    }
+
+    fun coverOf(chapter: ChapterEntity): String? =
+        (if (chapter.number in repeated) chapter.tome else known.volumeOf(chapter.number, last))?.let(work::coverOf)
+
+    private fun isLikely(place: WorkVolumes.Place): Boolean {
+        val expected = work.volumeOf(place.chapter, last) ?: return false
+        return abs(expected - place.volume) <= maxOf(1, expected / 4)
+    }
+
+    /** El que da el servidor o, si no lo sabe, el que lleve en el nombre: «Vol.12 Ch.101». */
+    private val ChapterEntity.tome: Int? get() = (volume?.toInt() ?: IN_TITLE.find(title)?.groupValues?.get(1)?.toIntOrNull())?.takeIf { it > 0 }
+
+    private companion object {
+        val IN_TITLE = Regex("""\b(?:vol(?:ume|umen)?\.?|tomo)\s*(\d+)""", RegexOption.IGNORE_CASE)
+    }
 }
 
 /**
@@ -87,17 +123,15 @@ class VolumeCatalog(private val db: HondanaDatabase, private val covers: VolumeC
         for (s in series) {
             val saved = db.seriesVolumesDao().get(s.id)
             if (saved != null && now() - saved.checkedAtEpochMs < EVERY_MS) continue
-            if (VolumeCovers.looseChapter(db.chapterDao().forSeries(s.id)) == null) continue
+            if (VolumeCovers.place(db.chapterDao().forSeries(s.id))?.let(VolumeCovers::isNumbered) != true) continue
             val urls = s.externalLinks.lines()
             val links = db.trackLinkDao().forSeries(s.id).associate { it.tracker to it.remoteId }
-            val found = runCatchingCancellable {
-                mangaDex.volumes(
-                    title = s.title,
-                    aniListId = links[TrackRepository.ANILIST] ?: urls.firstNotNullOfOrNull(AniListLoginCoordinator::idFromUrl),
-                    malId = links[TrackRepository.MAL] ?: urls.firstNotNullOfOrNull(::malIdFromUrl),
-                    id = urls.firstNotNullOfOrNull(MangaDex::idFromUrl),
-                )
-            }.getOrElse { if (it.isServerDown()) return else continue }
+            val aniListId = links[TrackRepository.ANILIST] ?: urls.firstNotNullOfOrNull(AniListLoginCoordinator::idFromUrl)
+            val malId = links[TrackRepository.MAL] ?: urls.firstNotNullOfOrNull(::malIdFromUrl)
+            val id = urls.firstNotNullOfOrNull(MangaDex::idFromUrl)
+            // Sin ninguna ficha no hay forma de reconocer la obra. En cuanto se vincule se busca, sin esperar al día siguiente.
+            if (aniListId == null && malId == null && id == null) continue
+            val found = runCatchingCancellable { mangaDex.volumes(s.title, aniListId, malId, id) }.getOrElse { if (it.isServerDown()) return else continue }
             // Si ahora no sale nada se queda lo que hubiera.
             db.seriesVolumesDao().save(SeriesVolumesEntity(s.id, found?.let { JSON.encodeToString(WorkVolumes.serializer(), it) } ?: saved?.volumes ?: "{}", now()))
             covers.refresh(s.id)

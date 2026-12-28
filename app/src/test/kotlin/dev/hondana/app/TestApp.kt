@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import dev.hondana.app.data.CoverLoader
 import dev.hondana.app.data.HondanaFolder
 import dev.hondana.app.data.LibraryRepository
 import dev.hondana.app.data.PlainCipher
@@ -14,6 +15,7 @@ import dev.hondana.app.data.ServerSettings
 import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.data.SyncScheduler
 import dev.hondana.app.data.TrackRepository
+import dev.hondana.app.data.VolumeCovers
 import dev.hondana.app.data.settingsStore
 import dev.hondana.app.di.appModule
 import dev.hondana.core.database.ChapterEntity
@@ -25,9 +27,11 @@ import dev.hondana.tracker.api.TrackStatus
 import dev.hondana.tracker.api.Tracker
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -55,6 +59,10 @@ class TestApp(private val more: Module = module { }) : ExternalResource() {
     val mal = FakeTracker("mal")
     val aniList = FakeTracker("anilist")
 
+    /** Las portadas que ya están en el móvil. Con el servidor sin red no llega ninguna más. */
+    val images: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val coverWork = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /** Veces que se ha pedido enviar el progreso. Aquí no lo envía nadie: ver [dev.hondana.app.data.ProgressSync]. */
     @Volatile var syncs = 0
 
@@ -75,6 +83,8 @@ class TestApp(private val more: Module = module { }) : ExternalResource() {
                     single<HondanaDatabase> { Room.inMemoryDatabaseBuilder(context, HondanaDatabase::class.java).allowMainThreadQueries().build() }
                     single { TrackRepository(get(), listOf(mal, aniList), get()) }
                     single<SyncScheduler> { SyncScheduler { syncs++ } }
+                    single { CoverLoader { url -> url in images || !kavita.offline && images.add(url) } }
+                    single { VolumeCovers(get(), get(), get(), coverWork) }
                 },
                 more,
             )
@@ -98,6 +108,7 @@ class TestApp(private val more: Module = module { }) : ExternalResource() {
     override fun after() {
         run { clearSettings() }
         get<CoroutineScope>().cancel()
+        coverWork.cancel()
         stopKoin()
     }
 
@@ -123,6 +134,9 @@ class TestApp(private val more: Module = module { }) : ExternalResource() {
             db.seriesDao().get(local.id)!!
         }
     }
+
+    /** Espera a que lleguen las portadas que se hayan pedido. */
+    fun awaitCovers() = run { coverWork.coroutineContext.job.children.forEach { it.join() } }
 
     fun chapters(series: SeriesEntity): List<ChapterEntity> = run { db.chapterDao().forSeries(series.id) }
 

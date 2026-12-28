@@ -130,6 +130,7 @@ class KavitaSourceTest {
         val url = source.volumeCoverUrl(RemoteKey("k1", "77/801"))
         assertEquals("https://kavita.casa/api/Image/volume-cover?volumeId=77", url)
         assertEquals("$url&apiKey=clave", source.authorizeImageUrl(url))
+        assertEquals("https://kavita.casa/api/Image/chapter-cover?chapterId=801", source.chapterCoverUrl(RemoteKey("k1", "77/801")))
     }
 
     @Test fun `cabecera de paginacion`() {

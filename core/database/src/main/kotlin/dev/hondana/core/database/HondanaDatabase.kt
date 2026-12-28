@@ -57,7 +57,7 @@ data class SeriesEntity(
     val readerProfile: String? = null,
     /** Preferencias de filtro/orden de capítulos específicas para esta serie (JSON). */
     val chapterPrefs: String? = null,
-    /** Portada del volumen que se está leyendo, si la serie son volúmenes enteros; null = la de la serie. */
+    /** Portada del tomo por el que se va; null = la de la serie. */
     val volumeCover: String? = null,
     /** Si es solo para adultos, dicho por el usuario; null = lo que indiquen sus géneros. */
     val adult: Boolean? = null,
