@@ -181,7 +181,7 @@
     <string name="el_resto_de_opciones_orientacion_fondo">El resto de opciones (orientación, fondo, doble página, fuentes, márgenes, pie de página y diccionario) están disponibles en vivo desde el panel de ajustes de cada lector.</string>
     <string name="guardar_y_probar_conexion">Guardar y probar conexión</string>
     <string name="borrar_todo">Borrar todo</string>
-    <string name="limpiar_cache_de_imagenes_y_libros">Limpiar caché de imágenes y libros</string>
+    <string name="limpiar_cache_de_imagenes_y_libros">Limpiar caché de páginas y libros</string>
     <string name="los_epub_cbz_y_pdf_que">Los EPUB, CBZ y PDF que pongas en ella se añaden solos. Una subcarpeta por serie agrupa sus capítulos; los CBZ con ComicInfo.xml usan sus datos.</string>
     <string name="buscar_ahora">Buscar ahora</string>
     <string name="quitar">Quitar</string>
