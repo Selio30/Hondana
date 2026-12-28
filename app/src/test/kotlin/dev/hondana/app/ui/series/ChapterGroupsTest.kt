@@ -72,6 +72,13 @@ class ChapterGroupsTest {
         assertEquals("con una temporada suelta no basta", 1, group((1..30).map { chapter(it.toFloat(), volume = if (it == 20) 3f else null) }, null).size)
     }
 
+    @Test fun `con uno o dos capítulos por tomo, si solo se ha calculado, la lista de siempre`() {
+        fun covers(count: Int) = SeriesVolumesEntity(1, """{"covers":{${(1..count).joinToString { "\"$it\":\"https://md/$it\"" }}},"chapters":[],"last":0.0}""", 0)
+        assertEquals("once capítulos en seis tomos", 1, group(chapters(1..11), covers(6)).size)
+        assertEquals("doce en cuatro ya sí", 4, group(chapters(1..12), covers(4)).size)
+        assertEquals("y si se sabe de qué tomo son, también", listOf("T1:1,2", "T2:3,4", "T3:5"), group(chapters(1..5), saved(1..2, 3..4, 5..5)).map { it.text() })
+    }
+
     @Test fun `sin tomos, o si es uno solo, la lista de siempre`() {
         assertEquals(listOf("-:1,2,3"), group(chapters(1..3), null).map { it.text() })
         assertEquals(listOf("-:1,2,3"), group(chapters(1..3), saved(1..3)).map { it.text() })

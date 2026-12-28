@@ -48,7 +48,10 @@ data class TomeHeader(
 /** Capítulos que van juntos en la lista. No llevan [tome] los tomos enteros, los extras ni, si no se agrupa, ninguno. */
 data class ChapterGroup(val chapters: List<ChapterEntity>, val tome: TomeHeader? = null)
 
-/** Parte por tomos [shown], los capítulos que se ven y en su orden. [all]: todos los de la serie. Un solo grupo si no hay más que uno. */
+/** De media, los capítulos que tiene que llevar un tomo calculado: con uno o dos, en una serie corta, solo se adivina y estorba. */
+private const val FEW = 3
+
+/** Parte por tomos [shown], los capítulos que se ven y en su orden. [all]: todos los de la serie. Un solo grupo si no merece la pena. */
 internal fun groupByTome(shown: List<ChapterEntity>, all: List<ChapterEntity>, tomes: Tomes): List<ChapterGroup> {
     fun tomeOf(chapter: ChapterEntity): Int? = if (VolumeCovers.isNumbered(chapter)) tomes.byChapter[chapter.id]?.volume ?: TomeHeader.NONE else null
     val members = all.groupBy(::tomeOf) - null
@@ -59,6 +62,7 @@ internal fun groupByTome(shown: List<ChapterEntity>, all: List<ChapterEntity>, t
             first = chapters.minOf { it.number }, last = chapters.maxOf { it.number }, read = chapters.count { it.isRead }, total = chapters.size,
         )
     }.toMap()
+    if (headers.values.any { it.isApproximate } && headers.values.sumOf { it.total } < headers.size * FEW) return listOf(ChapterGroup(shown))
     // Lo que no va por tomos se queda donde estaba: cada tramo seguido es un grupo, con un número que no es de ningún tomo.
     val groups = LinkedHashMap<Int, MutableList<ChapterEntity>>()
     var key = 0

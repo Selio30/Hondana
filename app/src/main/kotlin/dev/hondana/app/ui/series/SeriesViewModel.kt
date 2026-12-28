@@ -72,6 +72,9 @@ data class SeriesUi(
     val downloads: Map<Long, DownloadState> = emptyMap(),
 ) {
     val next: ChapterEntity? get() = chapters.nextToRead()
+
+    /** Sus capítulos se pueden agrupar por tomos, aunque ahora no lo estén. */
+    val canGroup: Boolean get() = groupByTome(chapters, chapters, tomes).any { it.tome != null }
     val malId: Long? get() = series?.externalLinks?.lines()?.firstNotNullOfOrNull(::malIdFromUrl)
     val aniListId: Long? get() = series?.externalLinks?.lines()?.firstNotNullOfOrNull(AniListLoginCoordinator::idFromUrl)
     val mangaUpdatesId: Long? get() = series?.externalLinks?.lines()?.firstNotNullOfOrNull(MangaUpdatesTracker::idFromUrl)
