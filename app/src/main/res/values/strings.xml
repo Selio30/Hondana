@@ -174,7 +174,7 @@
     <string name="buscar_ajuste">Buscar ajuste…</string>
     <string name="no_hay_ajustes_que_coincidan_con">No hay ajustes que coincidan con «%1$s».</string>
     <string name="series_de_suwayomi">Series de Suwayomi</string>
-    <string name="si_suwayomi_descarga_a_la_carpeta">Si Suwayomi descarga a la carpeta que lee Kavita, cada serie sale repetida. Kavita es la copia buena.</string>
+    <string name="si_suwayomi_descarga_a_la_carpeta">Si Suwayomi descarga a la carpeta que lee Kavita, cada serie sale repetida. Kavita es la copia buena. Sin Kavita se muestran siempre.</string>
     <string name="deslizar_a_la_derecha">Deslizar a la derecha</string>
     <string name="deslizar_a_la_izquierda">Deslizar a la izquierda</string>
     <string name="categorias_a_comprobar_ninguna_todas">Categorías a comprobar (ninguna = todas)</string>

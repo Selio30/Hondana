@@ -39,7 +39,7 @@ class SourceManager(settings: SettingsRepository, private val http: OkHttpClient
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     private fun build(s: ServerSettings): List<Entry> = listOfNotNull(
-        if (s.kavitaUrl.isBlank() || s.kavitaApiKey.isBlank()) null
+        if (!s.hasKavita) null
         else entry(s.kavitaUrl) { KavitaSource(KavitaConfig(KAVITA_ID, "Kavita", it, s.kavitaApiKey), http) },
         if (s.suwayomiUrl.isBlank()) null
         else entry(s.suwayomiUrl) {

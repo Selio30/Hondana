@@ -31,7 +31,9 @@ data class ServerSettings(
     /** Registro de lo leído en el homelab ([Registry]). */
     val registryUrl: String = "",
     val registryKey: String = "",
-)
+) {
+    val hasKavita: Boolean get() = kavitaUrl.isNotBlank() && kavitaApiKey.isNotBlank()
+}
 
 /**
  * Configuración de servidores y preferencias. La API key de Kavita y las contraseñas se guardan cifradas con
