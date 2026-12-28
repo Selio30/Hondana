@@ -10,6 +10,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
+import dev.hondana.app.data.ImageCache
 import dev.hondana.app.data.PdfPageFetcher
 import dev.hondana.app.ui.components.label
 import dev.hondana.core.model.ReadingMode
@@ -252,7 +253,7 @@ internal fun PageImage(
     var attempt by remember(item.ref.url) { mutableIntStateOf(0) }
     val context = LocalPlatformContext.current
     val sample = onColor != null
-    fun request(full: Boolean) = ImageRequest.Builder(context).data(item.ref.url).apply {
+    fun request(full: Boolean) = ImageRequest.Builder(context).data(item.ref.url).diskCacheKey(ImageCache.pageKey(item.ref.url)).apply {
         // Coil da por iguales dos peticiones si solo cambia esto, y no la repetiría.
         if (attempt > 0) memoryCacheKeyExtra("intento", "$attempt")
         if (sample) allowHardware(false).memoryCacheKeyExtra("fondo", "sí")

@@ -17,6 +17,7 @@ import coil3.request.allowHardware
 import coil3.request.maxBitmapSize
 import coil3.size.Size
 import coil3.toBitmap
+import dev.hondana.app.data.ImageCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -27,7 +28,7 @@ object PageActions {
 
     /** La página a tamaño completo (de la caché de Coil si ya se ha visto). */
     suspend fun bitmap(context: Context, url: String): Bitmap {
-        val request = ImageRequest.Builder(context).data(url)
+        val request = ImageRequest.Builder(context).data(url).diskCacheKey(ImageCache.pageKey(url))
             .size(Size.ORIGINAL).maxBitmapSize(Size.ORIGINAL) // sin lo segundo, una tira de 12.000 de alto saldría de 273 de ancho
             .allowHardware(false).build()
         val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult

@@ -3,6 +3,7 @@ package dev.hondana.app
 import dev.hondana.app.data.Backups
 import dev.hondana.app.data.DownloadMover
 import dev.hondana.app.data.HondanaFolder
+import dev.hondana.app.data.ImageCache
 import dev.hondana.app.data.LibraryRepository
 import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.database.cover
@@ -110,6 +111,7 @@ class HondanaApp : Application(), SingletonImageLoader.Factory {
                 add(dev.hondana.app.data.PdfPageFetcher.Factory())
                 add(OkHttpNetworkFetcherFactory(callFactory = { client }))
             }
+            .diskCache { get<ImageCache>() }
             .build()
     }
 }

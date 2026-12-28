@@ -12,6 +12,7 @@ import dev.hondana.app.data.DataStoreMalTokenStore
 import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.Covers
 import dev.hondana.app.data.HiddenSeries
+import dev.hondana.app.data.ImageCache
 import dev.hondana.app.data.LibraryUpdates
 import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.LocalFolder
@@ -130,7 +131,8 @@ val appModule = module {
     single { HiddenSeries(get(), get()) }
     single { SeriesRepository(get(), get(), get(), get(), get(), get()) }
     single { BookRepository(androidContext(), get(), get()) }
-    single { Caches(androidContext(), get()) }
+    single { ImageCache(androidContext()) }
+    single { Caches(androidContext(), get(), get()) }
     single { LocalLibrary(androidContext(), get(), get(), get(), get(), get()) }
     single { Covers(androidContext(), get()) }
     single { LibraryUpdates(androidContext(), get(), get(), get(), get()) }
