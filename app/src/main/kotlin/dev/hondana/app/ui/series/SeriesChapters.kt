@@ -52,6 +52,7 @@ import dev.hondana.app.data.DownloadState
 import dev.hondana.app.data.LocalLibrary
 import dev.hondana.app.data.SwipeAction
 import dev.hondana.app.data.TrackProgress
+import dev.hondana.app.ui.components.label
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.model.PublicationStatus
 import androidx.compose.foundation.layout.Arrangement
@@ -137,11 +138,8 @@ internal fun ChapterRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (isNext) Icon(Icons.Default.PlayArrow, stringResource(R.string.por_donde_vas), Modifier.padding(end = 4.dp).size(18.dp), tint = scheme.primary)
                         if (chapter.bookmarked) Icon(Icons.Default.Bookmark, stringResource(R.string.marcado), Modifier.padding(end = 4.dp).size(16.dp), tint = scheme.primary)
-                        val label = if (display == ChapterDisplay.NUMBER && chapter.number > 0f) {
-                            stringResource(R.string.capitulo, if (chapter.number % 1f == 0f) chapter.number.toInt() else chapter.number)
-                        } else chapter.title
                         Text(
-                            label,
+                            chapter.label(byNumber = display == ChapterDisplay.NUMBER),
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = if (chapter.isRead) null else FontWeight.Medium,
                             color = if (isNext) scheme.primary else Color.Unspecified,
