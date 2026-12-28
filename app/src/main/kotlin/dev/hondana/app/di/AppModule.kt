@@ -78,6 +78,8 @@ import dev.hondana.app.data.DownloadStarter
 import dev.hondana.app.data.isServerDown
 import kotlinx.coroutines.flow.first
 import dev.hondana.app.data.MangaFinder
+import dev.hondana.app.data.NaturalVoices
+import dev.hondana.app.speech.SpeechLanguage
 import dev.hondana.app.ui.finder.FinderViewModel
 import dev.hondana.app.ui.downloads.ServerDownloadsViewModel
 import dev.hondana.source.api.ServerDownloadsSource
@@ -177,6 +179,19 @@ val appModule = module {
     single<Catalog> { AniListCatalog(get()) }
     single { LibraryLinker(get(), get(), get(), load = get<SeriesRepository>()::refresh) }
     single { SharedText(get(), get()) }
+    single {
+        val settings = get<SettingsRepository>()
+        val messages = get<AppMessages>()
+        NaturalVoices(
+            androidContext(), get(), get(),
+            onReady = {
+                // Recién bajadas, leen en todos los idiomas que saben, aunque antes se hubiera elegido una del móvil.
+                settings.saveBook(settings.book.first().let { it.copy(ttsVoices = it.ttsVoices - SpeechLanguage.SPOKEN) })
+                messages.show("Las voces naturales ya están listas")
+            },
+            onFailed = { messages.show("Voces naturales: $it") },
+        )
+    }
     single { AppUpdater(androidContext(), get(), get(), get(), beforeInstall = { get<Backups>().saveAutomatic() }) }
 
     viewModelOf(::LibraryViewModel)
@@ -194,7 +209,7 @@ val appModule = module {
         ReaderViewModel(seriesId, chapterId, getOrNull() ?: SavedStateHandle(), get(), get(), get(), get(), get(), get(), get(), get(), get())
     }
     viewModel { (seriesId: Long, chapterId: Long, annotationId: Long, direction: Int) ->
-        BookReaderViewModel(seriesId, chapterId, annotationId, direction, get(), get(), get(), get(), get(), get(), get(), get(), androidApplication())
+        BookReaderViewModel(seriesId, chapterId, annotationId, direction, get(), get(), get(), get(), get(), get(), get(), get(), get(), androidApplication())
     }
     viewModelOf(::SettingsViewModel)
 }

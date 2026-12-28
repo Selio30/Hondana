@@ -358,8 +358,13 @@ fun BookReaderScreen(
             }
         }
         BookSheet.Voice -> state.speech?.let { speech ->
+            val natural by vm.naturalVoices.state.collectAsStateWithLifecycle()
+            LaunchedEffect(Unit) { vm.listSpeechVoices() }
             VoiceSheet(
                 speech = speech,
+                natural = natural,
+                naturalSize = vm.naturalVoices.size,
+                actions = NaturalActions(vm.naturalVoices::download, vm.naturalVoices::cancel, vm::deleteNaturalVoices, onMobileData = { vm.naturalVoices.onMobileData }),
                 onSelect = vm::setSpeechVoice,
                 onMore = { runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) } },
                 onDismiss = { sheet = null },

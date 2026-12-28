@@ -48,6 +48,7 @@ import coil3.request.NullRequestDataException
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import dev.hondana.app.R
+import dev.hondana.app.data.VoicesState
 import dev.hondana.app.data.AppPrefs
 import dev.hondana.app.data.BookSettings
 import dev.hondana.app.data.BookTheme
@@ -71,8 +72,13 @@ import dev.hondana.app.ui.reader.BookBottomBar
 import dev.hondana.app.ui.reader.BookTopBar
 import dev.hondana.app.ui.reader.BookUi
 import dev.hondana.app.ui.reader.FloatingSettingsPanel
+import dev.hondana.app.ui.reader.NaturalActions
 import dev.hondana.app.ui.reader.ReaderScreen
 import dev.hondana.app.ui.reader.ReaderViewModel
+import dev.hondana.app.ui.reader.SpeechUi
+import dev.hondana.app.ui.reader.SpeechVoice
+import dev.hondana.app.ui.reader.VoiceSheet
+import dev.hondana.app.ui.reader.naturalId
 import dev.hondana.app.ui.reader.palette
 import dev.hondana.app.ui.series.ChapterSettingsSheet
 import dev.hondana.app.ui.series.ProgressDialog
@@ -400,6 +406,23 @@ class DesignPreviews {
 
     @Test fun menuNovelaClaro() = shoot("menu-novela-claro", dark = false) { BookMenu("Cuaderno de tormentas", brightness = 0.7f) }
 
+    @Test fun voces() = shoot("voces", height = 1500) { Voices(VoicesState.Ready, voice = naturalId(0)) }
+
+    @Test fun vocesPorBajar() = shoot("voces-por-bajar") { Voices(VoicesState.Absent(NATURAL_SIZE)) }
+
+    @Test fun vocesBajando() = shoot("voces-bajando") { Voices(VoicesState.Downloading(0.43f)) }
+
+    @Test fun vocesFallidas() = shoot("voces-fallidas", dark = false) { Voices(VoicesState.Failed("Sin conexión con el servidor")) }
+
+    @Composable
+    private fun Voices(natural: VoicesState, voice: String? = null) {
+        val phone = (1..3).flatMap { n -> listOf(true, false).map { SpeechVoice("es-es-x-$n-$it", "es-ES", n, "España", needsNetwork = it) } }
+        VoiceSheet(
+            SpeechUi(playing = true, speed = 1.0, voices = phone, voice = voice), natural, NATURAL_SIZE, NaturalActions({}, {}, {}, { false }),
+            onSelect = {}, onMore = {}, onDismiss = {},
+        )
+    }
+
     /** El panel de ajustes sobre el libro: el texto de detrás no debe estorbar. */
     @Test fun ajustesDelLibro() = shoot("ajustes-libro") {
         val palette = BookTheme.SEPIA.palette()
@@ -507,6 +530,7 @@ class DesignPreviews {
     @Test fun entrarEnMangaUpdates() = shoot("entrar-mangaupdates") { LoginDialog("MangaUpdates", onDismiss = {}) { _, _ -> } }
 
     private companion object {
+        const val NATURAL_SIZE = 145_295_768L
         val SAMPLES = listOf(
             Sample("El último faro", "Marta Quiroga", read = 82, total = 96, new = 2), Sample("Ceniza y sal", "Iván Rueda", read = 14, total = 40),
             Sample("La ciudad sin nombre", "Noa Ferrer", read = 5, total = 12, novel = true), Sample("Bajo la luna roja", "Teo Salas", read = 120, total = 122, new = 1),
