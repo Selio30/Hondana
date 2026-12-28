@@ -65,8 +65,7 @@ jobs:
         env:
           HONDANA_KEYSTORE_PASSWORD: ${{ secrets.HONDANA_KEYSTORE_PASSWORD }}
           HONDANA_KEY_ALIAS: ${{ secrets.HONDANA_KEY_ALIAS }}
-        # El número de ejecución vuelve a 1 en un repositorio nuevo, y Android no instala un versionCode menor que el que tiene.
-        run: HONDANA_VERSION_CODE=$((GITHUB_RUN_NUMBER + 10000)) ./gradlew assembleRelease
+        run: ./gradlew assembleRelease
 
       - name: Nombre del APK
         if: always()
