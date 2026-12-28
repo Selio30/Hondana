@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.hondana.app.FakeKavita
 import dev.hondana.app.TestApp
 import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.database.TrackLinkEntity
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -64,7 +65,7 @@ class VolumeCatalogTest {
     }
 
     private fun read(s: SeriesEntity, upTo: Int) = app.run { app.get<SeriesRepository>().setProgress(s.id, upTo); catalog.update(app.db.seriesDao().library()) }
-    private fun shown(s: SeriesEntity) = app.run { app.db.seriesDao().get(s.id)!!.volumeCover }
+    private fun shown(s: SeriesEntity) = app.awaitCovers().let { app.run { app.db.seriesDao().get(s.id)!!.volumeCover } }
 
     @Test fun `cambia de portada al pasar de tomo, y vuelve si se corrige`() {
         val s = series()
@@ -86,6 +87,23 @@ class VolumeCatalogTest {
         clock += 2 * day
         read(s, 1)
         assertEquals(6, server.requestCount)
+    }
+
+    @Test fun `al acabar los tomos enteros se pregunta por los capítulos sueltos que siguen`() {
+        val s = app.add(FakeKavita.Series(1, "Tsuihou Sareta", listOf(FakeKavita.Chapter(1, volume = 1f), FakeKavita.Chapter(2, number = 3f), FakeKavita.Chapter(3, number = 9f)))).single()
+        app.run { app.db.seriesDao().edit(s.id) { it.copy(externalLinks = "https://anilist.co/manga/161741") }; catalog.update(app.db.seriesDao().library()) }
+        assertEquals("mientras tanto no hace falta", 0, server.requestCount)
+        app.run { app.get<SeriesRepository>().setRead(app.db.chapterDao().forSeries(s.id).take(1), true); catalog.update(app.db.seriesDao().library()) }
+        assertEquals(image("dos"), shown(s))
+    }
+
+    @Test fun `al vincular la serie se busca sin esperar al día siguiente`() {
+        val s = app.add(FakeKavita.Series(1, "Tsuihou Sareta", (1..10).map { FakeKavita.Chapter(it, number = it.toFloat()) })).single()
+        read(s, 2)
+        assertEquals("sin ninguna ficha no se puede reconocer", 0, server.requestCount)
+        app.run { app.db.trackLinkDao().upsert(TrackLinkEntity(s.id, "anilist", 161741, "READING", 2, 0, 0, 0, "Obra")) }
+        read(s, 2)
+        assertEquals(image("dos"), shown(s))
     }
 
     @Test fun `si no es la misma obra se queda la de la serie`() {

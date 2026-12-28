@@ -9,6 +9,11 @@ import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.ChapterFormat
 import dev.hondana.core.model.MediaKind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
@@ -26,16 +31,18 @@ class VolumeCoversTest {
     private lateinit var db: HondanaDatabase
     private lateinit var settings: SettingsRepository
     private lateinit var covers: VolumeCovers
+    private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Before fun setUp() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, HondanaDatabase::class.java).allowMainThreadQueries().build()
         settings = SettingsRepository(context, PlainCipher())
         settings.save(ServerSettings(kavitaUrl = "https://kavita.casa", kavitaApiKey = "clave"))
-        covers = VolumeCovers(db, SourceManager(settings, OkHttpClient()))
+        covers = VolumeCovers(db, SourceManager(settings, OkHttpClient()), { true }, work)
     }
 
     @After fun tearDown() {
+        work.cancel()
         db.close()
         runBlocking { settings.save(ServerSettings()) }
     }
@@ -55,7 +62,10 @@ class VolumeCoversTest {
         return id
     }
 
-    private suspend fun cover(id: Long) = db.seriesDao().get(id)!!.volumeCover
+    private suspend fun cover(id: Long): String? {
+        work.coroutineContext.job.children.forEach { it.join() }
+        return db.seriesDao().get(id)!!.volumeCover
+    }
 
     private fun volume(id: Int) = "https://kavita.casa/api/Image/volume-cover?volumeId=$id"
 

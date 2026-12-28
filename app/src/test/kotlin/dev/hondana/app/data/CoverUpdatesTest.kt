@@ -22,7 +22,7 @@ class CoverUpdatesTest {
     private var works = true
 
     /** Cada uno es una visita distinta a la app: dentro de la misma no se vuelve a preguntar enseguida. */
-    private fun update() = app.run { CoverUpdates(app.db, app.get(), app.get(), app.get(), app.get(), load = { loaded += it; works }).update() }
+    private fun update() = app.run { CoverUpdates(app.db, app.get(), app.get(), app.get(), app.get(), CoverLoader { loaded += it; works }).update() }
     private fun cover() = app.run { app.db.seriesDao().all().single().coverUrl }
     private fun date(seconds: Long) { app.kavita.coverDate = Date(seconds * 1000) }
 
@@ -49,6 +49,7 @@ class CoverUpdatesTest {
 
     @Test fun `la de un tomo también`() {
         app.add(FakeKavita.Series(1, "Novela", listOf(FakeKavita.Chapter(1, volume = 1f), FakeKavita.Chapter(2, volume = 2f)), novel = true))
+        app.awaitCovers()
         date(100); update()
         assertEquals("${FakeKavita.URL}/api/Image/volume-cover?volumeId=1001#100", app.run { app.db.seriesDao().all().single().volumeCover })
     }

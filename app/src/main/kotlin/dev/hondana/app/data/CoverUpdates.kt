@@ -31,8 +31,8 @@ class CoverUpdates(
     private val volumes: VolumeCatalog,
     private val http: OkHttpClient,
     private val scope: CoroutineScope,
-    /** Trae la imagen y la deja guardada en el móvil. Hasta que no esté no se cambia: sin red se seguiría viendo la de antes. */
-    private val load: suspend (url: String) -> Boolean,
+    /** Hasta tener la imagen en el móvil no se cambia: sin red se seguiría viendo la de antes. */
+    private val loader: CoverLoader,
 ) {
     private val checked = ConcurrentHashMap<String, Long>()
     private val working = Mutex()
@@ -57,7 +57,7 @@ class CoverUpdates(
     private suspend fun check(url: String) {
         val new = newer(url)
         checked[url.plain()] = System.currentTimeMillis()
-        if (new != null && load(new)) db.seriesDao().replaceCover(url, new)
+        if (new != null && loader.load(new)) db.seriesDao().replaceCover(url, new)
     }
 
     /** La dirección de la portada que hay ahora en el servidor, o null si es la misma o no se sabe. */
