@@ -30,6 +30,8 @@ class VolumeCatalogTest {
 
     private val server = MockWebServer()
     private var links = """{"al":"161741"}"""
+    private var others = ""
+    private var coverCount = 0
     private var volumes = """{"1":{"volume":"1","chapters":{"1":{"chapter":"1"},"2":{"chapter":"2"}}},"2":{"volume":"2","chapters":[{"chapter":"3"},{"chapter":"4.5"}]},"none":{"volume":"none","chapters":{"9":{"chapter":"9"}}}}"""
     private val day = 24 * 60 * 60_000L
     private var clock = 1_000 * day
@@ -42,9 +44,9 @@ class VolumeCatalogTest {
                 val work = """{"id":"obra","attributes":{"originalLanguage":"ja","links":$links}}"""
                 return MockResponse().setBody(
                     when (url.encodedPath) {
-                        "/manga" -> """{"data":[{"id":"otra","attributes":{"links":{"al":"1"}}},$work]}"""
-                        "/manga/obra/aggregate" -> """{"volumes":$volumes}"""
-                        "/cover" -> if (url.queryParameter("locales[]") != "ja") """{"data":[]}""" else
+                        "/manga" -> """{"data":[{"id":"otra","attributes":{"links":{"al":"1"}}},$others$work]}"""
+                        "/manga/obra/aggregate", "/manga/color/aggregate" -> """{"volumes":$volumes}"""
+                        "/cover" -> if (url.queryParameter("locales[]") != "ja") """{"data":[]}""" else if (coverCount > 0) """{"data":[${(1..coverCount).joinToString { cover(it, "$it", 1) }}]}""" else
                             """{"data":[${cover(1, "uno", 1)},${cover(2, "otra-edicion", 9)},${cover(2, "dos", 2)},${cover(3, "tres", 3)}]}"""
                         else -> return MockResponse().setResponseCode(404)
                     },
@@ -71,8 +73,7 @@ class VolumeCatalogTest {
     @Test fun `cambia de portada al pasar de tomo, y vuelve si se corrige`() {
         val s = series()
         read(s, 0)
-        assertNull("sin empezar, la de la serie", shown(s))
-        assertEquals("ni se pregunta", 0, server.requestCount)
+        assertEquals("sin empezar, la del primero", image("uno"), shown(s))
         read(s, 1)
         assertEquals(image("uno"), shown(s))
         read(s, 2)
@@ -151,6 +152,39 @@ class VolumeCatalogTest {
         assertEquals("sin nada más que las portadas, todo es calculado", listOf("1?", "2?", "3?"), WorkVolumes((1..3).associateWith { "$it" }).tomes(1f, 20f, 40f))
         assertEquals("sin portadas vale lo que diga el servidor", listOf("1?", "1", "2", null), WorkVolumes(emptyMap(), places(1f to 1, 4f to 1, 5f to 2)).tomes(0f, 3f, 5f, 6f))
         assertEquals(listOf(null), WorkVolumes().tomes(3f))
+    }
+
+    private fun volumes(title: String = "x", mal: Long? = null) =
+        runBlocking { MangaDex(OkHttpClient(), "pruebas", server.url("/").toString().trimEnd('/'), waitMs = 0).volumes(title, 161741, mal, null)!! }
+
+    @Test fun `la edición a color no se confunde con la normal`() {
+        // Lleva la misma ficha de MyAnimeList, y MangaDex la da antes.
+        others = """{"id":"color","attributes":{"originalLanguage":"ja","links":{"mal":"75989"},"tags":[{"attributes":{"name":{"en":"Official Colored"}}}]}},"""
+        links = """{"al":"161741","mal":"75989"}"""
+        assertEquals("https://uploads.mangadex.org/covers/obra/uno.jpg.512.jpg", volumes("Boku no Hero Academia", 75989).covers[1])
+        assertEquals("salvo si es la que se tiene", "https://uploads.mangadex.org/covers/color/uno.jpg.512.jpg", volumes("One Piece Edición a Color", 75989).covers[1])
+    }
+
+    @Test fun `si la obra lleva otra numeración desde un punto, lo que se sabe de los tomos vale hasta ahí`() {
+        // Como One Punch-Man: en los tomos hay 180 capítulos, y en la web, 320. Hasta el 137 son los mismos.
+        fun chapter(n: Int) = """"$n":{"chapter":"$n"}"""
+        val tomes = (1..180).groupBy { (it + 4) / 5 }.map { (volume, all) -> """"$volume":{"volume":"$volume","chapters":{${all.joinToString { chapter(it) }}}}""" }
+        volumes = """{${(tomes + """"none":{"volume":"none","chapters":{${(listOf(3) + (138..320)).joinToString { chapter(it) }}}}""").joinToString()}}"""
+        coverCount = 36
+        val work = volumes()
+        fun tome(chapter: Int) = work.tomeOf(chapter.toFloat(), 313f)
+        assertEquals(WorkVolumes.Tome(27, isExact = true), tome(135))
+        assertEquals("los de después se reparten entre los tomos que quedan, sin que sobren", listOf(29, 32, 36, 36), listOf(150, 230, 306, 313).map { tome(it)?.volume })
+        assertEquals(false, tome(160)?.isExact)
+    }
+
+    @Test fun `unos cuantos capítulos detrás del último tomo son lo normal`() {
+        fun chapter(n: Int) = """"$n":{"chapter":"$n"}"""
+        volumes = """{${((1..90).groupBy { (it + 8) / 9 }.map { (volume, all) -> """"$volume":{"volume":"$volume","chapters":{${all.joinToString { chapter(it) }}}}""" } + """"none":{"volume":"none","chapters":{${(80..115).joinToString { chapter(it) }}}}""").joinToString()}}"""
+        coverCount = 10
+        val work = volumes()
+        assertEquals(listOf(9, 10, null, null), listOf(81f, 90f, 91f, 115f).map { work.tomeOf(it, 115f)?.volume })
+        assertEquals(true, work.tomeOf(85f, 115f)?.isExact)
     }
 
     /** Una obra de tomos de nueve capítulos de la que faltan por saber los que diga [unknown]. */

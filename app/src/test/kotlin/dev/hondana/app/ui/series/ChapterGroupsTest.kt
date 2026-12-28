@@ -63,6 +63,15 @@ class ChapterGroupsTest {
         assertEquals(listOf("T1:1,2,3", "T2:1,2,3"), group(all, null).map { it.text() })
     }
 
+    @Test fun `si solo lo dicen el primer capítulo y el último de cada tomo, los de en medio también se saben`() {
+        val names = mapOf(1 to "Capítulo 1 (Arco 1) Volumen 1", 4 to "Capítulo 4 - Final del Volumen 1", 5 to "Volumen 2", 8 to "Volumen 2", 9 to "Volumen 3", 12 to "Volumen 3")
+        val all = (1..12).map { chapter(it.toFloat(), title = names[it] ?: "Capítulo $it") }
+        val groups = group(all, null)
+        assertEquals(listOf("T1:1,2,3,4", "T2:5,6,7,8", "T3:9,10,11,12"), groups.map { it.text() })
+        assertTrue(groups.none { it.tome!!.isApproximate })
+        assertEquals("con una temporada suelta no basta", 1, group((1..30).map { chapter(it.toFloat(), volume = if (it == 20) 3f else null) }, null).size)
+    }
+
     @Test fun `sin tomos, o si es uno solo, la lista de siempre`() {
         assertEquals(listOf("-:1,2,3"), group(chapters(1..3), null).map { it.text() })
         assertEquals(listOf("-:1,2,3"), group(chapters(1..3), saved(1..3)).map { it.text() })

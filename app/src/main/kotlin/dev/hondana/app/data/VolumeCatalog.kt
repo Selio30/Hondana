@@ -7,6 +7,7 @@ import dev.hondana.core.database.SeriesVolumesEntity
 import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.tracker.mal.malIdFromUrl
 import java.io.IOException
+import javax.net.ssl.SSLException
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -40,8 +41,8 @@ data class WorkVolumes(
     data class Place(val chapter: Float, val volume: Int)
 
     companion object {
-        /** 1: con los capítulos retirados. */
-        const val FORMAT = 1
+        /** 1: con los capítulos retirados. 2: sin confundir ediciones ni numeraciones. */
+        const val FORMAT = 2
     }
 
     /** Un tomo, y si se sabe que el capítulo es de él o solo se calcula. */
@@ -65,17 +66,19 @@ data class WorkVolumes(
         val before = chapters.getOrNull(-at - 2)
         val after = chapters.getOrNull(-at - 1)
         if (before != null && before.volume == after?.volume) return Tome(before.volume, isExact = true)
-        val top = maxOf(covers.keys.maxOrNull() ?: 0, chapters.lastOrNull()?.volume ?: 0)
         val from = before?.volume ?: 0
         val to = after?.volume ?: (top + 1)
         if (after == null && from >= top) return null
-        val usual = usual(from, after?.volume ?: from) ?: (maxOf(last, inLibrary, chapter) / top).coerceAtLeast(1f)
-        val middle = usual * (to - from - 1)
+        val first = if (before == null) 0f else floor(before.chapter)
+        val rest = maxOf(last, inLibrary, chapter) - first
+        var usual = usual(from, after?.volume ?: from) ?: (rest / (top - from)).coerceAtLeast(1f)
         var start = spans[from]?.room(usual) ?: 0f
+        // Demasiados capítulos para los tomos que quedan: es que ahí llevan más.
+        if (after == null && (rest - start) / usual - (top - from) > LOOSE_MAX) usual = (rest - start) / (top - from)
+        val middle = usual * (to - from - 1)
         var end = spans[after?.volume]?.room(usual) ?: 0f
         if (start + middle + end == 0f) { start = 1f; end = 1f }
         // Un capítulo ocupa del anterior a él. Si se sabe dónde acaba el hueco, se llena justo; si no, hasta donde llegue el último tomo.
-        val first = if (before == null) 0f else floor(before.chapter)
         val x = (chapter - HALF - first) * if (after == null) 1f else (start + middle + end) / (ceil(after.chapter) - first - 1).coerceAtLeast(1f)
         val volume = when {
             x < start -> from
@@ -83,6 +86,24 @@ data class WorkVolumes(
             else -> to
         }.coerceIn(maxOf(1, from), to)
         return if (volume > top) null else Tome(volume, isExact = false)
+    }
+
+    /** El último tomo que ha salido. */
+    private val top: Int get() = maxOf(covers.keys.maxOrNull() ?: 0, chapters.lastOrNull()?.volume ?: 0)
+
+    /**
+     * Hay obras con dos numeraciones, la de los tomos y la de la web, como One Punch-Man: detrás del último tomo quedarían capítulos para diez más.
+     * De [loose], los que no llevan tomo, los del final son de la otra. Desde que empiezan, lo que se sabe de los tomos no vale para ellos.
+     */
+    fun withoutOtherNumbering(loose: List<Float>): WorkVolumes {
+        val known = chapters.lastOrNull() ?: return this
+        val usual = pace(spans.starts()) ?: return this
+        if ((last - known.chapter) / usual - (top - known.volume) <= LOOSE_MAX) return this
+        val numbers = loose.mapTo(HashSet()) { it.toInt() }
+        var count = 0
+        // Casi todos los que hay de ahí al final están sueltos. Alguno de más atrás es solo que nadie le puso el tomo.
+        val from = (last.toInt() downTo 1).filter { if (it in numbers) count++; it in numbers && count >= (last.toInt() - it + 1) * ALMOST_ALL }.minOrNull() ?: return this
+        return copy(chapters = chapters.filter { it.chapter < from })
     }
 
     /** De qué capítulo a cuál se conoce un tomo, y si por delante y por detrás faltan por saber. */
@@ -103,9 +124,16 @@ data class WorkVolumes(
 
     /** Cuántos capítulos lleva un tomo por esa zona: hay obras que empiezan con tomos cortos y acaban con largos. null si se conocen pocos. */
     private fun usual(from: Int, to: Int): Float? {
-        val starts = spans.entries.sortedBy { it.key }.map { it.key to it.value.first }
-        return listOf(starts.filter { it.first in from - NEAR..to + NEAR }, starts).filter { it.isNotEmpty() && it.last().first - it.first().first >= ENOUGH }
-            .firstNotNullOfOrNull { (it.last().second - it.first().second) / (it.last().first - it.first().first) }?.coerceAtLeast(1f)
+        val starts = spans.starts()
+        return pace(starts.filter { it.first in from - NEAR..to + NEAR }) ?: pace(starts)
+    }
+
+    /** Cada tomo y su primer capítulo conocido. */
+    private fun Map<Int, Span>.starts(): List<Pair<Int, Float>> = entries.sortedBy { it.key }.map { it.key to it.value.first }
+
+    private fun pace(starts: List<Pair<Int, Float>>): Float? {
+        val volumes = if (starts.isEmpty()) 0 else starts.last().first - starts.first().first
+        return if (volumes < ENOUGH) null else ((starts.last().second - starts.first().second) / volumes).coerceAtLeast(1f)
     }
 }
 
@@ -114,6 +142,10 @@ private const val HALF = 0.5f
 /** Hasta cuántos tomos más allá del hueco se mira, y cuántos hay que conocer para fiarse. */
 private const val NEAR = 6
 private const val ENOUGH = 3
+
+/** Para cuántos tomos puede haber capítulos detrás del último que ha salido. Lo normal son dos o tres. */
+private const val LOOSE_MAX = 5
+private const val ALMOST_ALL = 0.9f
 
 /**
  * Quita los que no cuadran: al avanzar de capítulo no se puede bajar de tomo, y en MangaDex hay alguno mal puesto. De todos, se queda con la
@@ -134,7 +166,8 @@ internal fun List<WorkVolumes.Place>.consistent(): List<WorkVolumes.Place> {
  * El tomo de cada capítulo suelto de una serie, y su portada. De qué tomo es lo dicen el servidor, el nombre del capítulo y MangaDex.
  *
  * Mandan los dos primeros: es el de la edición que hay en casa. Si solo lo llevan unos pocos, valen los que cuadren con lo que se calcularía sin
- * ellos: Kavita toma a veces por tomo otra cosa, como la temporada.
+ * ellos: Kavita toma a veces por tomo otra cosa, como la temporada. Si MangaDex no sabe nada y son de varios tomos, valen: hay quien lo pone solo
+ * en el primer capítulo y en el último de cada uno.
  */
 internal class LooseVolumes(chapters: List<ChapterEntity>, private val work: WorkVolumes) {
 
@@ -148,7 +181,8 @@ internal class LooseVolumes(chapters: List<ChapterEntity>, private val work: Wor
         val said = chapters.mapNotNull { c -> c.tome?.let { WorkVolumes.Place(c.number, it) } }
         repeated = said.distinct().groupingBy { it.chapter }.eachCount().filterValues { it > 1 }.keys
         val most = said.size * 2 > chapters.indexOfLast { it.tome != null }
-        val valid = said.filter { it.chapter !in repeated && (most || isLikely(it)) }
+        val alone = work.covers.isEmpty() && work.chapters.isEmpty() && said.distinctBy { it.volume }.size >= ENOUGH
+        val valid = said.filter { it.chapter !in repeated && (most || alone || isLikely(it)) }
         known = work.copy(chapters = (valid + work.chapters).distinctBy { it.chapter }.sortedBy { it.chapter }.consistent())
     }
 
@@ -174,11 +208,11 @@ internal class LooseVolumes(chapters: List<ChapterEntity>, private val work: Wor
 
 /**
  * De qué tomo es cada capítulo y la portada de cada tomo, para las series que en el servidor van por capítulos sueltos ([LooseVolumes]). Lo
- * dice MangaDex, sin cuenta. Solo de lo que se está leyendo o se abre, y se vuelve a mirar cada día por si ha salido otro tomo.
+ * dice MangaDex, sin cuenta. Se vuelve a mirar cada día, por si ha salido otro tomo.
  */
 class VolumeCatalog(private val db: HondanaDatabase, private val covers: VolumeCovers, private val mangaDex: MangaDex, private val now: () -> Long = System::currentTimeMillis) {
 
-    /** [opened]: se está viendo su ficha, así que también si no se ha empezado. */
+    /** [opened]: se está viendo su ficha, así que también si lo que toca leer es un tomo entero. */
     suspend fun update(series: List<SeriesEntity>, opened: Boolean = false) {
         for (s in series) {
             val saved = db.seriesVolumesDao().get(s.id)
@@ -192,7 +226,8 @@ class VolumeCatalog(private val db: HondanaDatabase, private val covers: VolumeC
             val id = urls.firstNotNullOfOrNull(MangaDex::idFromUrl)
             // Sin ninguna ficha no hay forma de reconocer la obra. En cuanto se vincule se busca, sin esperar al día siguiente.
             if (aniListId == null && malId == null && id == null) continue
-            val found = runCatchingCancellable { mangaDex.volumes(s.title, aniListId, malId, id) }.getOrElse { if (it.isServerDown()) return else continue }
+            val found = runCatchingCancellable { mangaDex.volumes(s.title, aniListId, malId, id) }
+                .getOrElse { if (it.isServerDown() || it is SSLException) return else continue } // hay redes que no dejan llegar a MangaDex
             // Si ahora no sale nada se queda lo que hubiera.
             val volumes = (found ?: saved?.let(::read) ?: WorkVolumes()).copy(format = WorkVolumes.FORMAT)
             db.seriesVolumesDao().save(SeriesVolumesEntity(s.id, JSON.encodeToString(WorkVolumes.serializer(), volumes), now()))
@@ -219,25 +254,29 @@ class MangaDex(private val http: OkHttpClient, private val userAgent: String, pr
         val covers = covers(workId, language).ifEmpty { covers(workId, null) }
         // También los retirados: conservan su tomo, y de las obras más conocidas apenas queda otra cosa.
         val aggregate = (get("manga/$workId/aggregate", "includeUnavailable" to "1") as? JsonObject)?.get("volumes").values()
-        /** Capítulo, su tomo si lo tiene, y en cuántas subidas pone ese. */
+        /** Capítulo, su tomo (0 si no lo tiene) y en cuántas subidas pone ese. */
         val places = aggregate.flatMap { volume ->
-            volume["chapters"].values().mapNotNull { c -> c.text("chapter")?.toFloatOrNull()?.let { Triple(it, volume.text("volume")?.toIntOrNull(), c.text("count")?.toIntOrNull() ?: 1) } }
+            volume["chapters"].values().mapNotNull { c -> c.text("chapter")?.toFloatOrNull()?.let { Triple(it, volume.text("volume")?.toIntOrNull() ?: 0, c.text("count")?.toIntOrNull() ?: 1) } }
         }
         return WorkVolumes(
             covers = covers,
             // Si no se ponen de acuerdo, el que más se repite.
-            chapters = places.filter { (_, volume) -> volume != null && volume > 0 }.sortedByDescending { it.third }.distinctBy { it.first }
-                .sortedBy { it.first }.map { (chapter, volume) -> WorkVolumes.Place(chapter, volume!!) }.consistent(),
+            chapters = places.filter { it.second > 0 }.sortedByDescending { it.third }.distinctBy { it.first }
+                .sortedBy { it.first }.map { (chapter, volume) -> WorkVolumes.Place(chapter, volume) }.consistent(),
             last = places.maxOfOrNull { it.first } ?: 0f,
-        ).takeIf { it.covers.isNotEmpty() || it.chapters.isNotEmpty() }
+        ).withoutOtherNumbering(places.filter { it.second <= 0 }.map { it.first }).takeIf { it.covers.isNotEmpty() || it.chapters.isNotEmpty() }
     }
 
     private suspend fun find(title: String, aniListId: Long?, malId: Long?, id: String?): JsonObject? {
         fun JsonObject.link(site: String) = child("attributes")?.child("links")?.text(site)
         if (aniListId != null || malId != null) {
             val found = get("manga", "title" to title.replace(SIGNS, " ").take(MAX_TITLE), "limit" to "20", *RATINGS)
+            // La edición a color lleva la misma ficha y otros tomos: solo vale si es la que se tiene.
+            val color = IN_COLOR.containsMatchIn(title)
             (found as? JsonObject)?.get("data").values()
-                .firstOrNull { aniListId != null && it.link("al") == "$aniListId" || malId != null && it.link("mal") == "$malId" }?.let { return it }
+                .filter { aniListId != null && it.link("al") == "$aniListId" || malId != null && it.link("mal") == "$malId" }
+                .minByOrNull { it.child("attributes")?.get("tags").values().any { tag -> IN_COLOR.containsMatchIn(tag.child("attributes")?.child("name")?.text("en").orEmpty()) } != color }
+                ?.let { return it }
         }
         val work = id?.let { get("manga/$it") as? JsonObject }?.child("data") ?: return null
         // El enlace lo pone Komf, que a veces se equivoca de obra.
@@ -274,6 +313,7 @@ class MangaDex(private val http: OkHttpClient, private val userAgent: String, pr
         private const val PAGE = 100
         private const val MAX_TITLE = 80
         private val SIGNS = Regex("[~:!?,]")
+        private val IN_COLOR = Regex("colou?r", RegexOption.IGNORE_CASE)
         private val RATINGS = listOf("safe", "suggestive", "erotica", "pornographic").map { "contentRating[]" to it }.toTypedArray()
 
         fun idFromUrl(url: String): String? = Regex("""mangadex\.org/title/([0-9a-f-]{36})""").find(url)?.groupValues?.get(1)
