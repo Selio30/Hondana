@@ -18,6 +18,8 @@
     <!-- Lectura en voz alta en segundo plano (servicio multimedia con notificación). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Que el móvil no se duerma mientras se hace la voz natural de la frase siguiente. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".HondanaApp"
