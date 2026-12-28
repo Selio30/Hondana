@@ -75,15 +75,12 @@ class AppUpdater(
             runCatchingCancellable {
                 withContext(Dispatchers.IO) { folder.deleteRecursively() } // la que ya se instaló
                 if (now - settings.lastUpdateCheck() < DAY_MS) return@launch
-                val found = find()
+                // Sin clave, que GitHub no deje ver las versiones no va a cambiar de un rato a otro: hasta mañana.
+                val found = try { find() } catch (e: GithubAccessException) { if (e.withKey) throw e else null }
                 // Si hay una, hasta que se instale se vuelve a mirar cada vez que se abre la app: si no, al cerrarla se olvidaría.
                 if (found == null) settings.saveLastUpdateCheck(now)
                 else if (_state.value == UpdateState.Idle) _state.value = UpdateState.Available(found)
-            }.onFailure {
-                if (it !is GithubAccessException) return@onFailure
-                if (!it.withKey) settings.saveLastUpdateCheck(now) // sin clave no va a cambiar de un rato a otro: hasta mañana
-                else if (_state.value == UpdateState.Idle) failed(it)
-            }
+            }.onFailure { if (it is GithubAccessException && _state.value == UpdateState.Idle) failed(it) }
         }
     }
 
