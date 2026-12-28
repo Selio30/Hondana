@@ -27,8 +27,8 @@ android {
         applicationId = "dev.hondana.app"
         minSdk = 36 // Android 16: la app es para un móvil con Android 17.
         targetSdk = 37
-        versionName = "0.14.0"
-        // Sale de la versión (0.14.0 → 14000) y no del número de ejecución de Actions, que vuelve a 1 en otro repositorio:
+        versionName = "0.14.1"
+        // Sale de la versión (0.14.1 → 14001) y no del número de ejecución de Actions, que vuelve a 1 en otro repositorio:
         // Android no instala una versión con un número menor que el que tiene.
         versionCode = versionName!!.split('.').map(String::toInt).let { (major, minor, patch) -> major * 1_000_000 + minor * 1_000 + patch }
         buildConfigField("String", "MAL_CLIENT_ID", "\"${localProps.getProperty("mal.clientId", "")}\"")

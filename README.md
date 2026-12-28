@@ -234,7 +234,7 @@ Van en `local.properties`, que nunca se sube al repositorio. En GitHub Actions s
 2. Sube una etiqueta con la versión, la misma que `versionName` en `app/build.gradle.kts`:
 
 ```bash
-git tag v0.14.0 && git push origin v0.14.0
+git tag v0.14.1 && git push origin v0.14.1
 ```
 
 GitHub Actions compila, firma y adjunta el APK a la Release, y escribe las notas con los cambios desde la versión anterior. Si existe `.github/release-notes/<tag>.md`, su texto va delante. Sin los secretos de firma, el APK lleva una clave temporal y no se publica nada.
