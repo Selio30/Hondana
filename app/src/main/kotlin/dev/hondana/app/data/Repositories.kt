@@ -44,7 +44,7 @@ class LibraryRepository(
 
     /** Descarga la biblioteca de todas las fuentes y la vuelca en Room. Devuelve los errores por fuente. */
     suspend fun refresh(): List<String> {
-        val hideSuwayomi = settings.library.first().suwayomi == SuwayomiVisibility.HIDDEN
+        val hideSuwayomi = suwayomiVisibility() == SuwayomiVisibility.HIDDEN
         val errors = coroutineScope {
             sources.awaitSources()
                 // Con Suwayomi oculto no hace falta ni pedirle la biblioteca.
@@ -70,7 +70,7 @@ class LibraryRepository(
      * Volver a mostrarlas lo hace [refresh], que es quien sabe cuáles siguen en Suwayomi.
      */
     suspend fun applySourceVisibility() {
-        val mode = settings.library.first().suwayomi
+        val mode = suwayomiVisibility()
         val kavitaTitles = db.seriesDao().allForSource(SourceManager.KAVITA_ID)
             .filter { it.inLibrary }
             .mapTo(HashSet()) { SourceVisibility.normalize(it.title) }
@@ -78,6 +78,10 @@ class LibraryRepository(
             .filter { it.inLibrary && !SourceVisibility.showSuwayomi(it.title, mode, kavitaTitles) }
         if (hide.isNotEmpty()) db.seriesDao().setInLibrary(hide.map { it.id }, false)
     }
+
+    /** Lo elegido en Ajustes. Sin Kavita no hay nada repetido que ocultar, y quien solo tiene Suwayomi vería la biblioteca vacía. */
+    private suspend fun suwayomiVisibility(): SuwayomiVisibility =
+        if (settings.current().hasKavita) settings.library.first().suwayomi else SuwayomiVisibility.ALL
 
     private suspend fun refreshSource(source: MediaSource) {
         db.seriesDao().syncSource(source.id, source.allSeries().map { it.toEntity() }.distinctBy { it.remoteId })

@@ -36,10 +36,16 @@ class LibraryRepositoryTest {
         settings = SettingsRepository(context, PlainCipher())
         repo = LibraryRepository(db, SourceManager(settings, OkHttpClient()), settings)
         // DataStore es un único archivo por proceso: cada test parte de los ajustes por defecto.
-        kotlinx.coroutines.runBlocking { settings.saveLibrary(LibraryPrefs()) }
+        kotlinx.coroutines.runBlocking {
+            settings.saveLibrary(LibraryPrefs())
+            settings.save(ServerSettings(kavitaUrl = "https://kavita.example.com", kavitaApiKey = "clave"))
+        }
     }
 
-    @After fun tearDown() = db.close()
+    @After fun tearDown() {
+        kotlinx.coroutines.runBlocking { settings.save(ServerSettings()) }
+        db.close()
+    }
 
     private fun s(source: String, remote: String, title: String) =
         SeriesEntity(sourceId = source, remoteId = remote, title = title, kind = MediaKind.MANGA, coverUrl = null)
@@ -59,6 +65,13 @@ class LibraryRepositoryTest {
         seed()
         repo.applySourceVisibility()
         assertEquals(listOf("kavita:Chainsaw Man", "kavita:Dandadan"), visibleTitles())
+    }
+
+    @Test fun `sin Kavita se ve Suwayomi, aunque no se haya tocado el ajuste`() = runTest {
+        settings.save(ServerSettings(suwayomiUrl = "https://suwayomi.example.com"))
+        db.seriesDao().syncSource(SourceManager.SUWAYOMI_ID, listOf(s("suwayomi", "12", "Mashle")))
+        repo.applySourceVisibility()
+        assertEquals(listOf("suwayomi:Mashle"), visibleTitles())
     }
 
     @Test fun `solo lo que falta en Kavita`() = runTest {
