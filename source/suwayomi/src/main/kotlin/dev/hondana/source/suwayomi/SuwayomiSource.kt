@@ -10,7 +10,7 @@ import dev.hondana.core.model.ReadingProgress
 import dev.hondana.core.model.RemoteKey
 import dev.hondana.core.model.Series
 import dev.hondana.core.model.SourceType
-import dev.hondana.core.model.withoutHtml
+import dev.hondana.core.model.synopsis
 import dev.hondana.core.network.HondanaJson
 import dev.hondana.core.network.normalizeBaseUrl
 import dev.hondana.source.api.MediaSource
@@ -303,7 +303,7 @@ class SuwayomiSource(
         kind = MediaKind.MANGA,
         // Con la fecha de la imagen detrás: la dirección es la misma aunque la fuente cambie la portada.
         coverUrl = thumbnailUrl?.let { absolute(it) + (thumbnailUrlLastFetched?.let { at -> "#$at" } ?: "") },
-        summary = description?.withoutHtml()?.ifEmpty { null },
+        summary = description?.synopsis(),
         authors = listOfNotNull(author, artist).distinct(),
         genres = genre,
         status = when (status) {

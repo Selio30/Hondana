@@ -11,7 +11,7 @@ import dev.hondana.core.model.ReadingProgress
 import dev.hondana.core.model.RemoteKey
 import dev.hondana.core.model.Series
 import dev.hondana.core.model.SourceType
-import dev.hondana.core.model.withoutHtml
+import dev.hondana.core.model.synopsis
 import dev.hondana.core.network.HondanaJson
 import dev.hondana.core.network.blockingIo
 import dev.hondana.core.network.normalizeBaseUrl
@@ -149,7 +149,7 @@ class KavitaSource(
         val meta = api.metadata(seriesId)
         val kind = getLibraries().firstOrNull { it.key.remoteId == dto.libraryId.toString() }?.kind
         return dto.toSeries(kind).copy(
-            summary = meta.summary?.withoutHtml()?.ifEmpty { null },
+            summary = meta.summary?.synopsis(),
             authors = meta.writers.map { it.name },
             genres = meta.genres.map { it.title } + listOfNotNull("+18".takeIf { meta.ageRating >= ADULTS_ONLY }),
             status = when (meta.publicationStatus) {

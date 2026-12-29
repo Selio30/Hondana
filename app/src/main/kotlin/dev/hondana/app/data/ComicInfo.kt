@@ -1,6 +1,7 @@
 package dev.hondana.app.data
 
 import dev.hondana.core.model.runCatchingCancellable
+import dev.hondana.core.model.synopsis
 import org.w3c.dom.Element
 import java.io.InputStream
 import javax.xml.parsers.DocumentBuilderFactory
@@ -36,7 +37,7 @@ data class ComicInfo(
                 title = field("Title"),
                 number = field("Number")?.replace(',', '.')?.toFloatOrNull(),
                 volume = field("Volume")?.toIntOrNull(),
-                summary = field("Summary"),
+                summary = field("Summary")?.synopsis(),
                 writer = field("Writer"),
                 genres = field("Genre")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
                 rightToLeft = field("Manga") == "YesAndRightToLeft",
