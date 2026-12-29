@@ -28,16 +28,18 @@ object TrackProgress {
 
     /**
      * Lo que hay que cambiar para que lo leído llegue justo hasta [upTo]: los capítulos (o volúmenes) que faltan por marcar y los
-     * que sobran, también los que están a medias, que si no «Continuar» seguiría yendo a ellos. Las partes de un capítulo (305.1,
-     * 305.2) van con él, y el prólogo (0) con el primero. A 0 no queda nada leído, tampoco lo que no lleva número.
+     * que sobran, también los que están a medias, que si no «Continuar» seguiría yendo a ellos. El que sigue a [upTo], no: si está a
+     * medias, «Continuar» ya va a él, y perdería la página. Las partes de un capítulo (305.1, 305.2) van con él, y el prólogo (0) con el
+     * primero. A 0 no queda nada leído ni empezado, tampoco lo que no lleva número. [chapters] va en orden de lectura.
      */
     fun changes(chapters: List<ChapterEntity>, upTo: Int): Changes {
         if (upTo <= 0) return Changes(missing = emptyList(), extra = chapters.filter { it.isRead || it.lastPageRead > 0 })
         val volumes = byVolumes(chapters)
-        val (read, unread) = chapters.mapNotNull { c -> c.position(volumes)?.let { it to c } }.partition { (_, chapter) -> chapter.isRead }
+        val (upToHere, after) = chapters.mapNotNull { c -> c.position(volumes)?.let { it to c } }.partition { (position, _) -> position <= upTo }
+        val next = after.firstOrNull()?.second
         return Changes(
-            missing = unread.filter { (position, _) -> position <= upTo }.map { it.second },
-            extra = (read + unread.filter { (_, chapter) -> chapter.lastPageRead > 0 }).filter { (position, _) -> position > upTo }.map { it.second },
+            missing = upToHere.map { it.second }.filterNot { it.isRead },
+            extra = after.map { it.second }.filter { it.isRead || it.lastPageRead > 0 && it != next },
         )
     }
 

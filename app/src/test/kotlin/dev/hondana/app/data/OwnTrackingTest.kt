@@ -260,6 +260,16 @@ class OwnTrackingTest {
         assertEquals("lo elegido a mano manda", ReadingStatus.DROPPED, now(s).readingStatus)
     }
 
+    @Test fun `corregir al volumen de antes deja el siguiente por donde se iba`() {
+        val volumes = listOf(10, 4, 2).mapIndexed { i, read -> FakeKavita.Chapter(i + 1, volume = i + 1f, pages = 10, read = read) }
+        val s = app.add(FakeKavita.Series(1, "Cuaderno", volumes, novel = true)).single()
+        app.chapters(s).forEach { app.run { app.db.chapterDao().updateLocator(it.id, "aquí") } }
+        fun places() = app.chapters(s).map { it.lastPageRead to it.locator }
+        val before = places()
+        app.run { app.get<SeriesRepository>().setProgress(s.id, 1) }
+        assertEquals("el tercero sí se quita", before.take(2) + (0 to null), places())
+    }
+
     @Test fun `la nota y las fechas van en la copia, y lo que ya hubiera puesto manda`() {
         val s = series()
         app.run { own.setDates(s.id, "2024-03-07", "2024-05-01"); own.setScore(s.id, 9) }

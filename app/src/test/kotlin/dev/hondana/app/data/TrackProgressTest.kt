@@ -113,6 +113,23 @@ class TrackProgressTest {
         assertEquals(listOf(2f, 3f), changes.extra.map { it.number })
     }
 
+    @Test fun `el que sigue, si está a medias, conserva su página`() {
+        val upTo51 = (1..51).map { ch(it.toFloat(), read = true) }
+        fun extra(vararg after: ChapterEntity) = TrackProgress.changes(upTo51 + after, upTo = 51).extra.map { it.number }
+        assertEquals(emptyList<Float>(), extra(ch(52f, read = false, page = 3), ch(53f, read = false)))
+        assertEquals("aunque en la biblioteca falte el 52", emptyList<Float>(), extra(ch(53f, read = false, page = 3)))
+        assertEquals("los de más adelante, no", listOf(53f, 113.5f), extra(ch(52f, read = false, page = 3), ch(53f, read = false, page = 7), ch(113.5f, read = true)))
+        assertEquals("el 53 no sigue al 51", listOf(53f), extra(ch(52f, read = false), ch(53f, read = false, page = 7)))
+        assertEquals("ni con el 52 leído, que deja de estarlo", listOf(52f, 53f), extra(ch(52f, read = true), ch(53f, read = false, page = 7)))
+        assertEquals("por partes, solo la primera", listOf(52.2f), extra(ch(52.1f, read = false, page = 3), ch(52.2f, read = false, page = 7)))
+    }
+
+    @Test fun `en una novela la conserva el volumen que sigue, y a cero no la conserva ninguno`() {
+        val chapters = listOf(ch(-100000f, volume = 1f, read = true), ch(-100000f, volume = 2f, read = false, page = 4), ch(-100000f, volume = 3f, read = false, page = 2))
+        assertEquals(listOf(3f), TrackProgress.changes(chapters, upTo = 1).extra.map { it.volume })
+        assertEquals(listOf(2f, 3f), TrackProgress.changes(chapters.drop(1), upTo = 0).extra.map { it.volume })
+    }
+
     @Test fun `una obra de un solo tomo sin número cuenta al terminarla`() {
         assertEquals(TrackProgress.Read(0, 1), TrackProgress.from(listOf(ch(-100000f, read = true, format = ChapterFormat.EPUB))))
         assertEquals(TrackProgress.Read(1, 0), TrackProgress.from(listOf(ch(0f, read = true))))

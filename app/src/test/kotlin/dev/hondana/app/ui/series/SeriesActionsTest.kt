@@ -75,6 +75,21 @@ class SeriesActionsTest {
         assertEquals(10, app.mal.entries[7]!!.chaptersRead)
     }
 
+    @Test fun `corregir al capítulo de antes no pierde la página del que está a medias`() {
+        val series = manga(60) { if (it <= 51) 20 else if (it == 52) 2 else 0 } // Kavita cuenta las páginas desde la 0: va por la 3
+        link(series, app.mal)
+        val vm = open(series)
+        fun next() = app.chapters(series).nextToRead()?.run { number to lastPageRead }
+        vm.setTrackProgress(chapters = 51, inApp = true)
+        app.waitFor("la corrección en el servicio") { vm.track.value.message == "Progreso corregido" }
+        assertEquals(52f to 3, next())
+        val own = vm.setOwnProgress(51)
+        app.waitFor("la del seguimiento propio") { own.isCompleted }
+        assertEquals(52f to 3, next())
+        val started = app.chapters(series).first { it.number == 52f }.id
+        assertTrue("al servidor no se le quita", app.run { app.db.syncQueueDao().pending(1_000) }.none { it.chapterId == started })
+    }
+
     @Test fun `si un servicio falla se dice cuál y Hondana queda corregida igual`() {
         val series = manga(60) { if (it <= 50) 20 else 0 }
         link(series, app.mal, app.aniList)
