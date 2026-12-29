@@ -8,13 +8,19 @@ import dev.hondana.core.database.SeriesEntity
 import java.io.File
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.koin.dsl.module
 import org.robolectric.annotation.Config
 
 /** En el servidor se sustituyen o se quitan capítulos que ya se habían leído o descargado. */
@@ -22,18 +28,23 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], application = android.app.Application::class)
 class ReplacedChaptersTest {
 
-    @get:Rule val app = TestApp()
+    /** Aquí las descargas no arrancan solas: cada prueba baja lo que quiere. */
+    private val still = object : DownloadStarter {
+        override suspend fun start() = Unit
+        override fun stop() = Unit
+    }
+
+    @get:Rule val app = TestApp(module { single<DownloadStarter> { still } })
+
+    private val files by lazy { app.get<ChapterDownloader>() }
 
     private fun daysAgo(days: Long) = Instant.now().minus(days, ChronoUnit.DAYS)
 
     /** Como la escribe Kavita. */
     private fun date(days: Long) = daysAgo(days).toString().removeSuffix("Z")
 
-    private fun manga(count: Int): SeriesEntity {
-        val series = app.add(FakeKavita.Series(1, "One Punch-Man", (1..count).map { FakeKavita.Chapter(it, number = it.toFloat(), title = "Capítulo $it", pages = 3, created = date(30)) })).single()
-        app.run { app.settings.setDownloadsPaused(true) } // que se queden en la cola
-        return series
-    }
+    private fun manga(count: Int): SeriesEntity =
+        app.add(FakeKavita.Series(1, "One Punch-Man", (1..count).map { FakeKavita.Chapter(it, number = it.toFloat(), title = "Capítulo $it", pages = 3, created = date(30)) })).single()
 
     private fun server(change: (FakeKavita.Chapter) -> FakeKavita.Chapter?) = app.kavita.series.getValue(1).chapters.run {
         val now = mapNotNull(change)
@@ -64,16 +75,29 @@ class ReplacedChaptersTest {
 
         val (one, two, three) = app.chapters(series)
         assertEquals(false to null, one.isRead to one.downloadedPath)
-        assertEquals(listOf(false, true, true), folders.map { it.exists() })
         assertEquals(listOf(one.id), queued())
+        assertEquals("al abrir la app no se da por bueno lo antiguo", 0, app.run { files.relink() })
         assertTrue(two.isRead && three.isRead)
         assertEquals("el mismo de antes", before[0].id, one.id)
 
+        app.run { files.download(one.id) { } }
+        assertEquals("las del archivo de ahora", listOf("", "", ""), folders[0].listFiles()!!.map { it.readText() })
         read(one, days = 0)
-        downloaded(one, days = 0)
         refresh(series)
         assertTrue("el de ahora ya se ha leído", app.chapters(series)[0].isRead)
-        assertTrue(folders[0].exists())
+        assertEquals(folders[0].path, app.chapters(series)[0].downloadedPath)
+    }
+
+    @Test fun `si se quita de la cola lo que se iba a renovar, no se queda lo antiguo ocupando sitio`() {
+        val series = manga(3)
+        val folders = app.chapters(series).map { downloaded(it, days = 10) }
+        server { it.copy(file = date(1)) }
+        refresh(series)
+        val downloads = app.get<DownloadRepository>()
+        app.run { downloads.cancel(app.db.chapterDao().forSeries(series.id).take(1)) }
+        assertEquals(listOf(false, true, true), folders.map { it.exists() })
+        app.run { downloads.cancelAll() }
+        assertEquals(listOf(false, false, false), folders.map { it.exists() })
     }
 
     @Test fun `si al archivo le cambian las páginas se vuelve a bajar, y lo leído sigue leído`() {
@@ -81,9 +105,25 @@ class ReplacedChaptersTest {
         val folders = app.chapters(series).map { read(it, days = 0); downloaded(it, days = 0) }
         server { if (it.id == 1) it.copy(pages = 2, read = 2) else it.copy(read = 3) } // venía con páginas de más y se las han quitado
         refresh(series)
-        assertEquals(listOf(false, true), folders.map { it.exists() })
-        assertEquals(listOf(app.chapters(series)[0].id), queued())
+        val one = app.chapters(series)[0]
+        assertEquals(listOf(null, folders[1].path), app.chapters(series).map { it.downloadedPath })
+        assertEquals(listOf(one.id), queued())
         assertTrue(app.chapters(series).all { it.isRead })
+        app.run { files.relink(); files.download(one.id) { } }
+        assertEquals(2, folders[0].list()!!.size)
+    }
+
+    @Test fun `si se sale de la ficha mientras se renuevan, ninguna descarga se queda por el camino`() {
+        val series = manga(200)
+        app.chapters(series).forEach { downloaded(it, days = 10) }
+        server { it.copy(file = date(1)) }
+        val leaving = CoroutineScope(Dispatchers.IO).launch { app.get<SeriesRepository>().refresh(series.id) }
+        runBlocking {
+            app.db.chapterDao().observeForSeries(series.id).first { all -> all.any { it.downloadedPath == null } }
+            leaving.cancelAndJoin()
+        }
+        val waiting = queued().toHashSet()
+        assertEquals("ni descargados ni en la cola", emptyList<String>(), app.chapters(series).filter { it.downloadedPath == null && it.id !in waiting }.map { it.title })
     }
 
     @Test fun `lo que se quedó a medias con el archivo de antes se empieza de nuevo`() {
@@ -96,7 +136,7 @@ class ReplacedChaptersTest {
         server { it.copy(file = date(1)) }
         refresh(series)
         val chapter = app.chapters(series).single()
-        app.run { app.get<ChapterDownloader>().download(chapter.id) { } }
+        app.run { files.download(chapter.id) { } }
         assertFalse(half.exists())
         assertTrue(File(app.chapters(series).single().downloadedPath!!).listFiles()!!.none { it.readText() == "la de antes" })
     }

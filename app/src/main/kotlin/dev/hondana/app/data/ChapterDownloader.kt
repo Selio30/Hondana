@@ -67,6 +67,15 @@ class ChapterDownloader(
     /** Lo que está a medias lleva otro nombre, así que si existe está entero. */
     private fun isComplete(file: File) = if (file.isDirectory) localPages(file).isNotEmpty() else file.length() > 0
 
+    /** ¿Está ahí el capítulo entero, y es el que tiene ahora el servidor? */
+    private fun holds(file: File, chapter: ChapterEntity) = isComplete(file) && !isStale(file, chapter)
+
+    /** ¿Es de un archivo que el servidor ya no tiene? Se guardó antes de que llegara el de ahora, o no son las mismas páginas. */
+    private fun isStale(file: File, chapter: ChapterEntity): Boolean {
+        val pages = chapter.pageCount?.takeIf { it > 0 && chapter.fileSinceEpochMs != null && file.isDirectory }
+        return isOutdated(file, chapter.fileSinceEpochMs) || pages != null && localPages(file).size != pages
+    }
+
     /** [onProgress] recibe valores de 0 a 1. */
     suspend fun download(chapterId: Long, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
         val chapter = db.chapterDao().get(chapterId) ?: return@withContext
@@ -78,7 +87,7 @@ class ChapterDownloader(
             if (db.chapterDao().ownerOf(it.path, except = chapterId) == null) it
             else File(it.parentFile, it.nameWithoutExtension + " [${DownloadRepository.safe(chapter.remoteId)}]" + if (it.extension == "epub") ".epub" else "")
         }
-        if (!isComplete(target)) {
+        if (!holds(target, chapter)) {
             val tmp = partial(target)
             if (isOutdated(tmp, chapter.fileSinceEpochMs)) tmp.deleteRecursively() // se quedó a medias con el archivo que había antes
             if (chapter.format == ChapterFormat.EPUB) {
@@ -204,7 +213,7 @@ class ChapterDownloader(
                 val present = seriesFolder(series, folders).list()?.mapTo(HashSet()) { it.lowercase() } ?: continue
                 val targets = targets(series, folders)
                 for (chapter in db.chapterDao().forSeries(series.id).filter { it.downloadedPath == null }) {
-                    val target = targets[chapter.remoteId]?.takeIf { it.name.lowercase() in present && isComplete(it) } ?: continue
+                    val target = targets[chapter.remoteId]?.takeIf { it.name.lowercase() in present && holds(it, chapter) } ?: continue
                     db.chapterDao().setDownloadedPath(chapter.id, target.path)
                     found++
                 }
@@ -243,6 +252,17 @@ class ChapterDownloader(
         for ((seriesId, group) in chapters.groupBy { it.seriesId }) {
             val targets = targets(db.seriesDao().get(seriesId) ?: continue)
             group.forEach { chapter -> targets[chapter.remoteId]?.let { delete(partial(it)) } }
+        }
+    }
+
+    /** Lo que quede de un archivo que el servidor ya no tiene, si estos capítulos ya no se van a volver a bajar. */
+    suspend fun deleteStale(chapters: List<ChapterEntity>) = withContext(Dispatchers.IO) {
+        for ((seriesId, group) in chapters.groupBy { it.seriesId }) {
+            val targets = targets(db.seriesDao().get(seriesId) ?: continue)
+            for (chapter in group) {
+                val target = targets[chapter.remoteId]?.takeIf { it.exists() && isStale(it, chapter) } ?: continue
+                if (db.chapterDao().ownerOf(target.path, except = 0) == null) delete(target)
+            }
         }
     }
 

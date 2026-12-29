@@ -14,6 +14,7 @@ import dev.hondana.core.model.RemoteKey
 import dev.hondana.core.model.Series
 import dev.hondana.source.api.MediaSource
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -21,6 +22,7 @@ import dev.hondana.core.database.keepingVersion
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 class LibraryRepository(
@@ -143,13 +145,17 @@ class SeriesRepository(
         // También lo que haya cambiado mientras contestaba el servidor, aunque ya se le haya enviado: su respuesta puede ser la de antes.
         val pending = db.syncQueueDao().pending(limit = Int.MAX_VALUE).mapTo(HashSet()) { it.chapterId } + progress.changedSince(asked)
         val before = db.chapterDao().unsorted(seriesId)
-        db.chapterDao().syncSeries(seriesId, remoteChapters) { local, remote ->
-            mergeChapter(local, remote, hasPendingLocalChange = local.id in pending)
+        // El servidor ya ha contestado y esto es rápido: se hace entero aunque se salga de la ficha. A medias, lo que hay que volver a bajar
+        // parecería ya al día.
+        withContext(NonCancellable) {
+            db.chapterDao().syncSeries(seriesId, remoteChapters) { local, remote ->
+                mergeChapter(local, remote, hasPendingLocalChange = local.id in pending)
+            }
+            downloads?.replaceOutdated(seriesId, before)
+            own?.arrived(seriesId, before)
+            // Al final: si se corta antes, la próxima vez hay que volver a pedir los capítulos.
+            db.seriesDao().setRevision(seriesId, detail.revision)
         }
-        downloads?.replaceOutdated(seriesId, before)
-        own?.arrived(seriesId, before)
-        // Al final: si se corta antes, la próxima vez hay que volver a pedir los capítulos.
-        db.seriesDao().setRevision(seriesId, detail.revision)
         covers?.refresh(seriesId)
         coverUpdates?.soon(seriesId)
     }

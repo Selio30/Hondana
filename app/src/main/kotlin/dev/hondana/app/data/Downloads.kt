@@ -3,6 +3,7 @@ package dev.hondana.app.data
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.DownloadQueueEntity
 import dev.hondana.core.database.HondanaDatabase
+import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -65,9 +66,13 @@ class DownloadRepository(
     suspend fun enqueue(all: List<ChapterEntity>) {
         val chapters = all.filter { it.sourceId != LocalLibrary.SOURCE_ID && it.downloadedPath == null }
         if (chapters.isEmpty()) return
+        addToQueue(chapters)
+        resume()
+    }
+
+    private suspend fun addToQueue(chapters: List<ChapterEntity>) {
         queue.add(chapters.map { DownloadQueueEntity(chapterId = it.id) })
         chapters.map { it.id }.chunked(500).forEach { queue.retry(it) }
-        resume()
     }
 
     suspend fun retryFailed() {
@@ -95,6 +100,7 @@ class DownloadRepository(
         chapters.forEach { runner.cancel(it.id) }
         if (queue.failed() == 0) notices.hideFailed()
         files.deletePartials(chapters)
+        files.deleteStale(chapters)
     }
 
     /** Baja estos capítulos antes que los demás ([first]) o después de todos, sin cambiar el orden entre ellos. */
@@ -107,6 +113,7 @@ class DownloadRepository(
     }
 
     suspend fun cancelAll() {
+        val chapters = queue.observeWithSeries().first().map { it.chapter }
         queue.clear()
         settings.setDownloadsPaused(false)
         notices.hidePaused()
@@ -114,6 +121,7 @@ class DownloadRepository(
         jobs.stop()
         runner.cancelAll()
         files.deletePartials()
+        files.deleteStale(chapters)
     }
 
     /** Borra la copia local; el capítulo se seguirá pudiendo leer en línea. */
@@ -129,8 +137,11 @@ class DownloadRepository(
     }
 
     /**
-     * Lo que se bajó antes de que llegara al servidor el archivo que tiene ahora el capítulo es del que había antes: se borra y se vuelve a bajar.
-     * También si es el mismo archivo pero ya no tiene las mismas páginas que en [before], los capítulos como estaban antes de actualizar.
+     * Lo que se bajó antes de que llegara al servidor el archivo que tiene ahora el capítulo es del que había antes: se vuelve a bajar. También si
+     * es el mismo archivo pero ya no tiene las mismas páginas que en [before], los capítulos como estaban antes de actualizar.
+     *
+     * Aquí solo se apuntan, todos a la vez. Lo antiguo deja de leerse y se queda donde está hasta que la descarga lo sustituye: si se borrara
+     * antes, lo que no diera tiempo a apuntar (se sale de la ficha, Android cierra la app) no se volvería a bajar.
      */
     suspend fun replaceOutdated(seriesId: Long, before: List<ChapterEntity>) = withContext(Dispatchers.IO) {
         val pages = before.associate { it.id to it.pageCount }
@@ -141,8 +152,11 @@ class DownloadRepository(
             files.isOutdated(file, c.fileSinceEpochMs) || (pages[c.id] ?: 0) > 0 && pages[c.id] != c.pageCount
         }
         if (old.isEmpty()) return@withContext
-        delete(old)
-        enqueue(old.map { it.copy(downloadedPath = null) })
+        db.withTransaction {
+            old.forEach { db.chapterDao().setDownloadedPath(it.id, null) }
+            addToQueue(old)
+        }
+        resume()
     }
 
     /** Descargas en curso, en cola o fallidas, por id de capítulo. */
