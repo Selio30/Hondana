@@ -129,7 +129,7 @@ class BookReaderViewModel(
     private val chapterId: Long,
     /** Cita o marcador por el que se abre el libro; 0 = donde se dejó. */
     private val annotationId: Long,
-    /** Hacia dónde se iba al llegar desde otro volumen: 1, adelante; -1, atrás. 0 si se ha abierto directamente. */
+    /** Hacia dónde se iba al llegar desde otro volumen: 1, adelante, y también para volver a leerlo; -1, atrás. 0 si se ha abierto directamente. */
     private val direction: Int,
     private val db: HondanaDatabase,
     private val seriesRepository: SeriesRepository,
@@ -252,7 +252,7 @@ class BookReaderViewModel(
             navigatorFactory = EpubNavigatorFactory(publication)
             val positions = runCatchingCancellable { publication.positions() }.getOrDefault(emptyList())
             val totalPos = positions.size.takeIf { it > 0 }
-            // Uno ya leído se queda por el final: al llegar a él pasando página, se empieza otra vez.
+            // Uno ya leído se queda por el final: al llegar a él pasando página, o al volver a leerlo, se empieza otra vez.
             val saved = resumeLocator(publication, chapter)?.takeUnless {
                 direction > 0 && chapter.isRead && BookProgress.isCompleted(it.locations.totalProgression, it.locations.position, totalPos)
             }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -38,18 +39,54 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.hondana.app.R
+import dev.hondana.app.data.OwnTracking
+import dev.hondana.app.data.nextToRead
 import dev.hondana.app.ui.components.COVER_SHAPE
 import dev.hondana.app.ui.components.Cover
 import dev.hondana.app.ui.components.CoverBackdrop
 import dev.hondana.app.ui.components.label
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.database.TrackLinkEntity
 import dev.hondana.core.database.cover
+import dev.hondana.core.model.ReadingStatus
 import dev.hondana.app.ui.components.TappedCover
 import dev.hondana.app.ui.components.sharedCover
 import dev.hondana.app.ui.components.rememberSharedCover
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+
+/** Lo que ofrecen el botón de la ficha y el que flota al bajar: el capítulo que abren y para qué. */
+internal data class ReadOffer(val chapter: ChapterEntity, val kind: Kind) {
+    enum class Kind { START, CONTINUE, CAUGHT_UP, REREAD }
+
+    /** No queda nada por leer: lo que se abre ya está leído. */
+    val again: Boolean get() = kind == Kind.CAUGHT_UP || kind == Kind.REREAD
+
+    val icon: ImageVector get() = if (again) Icons.Default.Replay else Icons.Default.PlayArrow
+
+    companion object {
+        /** null si aún no se conocen los capítulos. [links]: los servicios en los que está, que también saben si la obra ha terminado. */
+        fun of(series: SeriesEntity, chapters: List<ChapterEntity>, started: Boolean, links: List<TrackLinkEntity>): ReadOffer? {
+            val next = chapters.nextToRead() ?: return null
+            return when {
+                !next.isRead -> ReadOffer(next, if (started) Kind.CONTINUE else Kind.START)
+                // Todo leído. Una obra terminada se vuelve a leer desde el principio; en las demás se está al día y solo se repite el último.
+                series.readingStatus == ReadingStatus.COMPLETED || OwnTracking.isFinished(series, chapters, links) -> ReadOffer(chapters.first(), Kind.REREAD)
+                else -> ReadOffer(next, Kind.CAUGHT_UP)
+            }
+        }
+    }
+}
+
+/** [short]: sin decir qué capítulo es. */
+@Composable
+internal fun ReadOffer.label(short: Boolean = false): String = when (kind) {
+    ReadOffer.Kind.START -> if (short) stringResource(R.string.empezar) else stringResource(R.string.empezar_x, chapter.label())
+    ReadOffer.Kind.CONTINUE -> if (short) stringResource(R.string.continuar) else stringResource(R.string.continuar_x, chapter.label())
+    ReadOffer.Kind.CAUGHT_UP -> stringResource(R.string.al_dia_releer_el_ultimo)
+    ReadOffer.Kind.REREAD -> stringResource(R.string.volver_a_leer)
+}
 
 /** Cabecera de la ficha: la portada, de qué obra se trata y, sobre todo, por dónde se va y cómo seguir. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -61,11 +98,10 @@ internal fun SeriesHero(
     tags: List<String>,
     readCount: Int,
     total: Int,
-    /** Capítulo que toca; null si está todo leído o aún no se conocen. */
-    next: ChapterEntity?,
-    started: Boolean,
+    /** Null mientras no se conocen los capítulos, o si se están seleccionando. */
+    offer: ReadOffer?,
     topPadding: Dp,
-    onRead: (ChapterEntity) -> Unit,
+    onRead: () -> Unit,
     actions: @Composable () -> Unit,
 ) = Box(Modifier.fillMaxWidth()) {
     val scheme = MaterialTheme.colorScheme
@@ -92,16 +128,11 @@ internal fun SeriesHero(
                 LinearProgressIndicator(progress = { readCount.toFloat() / total }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), drawStopIndicator = { })
             }
         }
-        if (next != null) {
-            Button(onClick = { onRead(next) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(56.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
-                Icon(Icons.Default.PlayArrow, null)
+        if (offer != null) {
+            Button(onClick = onRead, Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(56.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
+                Icon(offer.icon, null)
                 Spacer(Modifier.width(10.dp))
-                Text(
-                    stringResource(if (started) R.string.continuar_x else R.string.empezar_x, next.label()),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text(offer.label(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         actions()

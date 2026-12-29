@@ -101,7 +101,7 @@ fun BookReaderScreen(
     autoSpeak: Boolean = false,
     /** Cita o marcador por el que abrir el libro; 0 = donde se dejó. */
     annotationId: Long = 0,
-    /** Hacia dónde se iba al llegar desde otro volumen: 1, adelante; -1, atrás. */
+    /** Hacia dónde se iba al llegar desde otro volumen: 1, adelante, y también para volver a leerlo; -1, atrás. */
     direction: Int = 0,
     onOpenSeries: () -> Unit = onBack,
 ) {

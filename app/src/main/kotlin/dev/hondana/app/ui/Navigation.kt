@@ -336,6 +336,7 @@ fun HondanaNavHost() {
                         seriesId = route.seriesId,
                         onBack = { entry.go { nav.popBackStack() } },
                         onRead = { chapterId, autoSpeak -> entry.go { nav.navigate(ReaderRoute(route.seriesId, chapterId, autoSpeak)) } },
+                        onReadAgain = { chapterId, autoSpeak -> entry.go { nav.navigate(ReaderRoute(route.seriesId, chapterId, autoSpeak, direction = 1)) } },
                         onGenreClick = { genre ->
                             OpenRequests.genre.value = genre
                             OpenRequests.tab.value = HomeTab.LIBRARY

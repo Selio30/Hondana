@@ -608,6 +608,8 @@
     <string name="x_por_ciento">%1$d %%</string>
     <string name="continuar_x">Continuar · %1$s</string>
     <string name="empezar_x">Empezar · %1$s</string>
+    <string name="volver_a_leer">Volver a leer</string>
+    <string name="al_dia_releer_el_ultimo">Al día · Releer el último</string>
     <string name="este_movil">Este móvil</string>
     <string name="servidor">Servidor</string>
     <string name="reanudando">Reanudando…</string>

@@ -60,7 +60,6 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.FlipToBack
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.SwapVert
@@ -130,6 +129,8 @@ fun SeriesScreen(
     onBack: () -> Unit,
     onRead: (chapterId: Long, autoSpeak: Boolean) -> Unit,
     onGenreClick: (String) -> Unit = {},
+    /** Volver a leer uno ya leído: un libro que se quedó por el final empieza otra vez. */
+    onReadAgain: (chapterId: Long, autoSpeak: Boolean) -> Unit = onRead,
     vm: SeriesViewModel = koinViewModel { parametersOf(seriesId) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -247,6 +248,9 @@ fun SeriesScreen(
         // Al buscar o elegir capítulos no pintan nada: ni salen en la búsqueda ni se les puede hacer lo que a los demás.
         val leftovers = if (selecting || state.chapterQuery.isNotBlank()) emptyList() else state.leftovers
         val started = state.chapters.any { it.isRead || it.lastPageRead > 0 || it.fractionRead() > 0f }
+        val offer = remember(series, state.chapters, links) { series?.let { ReadOffer.of(it, state.chapters, started, links.values.toList()) } }
+        // El botón, el que flota al bajar y «Escuchar» abren siempre lo mismo.
+        val read = { speak: Boolean -> offer?.let { (if (it.again) onReadAgain else onRead)(it.chapter.id, speak) }; Unit }
         val pastHeader by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
         val headerScrolled by remember {
             derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 200 }
@@ -401,11 +405,11 @@ fun SeriesScreen(
                 }
             },
             floatingActionButton = {
-                AnimatedVisibility(!selecting && pastHeader && state.next != null, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
-                    ExtendedFloatingActionButton(
-                        onClick = { state.next?.let { onRead(it.id, false) } },
-                        icon = { Icon(Icons.Default.PlayArrow, null) },
-                        text = { Text(if (started) stringResource(R.string.continuar) else stringResource(R.string.empezar), maxLines = 1) },
+                AnimatedVisibility(!selecting && pastHeader && offer != null, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                    if (offer != null) ExtendedFloatingActionButton(
+                        onClick = { read(false) },
+                        icon = { Icon(offer.icon, null) },
+                        text = { Text(offer.label(short = true), maxLines = 1) },
                     )
                 }
             },
@@ -430,10 +434,9 @@ fun SeriesScreen(
                             tags = listOfNotNull(series?.status?.label()?.takeIf { it.isNotBlank() }, series?.sourceId?.let(::sourceLabel), stringResource(R.string.mas_18).takeIf { series?.isAdult == true }),
                             readCount = state.readCount,
                             total = state.chapters.size,
-                            next = state.next.takeUnless { selecting },
-                            started = started,
+                            offer = offer.takeUnless { selecting },
                             topPadding = padding.calculateTopPadding(),
-                            onRead = { onRead(it.id, false) },
+                            onRead = { read(false) },
                         ) {
                             // Fila de 4 acciones rápidas (estilo Mihon + TTS directo para EPUB)
                             if (series != null) {
@@ -453,12 +456,12 @@ fun SeriesScreen(
                                         active = selectedCategories.isNotEmpty() || series.readingStatus != null,
                                         onClick = { organizing = true },
                                     )
-                                    if (series.kind == MediaKind.LIGHT_NOVEL && state.next?.format == ChapterFormat.EPUB) {
+                                    if (series.kind == MediaKind.LIGHT_NOVEL && offer?.chapter?.format == ChapterFormat.EPUB) {
                                         ActionButton(
                                             icon = Icons.Default.Headphones,
                                             label = stringResource(R.string.escuchar),
                                             active = false,
-                                            onClick = { state.next?.let { onRead(it.id, true) } },
+                                            onClick = { read(true) },
                                         )
                                     } else {
                                         ActionButton(
