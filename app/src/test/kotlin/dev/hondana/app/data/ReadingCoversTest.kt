@@ -115,6 +115,21 @@ class ReadingCoversTest {
         assertEquals("md9", shown(s))
     }
 
+    @Test fun `un extra marcado de paso con los demás no adelanta el tomo`() {
+        val s = add(*loose(1..11), FakeKavita.Chapter(1, number = 50.5f))
+        mangaDex(s, 12) // a cinco capítulos por tomo
+        fun mark(numbers: IntRange) = app.chapters(s).filter { it.number.toInt() in numbers }.let { app.run { app.get<SeriesRepository>().setRead(it, true) } }
+        mark(1..50)
+        assertEquals("aún no ha llegado lo de en medio", "md3", shown(s))
+        app.kavita.series.getValue(1).chapters += loose(12..60)
+        app.run { app.get<SeriesRepository>().refresh(s.id) }
+        assertEquals("ni cuando llega", "md3", shown(s))
+        mark(12..49)
+        assertEquals("ni al acercarse", "md10", shown(s))
+        mark(50..50)
+        assertEquals("con el 50 leído, ya toca el 51", "md11", shown(s))
+    }
+
     @Test fun `sin red no se queda en blanco, y al volver se pone la que toca`() {
         val s = add(*volumes(4, book), novel = true)
         app.awaitCovers()

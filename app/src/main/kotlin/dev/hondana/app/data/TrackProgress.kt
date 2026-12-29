@@ -7,8 +7,8 @@ import dev.hondana.core.model.ChapterFormat
  * Traduce los capítulos leídos en local a lo que entiende un tracker como MyAnimeList:
  * número de capítulos y de volúmenes leídos.
  *
- * - Capítulos: el número más alto entre los leídos (MAL no lleva huecos, solo "hasta dónde"). Un extra suelto muy por delante, como el
- *   113.5 yendo por el 51, se ha marcado de paso con los demás y no dice por dónde se va.
+ * - Capítulos: el número más alto entre los leídos (MAL no lleva huecos, solo "hasta dónde"), sin los extras marcados de paso
+ *   ([withoutStrayExtras]).
  * - Volúmenes: el más alto cuyos capítulos están todos leídos. En las novelas ligeras de Kavita
  *   cada volumen es un único EPUB, así que equivale a "volúmenes terminados".
  *
@@ -49,7 +49,6 @@ object TrackProgress {
     data class Changes(val missing: List<ChapterEntity>, val extra: List<ChapterEntity>)
 
     private const val MAX_REAL_NUMBER = 10_000f
-    private const val MAX_EXTRA_JUMP = 10f
 
     fun isRealVolume(volume: Float?): Boolean = volume != null && volume > 0f && volume < MAX_REAL_NUMBER
 
@@ -58,9 +57,8 @@ object TrackProgress {
         chapters.singleOrNull()?.takeIf { it.isRead && it.volume == null && it.number <= 0f }?.let {
             return if (it.format == ChapterFormat.EPUB) Read(chapters = 0, volumes = 1) else Read(chapters = 1, volumes = 0)
         }
-        val read = chapters.filter { it.isRead && it.chapter > 0f && it.chapter < MAX_REAL_NUMBER }.map { it.chapter }
-        val whole = read.filter { it % 1 == 0f }.maxOrNull()
-        val chapterCount = read.filter { whole == null || it - whole <= MAX_EXTRA_JUMP }.maxOfOrNull { it.toInt() } ?: 0
+        val chapterCount = chapters.filter { it.chapter > 0f && it.chapter < MAX_REAL_NUMBER }.withoutStrayExtras()
+            .filter { it.isRead }.maxOfOrNull { it.chapter.toInt() } ?: 0
 
         val volumeCount = chapters
             .filter { isRealVolume(it.tome) }

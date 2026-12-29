@@ -7,6 +7,7 @@ import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingMode
 import dev.hondana.core.model.RemoteKey
 import dev.hondana.core.model.Series
+import kotlin.math.floor
 
 val SeriesEntity.key: RemoteKey get() = RemoteKey(sourceId, remoteId)
 
@@ -109,3 +110,19 @@ private val WEBTOON_HINTS = listOf("webtoon", "manhwa", "manhua", "long strip", 
 /** Capítulo por el que continuar: el primero en curso o, si no, el primero sin leer. */
 fun List<ChapterEntity>.nextToRead(): ChapterEntity? =
     firstOrNull { !it.isRead && it.lastPageRead > 0 } ?: firstOrNull { !it.isRead } ?: lastOrNull()
+
+/**
+ * Sin los extras que se han marcado de paso con otros capítulos y no dicen por dónde se va, como el 113.5 yendo por el 51: el 113 está sin leer
+ * o, si aún no ha llegado, queda muy lejos de lo leído. Un capítulo que va por partes no es un extra, porque no hay un entero con su número.
+ */
+fun List<ChapterEntity>.withoutStrayExtras(): List<ChapterEntity> {
+    val unread = filterNot { it.isRead }.mapTo(HashSet()) { it.number }
+    val sensible = filterNot { it.isRead && it.isPart && floor(it.number) in unread }
+    var reached = sensible.filter { it.isRead && !it.isPart }.maxOfOrNull { it.number } ?: return sensible
+    val far = sensible.filter { it.isRead && it.number > reached }.sortedBy { it.number }
+        .dropWhile { part -> (part.number - reached <= MAX_EXTRA_JUMP).also { if (it) reached = part.number } }
+    return sensible - far.toSet()
+}
+
+private val ChapterEntity.isPart get() = number % 1 != 0f
+private const val MAX_EXTRA_JUMP = 10f

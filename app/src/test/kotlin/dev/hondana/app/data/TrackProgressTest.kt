@@ -41,6 +41,16 @@ class TrackProgressTest {
         assertEquals("si todo va por partes, la última", 30, TrackProgress.from(listOf(ch(1.1f, read = true), ch(30.2f, read = true))).chapters)
     }
 
+    @Test fun `ni estando ya cerca, mientras no se lea su capítulo`() {
+        fun reached(last: Int) = TrackProgress.from((1..125).map { ch(it.toFloat(), read = it <= last) } + ch(113.5f, read = true)).chapters
+        listOf(51, 104, 112, 113, 120).forEach { assertEquals(it, reached(it)) }
+    }
+
+    @Test fun `los capítulos que van por partes cuentan todos`() {
+        val parts = (21..40).flatMap { listOf(it + 0.1f, it + 0.2f) }
+        assertEquals(40, TrackProgress.from((1..20).map { ch(it.toFloat(), read = true) } + parts.map { ch(it, read = true) }).chapters)
+    }
+
     @Test fun `novela ligera por volumenes cuenta los volumenes terminados`() {
         // Kavita: un EPUB por volumen, con número de capítulo especial.
         val chapters = listOf(

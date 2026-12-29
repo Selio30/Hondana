@@ -119,7 +119,7 @@ class VolumeCovers(private val db: HondanaDatabase, private val sources: SourceM
             val next = chapters.nextToRead()
             if (next == null || isWhole(next)) return next
             // El que sigue al más avanzado de los leídos, aunque otro de antes se haya quedado a medias.
-            val loose = chapters.filter(::isNumbered)
+            val loose = chapters.filter(::isNumbered).withoutStrayExtras()
             val last = loose.indexOfLast { it.isStarted }
             return when {
                 last < 0 -> next
