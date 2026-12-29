@@ -44,6 +44,18 @@ class OwnTracking(
         changed(listOf(seriesId))
     }
 
+    /**
+     * La serie se ha actualizado con lo que dice el servidor. [before]: los capítulos que había. El registro guarda cuántos son y por dónde
+     * va cada uno de los empezados: si algo de eso ha cambiado, se le dice sin esperar a que se lea el siguiente.
+     */
+    suspend fun refreshed(seriesId: Long, before: List<ChapterEntity>) {
+        arrived(seriesId, before)
+        fun started(chapters: List<ChapterEntity>) = chapters.filter { it.isRead || it.lastPageRead > 0 }.associate { it.remoteId to (it.isRead to it.lastPageRead) }
+        val now = db.chapterDao().unsorted(seriesId)
+        val (was, isNow) = started(before) to started(now)
+        if (was != isNow || now.size != before.size && isNow.isNotEmpty()) changed(listOf(seriesId))
+    }
+
     suspend fun setStatus(seriesIds: List<Long>, status: ReadingStatus?) {
         for (id in seriesIds) {
             val chapters = db.chapterDao().unsorted(id)

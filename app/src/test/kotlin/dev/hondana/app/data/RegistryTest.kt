@@ -98,6 +98,26 @@ class RegistryTest {
         assertEquals(0, sent().single().getValue("chapters").jsonArray.size)
     }
 
+    @Test fun `si cambian los capítulos en el servidor, el registro se entera sin leer nada`() {
+        connect()
+        val s = series(chapters = 4)
+        read(s)
+        assertTrue(app.run { registry.send() })
+        fun refresh() = app.run { app.get<SeriesRepository>().refresh(s.id); registry.send() }
+        assertTrue(refresh())
+        assertEquals("sin cambios no se envía nada", 1, received.size)
+
+        app.kavita.series.getValue(1).chapters.removeAt(3)
+        assertTrue(refresh())
+        assertEquals(listOf("4", "3"), sent().map { it.getValue("total").jsonPrimitive.content })
+        assertEquals(1, sent().last().getValue("chapters").jsonArray.size)
+
+        series(id = 2) // de lo que no se ha empezado no hay nada que contar
+        app.kavita.series.getValue(2).chapters.removeAt(0)
+        app.run { app.get<SeriesRepository>().refresh(app.db.seriesDao().all().first { it.remoteId == "1/2" }.id) }
+        assertEquals(0, pending().size)
+    }
+
     @Test fun `apagado espera, y lo que cambia mientras se envía no se pierde`() {
         connect()
         val s = series()
