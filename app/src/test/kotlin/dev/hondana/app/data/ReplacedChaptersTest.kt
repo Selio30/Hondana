@@ -103,6 +103,19 @@ class ReplacedChaptersTest {
         assertEquals("Vol.1 Ch.1 - Más nítido" to 3, now.name to now.listFiles()!!.size)
     }
 
+    @Test fun `si el servidor vuelve al archivo de antes, tampoco se queda la copia que sobra`() {
+        val series = manga(1)
+        server { it.copy(file = date(2), title = "Capítulo 1.00", pages = 5) }
+        refresh(series)
+        val one = app.chapters(series).single()
+        val copy = downloaded(one, days = 1)
+        server { it.copy(file = null, title = "Capítulo 1", pages = 3) }
+        refresh(series)
+        app.run { files.download(one.id) { } }
+        assertEquals("Capítulo 1", File(app.chapters(series).single().downloadedPath!!).name)
+        assertFalse(copy.exists())
+    }
+
     @Test fun `dos capítulos con el mismo número no se borran el uno al otro`() {
         val chapters = listOf("Capítulo 5", "Capítulo 5 - Extra").mapIndexed { i, title -> FakeKavita.Chapter(i + 1, number = 5f, title = title, pages = 3, created = date(30)) }
         val series = app.add(FakeKavita.Series(1, "One Punch-Man", chapters)).single()
@@ -117,7 +130,7 @@ class ReplacedChaptersTest {
 
     @Test fun `lo que no es seguro que sea una copia de antes no se toca`() {
         val series = manga(2)
-        val now = app.chapters(series).map { downloaded(it, days = 0) }
+        val now = app.chapters(series).map { downloaded(it, days = 2) }
         server { it.copy(file = date(5)) }
         refresh(series)
         val folder = now[0].parentFile!!

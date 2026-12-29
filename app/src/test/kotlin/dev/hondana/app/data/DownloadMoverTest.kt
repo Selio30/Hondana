@@ -61,13 +61,13 @@ class DownloadMoverTest {
         db.seriesDao().insert(SeriesEntity(sourceId = "kavita", remoteId = remoteId, title = title, kind = MediaKind.MANGA, coverUrl = null))
 
     private suspend fun chapter(
-        series: Long, remoteId: String, title: String, path: File?, format: ChapterFormat = ChapterFormat.IMAGES, since: Long? = null, source: String = "kavita",
+        series: Long, remoteId: String, title: String, path: File?, format: ChapterFormat = ChapterFormat.IMAGES, source: String = "kavita",
     ): Long {
         db.chapterDao().insertAll(
             listOf(
                 ChapterEntity(
                     seriesId = series, sourceId = source, remoteId = remoteId, title = title, number = 1f, volume = null, pageCount = 2,
-                    isRead = false, lastPageRead = 0, format = format, downloadedPath = path?.path, fileSinceEpochMs = since,
+                    isRead = false, lastPageRead = 0, format = format, downloadedPath = path?.path,
                 ),
             ),
         )
@@ -200,9 +200,9 @@ class DownloadMoverTest {
         fun pages(path: String, at: Long) = File(shared, path).apply { mkdirs(); File(this, "0001.jpg").writeText("x"); assertTrue(setLastModified(at)) }
         val current = pages("Descargas/Kavita/Berserk/Capítulo 1 - El espadachín", now)
         val before = pages("Descargas/Kavita/Berserk/Cap. 1", now - 10 * day)
-        chapter(series("Berserk", "1"), "2", current.name, current, since = now - day)
+        chapter(series("Berserk", "1"), "2", current.name, current)
         val mine = pages("Mis mangas/Berserk/Cap. 1 (en color)", now - 10 * day)
-        chapter(series("Berserk", "3"), "4", "Cap. 1", pages("Mis mangas/Berserk/Cap. 1", now), since = now - day, source = LocalLibrary.SOURCE_ID)
+        chapter(series("Berserk", "3"), "4", "Cap. 1", pages("Mis mangas/Berserk/Cap. 1", now), source = LocalLibrary.SOURCE_ID)
 
         mover().start()
         assertEquals(listOf(true, false, true), listOf(current, before, mine).map { it.exists() })

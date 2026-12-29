@@ -102,7 +102,7 @@ class ChapterDownloader(
             books.evict(chapter)
         }
         db.chapterDao().setDownloadedPath(chapter.id, target.path)
-        deleteOldCopies(target.parentFile!!, listOf(chapter))
+        deleteOldCopies(target.parentFile!!, listOf(chapter.copy(downloadedPath = target.path)))
     }
 
     /**
@@ -276,19 +276,22 @@ class ChapterDownloader(
 
     /**
      * Si en el servidor un capítulo cambia de archivo y también de nombre, lo de ahora va a otra carpeta de [dir] y la de antes ya no la usa nadie. Como
-     * ahí puede haber cosas que no son de la app, solo se borra lo que es seguro que es eso: lleva el número de uno de estos capítulos, es de antes de
-     * que llegara al servidor el archivo que tiene ahora, y dentro solo hay páginas con los nombres que les pone la app.
+     * ahí puede haber cosas que no son de la app, solo se borra lo que es seguro que es eso: lleva el número de uno de estos capítulos, es más antigua
+     * que la que se usa y dentro solo hay páginas con los nombres que les pone la app.
      */
     private suspend fun deleteOldCopies(dir: File, chapters: List<ChapterEntity>) {
         val byNumber = chapters.groupBy { it.number }
         val old = dir.listFiles().orEmpty().filter { file ->
             val number = ComicInfo.numberFromName(file.name.substringBeforeLast(" [") + ".") // sin el id que se pone a los repetidos
-            !file.name.endsWith(PARTIAL) && byNumber[number].orEmpty().any { isOutdated(file, it.fileSinceEpochMs) } && hasOnlyPages(file)
+            !file.name.endsWith(PARTIAL) && byNumber[number].orEmpty().any { isOutdated(file, current(it)) } && hasOnlyPages(file)
         }
         if (old.isEmpty()) return
         val used = db.chapterDao().downloaded().mapTo(HashSet()) { it.downloadedPath!!.lowercase() }
         old.filter { it.path.lowercase() !in used }.forEach(::delete)
     }
+
+    /** De cuándo es la copia que se usa o, si no hay ninguna, el archivo del servidor. Este no basta: al volver atrás, el de ahora es el más antiguo. */
+    private fun current(chapter: ChapterEntity): Long? = chapter.downloadedPath?.let { File(it).lastModified() } ?: chapter.fileSinceEpochMs
 
     private fun hasOnlyPages(dir: File): Boolean {
         val files = dir.listFiles()?.sortedBy { it.name }.orEmpty()
