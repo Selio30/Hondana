@@ -132,7 +132,7 @@
 
 Necesita un buscador en tu servidor, que es un [servicio aparte](#servicios-opcionales). Sin él, las series se añaden desde Kavita o Suwayomi y aparecen solas en la app.
 
-- Se busca por título, se elige la ficha y el servidor la descarga y la completa con las demás fuentes, las de España primero.
+- Se busca por cualquiera de sus títulos y se elige la obra. El servidor encuentra los capítulos en español, los de España primero, y los descarga.
 - También añade novelas, por título o enlace.
 - Se puede **compartir con Hondana** un título o un enlace desde otra app.
 
@@ -235,7 +235,7 @@ Van en `local.properties`, que nunca se sube al repositorio. En GitHub Actions s
 2. Sube una etiqueta con la versión, la misma que `versionName` en `app/build.gradle.kts`:
 
 ```bash
-git tag v0.14.4 && git push origin v0.14.4
+git tag v0.14.5 && git push origin v0.14.5
 ```
 
 GitHub Actions compila, firma y adjunta el APK a la Release, y escribe las notas con los cambios desde la versión anterior. Si existe `.github/release-notes/<tag>.md`, su texto va delante. Sin los secretos de firma, el APK lleva una clave temporal y no se publica nada.
