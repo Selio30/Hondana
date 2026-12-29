@@ -240,10 +240,11 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 
 Opcional: sin configurarlo, la app funciona igual y las series se añaden desde Kavita o Suwayomi. Está en [hondana-servidor](https://github.com/Selio30/hondana-servidor); aquí se cuenta lo que Hondana espera de él.
 
-`manga-add` es un servicio propio del homelab que busca una obra en las fuentes en español de Suwayomi, comprueba que las imágenes se descargan de verdad, ordena las fuentes (España primero), evita duplicados y encola los capítulos. `MangaFinder` es su cliente: Hondana no repite nada de eso.
+`manga-add` es un servicio propio del homelab al que se le dice qué obra se quiere. Él la busca en las fuentes en español de Suwayomi por todos sus títulos, se queda con las que la tienen mejor (España primero, que numeren igual y que se dejen descargar), evita duplicados y encola los capítulos. `MangaFinder` es su cliente: Hondana no repite nada de eso.
 
 - **Sesión**: `POST /login` con usuario y contraseña → cookie de 30 días. Si caduca se entra otra vez; si la contraseña falla no se insiste, porque el servicio bloquea la dirección tras varios intentos.
-- **Buscar**: `POST /anadir` (`modo=elegir`) lanza la búsqueda (20–70 s) y `GET /candidatos` dice cómo va o enseña las fichas. **Añadir**: `POST /elegir` con la ficha, `/anadir` (`modo=auto`) para que elija el servidor o `/novela_anadir`; `GET /trabajo` cuenta el progreso.
+- **Buscar**: `POST /buscar` pregunta a los catálogos (AniList, MangaUpdates) qué obras se llaman así, que es cosa de segundos, y `GET /candidatos` las enseña. Cada una lleva su ficha en JSON en `data-obra` (`FinderWork`), y la página, `data-busqueda="obras"`. **Añadir**: `POST /anadir_obra` con su id; `GET /trabajo` cuenta el progreso.
+- **Lo que no está en los catálogos** se busca en las fuentes: `POST /anadir` (`modo=elegir`, 20–70 s) y `POST /elegir` con la ficha de una de ellas, o `/anadir` (`modo=auto`) para que elija el servidor. Un servidor que aún no tenga `/buscar` lleva a `/trabajo`, y entonces se hace así desde el principio. Las novelas, con `/novela_anadir`.
 - El servicio contesta con páginas web: `FinderPages` las lee con jsoup. Si se cambia su diseño hay que revisarlo ahí; los tests llevan una copia de cada página.
 - Solo se enseña lo pedido desde la app: el servicio guarda también la última búsqueda hecha desde su web.
 
