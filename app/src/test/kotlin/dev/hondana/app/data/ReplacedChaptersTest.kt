@@ -88,10 +88,60 @@ class ReplacedChaptersTest {
         assertEquals(folders[0].path, app.chapters(series)[0].downloadedPath)
     }
 
+    @Test fun `si el archivo nuevo trae otro nombre, la copia de antes se borra al llegar la de ahora`() {
+        val series = manga(3)
+        val folders = app.chapters(series).map { downloaded(it, days = 10) }
+        server { if (it.id == 3) it else it.copy(file = date(1), title = "Vol.1 Ch.${it.id} - Más nítido") }
+        refresh(series)
+        app.run { files.deleteOldCopies() }
+        assertEquals("aún no se ha bajado ninguno", listOf(true, true, true), folders.map { it.exists() })
+
+        val one = app.chapters(series)[0]
+        app.run { files.download(one.id) { } }
+        assertEquals("la del segundo espera a la suya, y el tercero no ha cambiado", listOf(false, true, true), folders.map { it.exists() })
+        val now = File(app.chapters(series)[0].downloadedPath!!)
+        assertEquals("Vol.1 Ch.1 - Más nítido" to 3, now.name to now.listFiles()!!.size)
+    }
+
+    @Test fun `dos capítulos con el mismo número no se borran el uno al otro`() {
+        val chapters = listOf("Capítulo 5", "Capítulo 5 - Extra").mapIndexed { i, title -> FakeKavita.Chapter(i + 1, number = 5f, title = title, pages = 3, created = date(30)) }
+        val series = app.add(FakeKavita.Series(1, "One Punch-Man", chapters)).single()
+        val (five, extra) = app.chapters(series).sortedBy { it.title }
+        val (before, other) = downloaded(five, days = 10) to downloaded(extra, days = 10)
+        app.run { app.db.chapterDao().setDownloadedPath(extra.id, File(other.parentFile, "CAPÍTULO 5 - EXTRA").path) } // la memoria del móvil no distingue mayúsculas
+        server { if (it.id == 1) it.copy(file = date(1), title = "Capítulo 5 - Más nítido") else it }
+        refresh(series)
+        app.run { files.download(five.id) { } }
+        assertEquals(false to true, before.exists() to other.exists())
+    }
+
+    @Test fun `lo que no es seguro que sea una copia de antes no se toca`() {
+        val series = manga(2)
+        val now = app.chapters(series).map { downloaded(it, days = 0) }
+        server { it.copy(file = date(5)) }
+        refresh(series)
+        val folder = now[0].parentFile!!
+        fun put(name: String, vararg inside: String, days: Long = 10) = File(folder, name).apply {
+            mkdirs()
+            inside.forEach { File(this, it).writeText("x") }
+            assertTrue(setLastModified(daysAgo(days).toEpochMilli()))
+        }
+        File(folder, "Capítulo 1 por partes/0001").mkdirs()
+        val mine = listOf(
+            put("Capítulo 1 por partes"), put("Capítulo 1 traducido por mí", "0001.jpg", "notas.txt"), put("Capítulo 1 fotos", "playa.jpg"), put("Capítulo 1 a medias", "0003.jpg"), put("Capítulo 1 vacío"),
+            put("Mis dibujos", "0001.jpg"), put("Capítulo 7", "0001.jpg"), put("Capítulo 2.part", "0001.jpg"),
+            put("Capítulo 2 de ayer", "0001.jpg", days = 1), File(folder, "Capítulo 1.cbz").apply { writeText("x") },
+        )
+        val old = listOf(put("Cap. 1", "0001.webp", "0002.webp"), put("Chapter 2.00 - Otro título", "0001.jpg"), put("#1 - One Punch-Man", "0001.png"), put("2 [1_7]", "0001.jpg"))
+        app.run { files.deleteOldCopies() }
+        assertEquals(emptyList<String>(), old.filter { it.exists() }.map { it.name })
+        assertEquals(emptyList<String>(), (mine + now).filterNot { it.exists() }.map { it.name })
+    }
+
     @Test fun `si se quita de la cola lo que se iba a renovar, no se queda lo antiguo ocupando sitio`() {
         val series = manga(3)
         val folders = app.chapters(series).map { downloaded(it, days = 10) }
-        server { it.copy(file = date(1)) }
+        server { it.copy(file = date(1), title = if (it.id == 1) "Capítulo 1 - Más nítido" else it.title) }
         refresh(series)
         val downloads = app.get<DownloadRepository>()
         app.run { downloads.cancel(app.db.chapterDao().forSeries(series.id).take(1)) }

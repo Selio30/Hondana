@@ -60,12 +60,14 @@ class DownloadMoverTest {
     private suspend fun series(title: String, remoteId: String) =
         db.seriesDao().insert(SeriesEntity(sourceId = "kavita", remoteId = remoteId, title = title, kind = MediaKind.MANGA, coverUrl = null))
 
-    private suspend fun chapter(series: Long, remoteId: String, title: String, path: File?, format: ChapterFormat = ChapterFormat.IMAGES): Long {
+    private suspend fun chapter(
+        series: Long, remoteId: String, title: String, path: File?, format: ChapterFormat = ChapterFormat.IMAGES, since: Long? = null, source: String = "kavita",
+    ): Long {
         db.chapterDao().insertAll(
             listOf(
                 ChapterEntity(
-                    seriesId = series, sourceId = "kavita", remoteId = remoteId, title = title, number = 1f, volume = null, pageCount = 2,
-                    isRead = false, lastPageRead = 0, format = format, downloadedPath = path?.path,
+                    seriesId = series, sourceId = source, remoteId = remoteId, title = title, number = 1f, volume = null, pageCount = 2,
+                    isRead = false, lastPageRead = 0, format = format, downloadedPath = path?.path, fileSinceEpochMs = since,
                 ),
             ),
         )
@@ -190,6 +192,20 @@ class DownloadMoverTest {
         assertEquals(File(shared, "Descargas/Kavita/Berserk/Capítulo 1").path, path(one))
         assertNull(path(two))
         assertNull(path(half))
+    }
+
+    @Test fun `al abrir la app se borran las copias de antes que se quedaron al lado, y no lo importado`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val day = 24 * 60 * 60_000L
+        fun pages(path: String, at: Long) = File(shared, path).apply { mkdirs(); File(this, "0001.jpg").writeText("x"); assertTrue(setLastModified(at)) }
+        val current = pages("Descargas/Kavita/Berserk/Capítulo 1 - El espadachín", now)
+        val before = pages("Descargas/Kavita/Berserk/Cap. 1", now - 10 * day)
+        chapter(series("Berserk", "1"), "2", current.name, current, since = now - day)
+        val mine = pages("Mis mangas/Berserk/Cap. 1 (en color)", now - 10 * day)
+        chapter(series("Berserk", "3"), "4", "Cap. 1", pages("Mis mangas/Berserk/Cap. 1", now), since = now - day, source = LocalLibrary.SOURCE_ID)
+
+        mover().start()
+        assertEquals(listOf(true, false, true), listOf(current, before, mine).map { it.exists() })
     }
 
     @Test fun `borrar un capítulo quita las carpetas vacías, pero no lo que haya puesto el usuario`() = runBlocking {

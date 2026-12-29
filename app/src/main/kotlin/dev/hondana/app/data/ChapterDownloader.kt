@@ -102,6 +102,7 @@ class ChapterDownloader(
             books.evict(chapter)
         }
         db.chapterDao().setDownloadedPath(chapter.id, target.path)
+        deleteOldCopies(target.parentFile!!, listOf(chapter))
     }
 
     /**
@@ -263,7 +264,35 @@ class ChapterDownloader(
                 val target = targets[chapter.remoteId]?.takeIf { it.exists() && isStale(it, chapter) } ?: continue
                 if (db.chapterDao().ownerOf(target.path, except = 0) == null) delete(target)
             }
+            targets.values.firstOrNull()?.let { deleteOldCopies(it.parentFile!!, group) }
         }
+    }
+
+    /** Las copias de antes que se quedaron en la carpeta: de cuando la app no las borraba, o porque se cortó justo antes de hacerlo. */
+    suspend fun deleteOldCopies() = withContext(Dispatchers.IO) {
+        db.chapterDao().downloaded().filter { it.sourceId != LocalLibrary.SOURCE_ID }.groupBy { File(it.downloadedPath!!).parentFile!! }
+            .forEach { (dir, chapters) -> deleteOldCopies(dir, chapters) }
+    }
+
+    /**
+     * Si en el servidor un capítulo cambia de archivo y también de nombre, lo de ahora va a otra carpeta de [dir] y la de antes ya no la usa nadie. Como
+     * ahí puede haber cosas que no son de la app, solo se borra lo que es seguro que es eso: lleva el número de uno de estos capítulos, es de antes de
+     * que llegara al servidor el archivo que tiene ahora, y dentro solo hay páginas con los nombres que les pone la app.
+     */
+    private suspend fun deleteOldCopies(dir: File, chapters: List<ChapterEntity>) {
+        val byNumber = chapters.groupBy { it.number }
+        val old = dir.listFiles().orEmpty().filter { file ->
+            val number = ComicInfo.numberFromName(file.name.substringBeforeLast(" [") + ".") // sin el id que se pone a los repetidos
+            !file.name.endsWith(PARTIAL) && byNumber[number].orEmpty().any { isOutdated(file, it.fileSinceEpochMs) } && hasOnlyPages(file)
+        }
+        if (old.isEmpty()) return
+        val used = db.chapterDao().downloaded().mapTo(HashSet()) { it.downloadedPath!!.lowercase() }
+        old.filter { it.path.lowercase() !in used }.forEach(::delete)
+    }
+
+    private fun hasOnlyPages(dir: File): Boolean {
+        val files = dir.listFiles()?.sortedBy { it.name }.orEmpty()
+        return files.isNotEmpty() && files.withIndex().all { (i, file) -> file.isFile && file.nameWithoutExtension == pageName(i) }
     }
 
     suspend fun deletePartials() = withContext(Dispatchers.IO) {

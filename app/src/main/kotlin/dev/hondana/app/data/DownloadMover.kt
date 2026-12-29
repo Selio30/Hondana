@@ -51,6 +51,7 @@ class DownloadMover(
         if (_state.value.total == 0) _state.value = State(total = pending().size)
         folder.prepare()
         files.relink()
+        files.deleteOldCopies()
         deleteMoved()
         if (pending().isNotEmpty()) enqueue() else _state.value = State()
     }
