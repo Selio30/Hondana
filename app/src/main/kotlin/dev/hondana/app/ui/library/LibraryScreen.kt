@@ -97,6 +97,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import dev.hondana.app.ui.components.EmptyState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -335,8 +336,15 @@ fun LibraryScreen(
                         Hidden.FILTERS -> R.string.la_ocultan_los_filtros to R.string.quitar_los_filtros
                         Hidden.ADULT -> R.string.la_oculta_mas_18 to R.string.mostrar_las_mas_18
                     }
+                    val only = state.onlyAdult
                     EmptyState(Icons.Default.FilterAltOff, stringResource(text, state.query.trim())) {
-                        Button(onClick = vm::revealSearch) { Text(stringResource(button)) }
+                        if (only == null) {
+                            Button(onClick = vm::revealSearch) { Text(stringResource(button)) }
+                        } else {
+                            // Abrirla no cambia nada. Lo otro vale para toda la app, así que va después.
+                            Button(onClick = { onOpenSeries(only.id) }) { Text(stringResource(R.string.abrir_x, only.title), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) }
+                            TextButton(onClick = vm::revealSearch) { Text(stringResource(button)) }
+                        }
                     }
                     return@PullToRefreshBox
                 }

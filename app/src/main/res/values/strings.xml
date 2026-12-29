@@ -677,6 +677,7 @@
     <string name="ver_toda_la_biblioteca">Buscar en toda</string>
     <string name="la_oculta_mas_18">«%1$s» está en tu biblioteca, pero la oculta «Ocultar +18».</string>
     <string name="mostrar_las_mas_18">Mostrar las +18</string>
+    <string name="abrir_x">Abrir %1$s</string>
     <string name="borrar_todas_las_descargas">¿Borrar todas las descargas?</string>
     <string name="borrar_todas_las_descargas_detalle">Son %1$s. Lo leído, las citas y la biblioteca no se tocan, pero para leer sin conexión habría que volver a bajarlo todo.</string>
     <string name="cancelar_la_cola">¿Cancelar toda la cola?</string>

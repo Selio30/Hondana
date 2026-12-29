@@ -71,9 +71,12 @@ data class LibraryUi(
 
     /** Lo que se busca sí está en la biblioteca, pero algo no deja verlo: la categoría o el género que se miran, o los filtros. */
     val searchHidden: Hidden?
-        get() = if (query.isBlank() || series.isNotEmpty()) null else Hidden.entries.firstOrNull { found(it.seenWith(prefs)) }
+        get() = if (query.isBlank() || series.isNotEmpty()) null else Hidden.entries.firstOrNull { found(it).isNotEmpty() }
 
-    private fun found(prefs: LibraryPrefs) = LibraryFilter.apply(allSeries, prefs, query, null).isNotEmpty()
+    /** La que tapa «Ocultar +18», si lo que se busca es solo ella: se puede abrir su ficha sin enseñar las demás. */
+    val onlyAdult: SeriesEntity? get() = if (searchHidden == Hidden.ADULT) found(Hidden.ADULT).singleOrNull()?.series else null
+
+    private fun found(hidden: Hidden) = LibraryFilter.apply(allSeries, hidden.seenWith(prefs), query, null)
 }
 
 /** Qué hay que quitar, como mínimo, para que se vea lo que se busca. */
