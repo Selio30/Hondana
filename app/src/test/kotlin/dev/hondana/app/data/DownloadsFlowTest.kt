@@ -161,6 +161,18 @@ class DownloadsFlowTest {
         assertEquals("solo se borra lo leído, aunque no baste", listOf("Capítulo 3", "Capítulo 4"), titles(series))
     }
 
+    @Test fun `lo descargado de una serie que se va de la biblioteca se puede borrar aparte`() {
+        val gone = app.chapters(manga(3)).take(2).map { downloaded(it) }
+        val stays = app.chapters(app.add(FakeKavita.Series(3, "Frieren", listOf(FakeKavita.Chapter(31, number = 1f, title = "El viaje")))).single()).single().let(::downloaded)
+        assertEquals(emptyMap<String, Int>(), app.run { downloads.outsideLibrary() })
+        app.kavita.series.remove(1)
+        app.run { app.get<LibraryRepository>().refresh() }
+        assertEquals(mapOf("Berserk" to 2), app.run { downloads.outsideLibrary() })
+        app.run { downloads.deleteOutsideLibrary() }
+        assertEquals(emptyMap<String, Int>(), app.run { downloads.outsideLibrary() })
+        assertEquals(listOf(false, false, true), (gone + stays).map { it.exists() })
+    }
+
     @Test fun `un capítulo que pasa a llamarse como otro no recibe sus páginas`() {
         val series = manga(2)
         val (one, two) = app.chapters(series)

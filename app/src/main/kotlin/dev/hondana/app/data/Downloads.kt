@@ -226,6 +226,11 @@ class DownloadRepository(
     /** Espacio que ocupan las descargas, en bytes. */
     suspend fun usedBytes(): Long = files.usedBytes()
 
+    /** Cuántos capítulos quedan descargados de cada serie que ya no está en la biblioteca, por su título. */
+    suspend fun outsideLibrary(): Map<String, Int> = db.chapterDao().downloadedOutsideLibrary().groupingBy { it.seriesTitle }.eachCount()
+
+    suspend fun deleteOutsideLibrary() = delete(db.chapterDao().downloadedOutsideLibrary().map { it.chapter })
+
     companion object {
         /**
          * Descargas que sobran: capítulos leídos que no están entre los últimos [keepLast] leídos

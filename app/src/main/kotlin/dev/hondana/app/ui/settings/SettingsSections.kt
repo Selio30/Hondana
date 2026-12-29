@@ -65,6 +65,7 @@ import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -504,6 +505,8 @@ internal fun DownloadsSection(state: SettingsState, vm: SettingsViewModel) {
     val d = state.downloads
     val no = stringResource(R.string.no)
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmOutside by remember { mutableStateOf(false) }
+    val outside = state.downloadsOutside.map { (title, count) -> "$title: " + pluralStringResource(R.plurals.capitulos, count, count) }.joinToString(" · ")
     OptionGroup(stringResource(R.string.descargas)) {
         row { SwitchRow(stringResource(R.string.descargar_solo_con_wi_fi), stringResource(R.string.si_lo_desactivas_tambien_con_datos), Icons.Default.Wifi, d.onlyWifi) { v -> vm.setDownloads { it.copy(onlyWifi = v) } } }
         row {
@@ -544,12 +547,26 @@ internal fun DownloadsSection(state: SettingsState, vm: SettingsViewModel) {
                 trailing = { TextButton(onClick = { confirmDelete = true }, enabled = !state.busy && (state.downloadsBytes ?: 0) > 0) { Text(stringResource(R.string.borrar_todo)) } },
             )
         }
+        if (outside.isNotEmpty()) row {
+            OptionRow(
+                title = stringResource(R.string.de_series_que_ya_no_estan),
+                subtitle = outside,
+                icon = { RowIcon(Icons.Default.LinkOff) },
+                trailing = { TextButton(onClick = { confirmOutside = true }, enabled = !state.busy) { Text(stringResource(R.string.borrar)) } },
+            )
+        }
         row { ActionRow(stringResource(R.string.limpiar_cache_de_imagenes_y_libros), icon = { RowIcon(Icons.Default.CleaningServices) }, arrow = false) { vm.clearCache() } }
     }
     if (confirmDelete) {
         ConfirmDialog(
             stringResource(R.string.borrar_todas_las_descargas), stringResource(R.string.borrar_todas_las_descargas_detalle, formatBytes(state.downloadsBytes ?: 0)),
             stringResource(R.string.borrar_todo), onConfirm = { vm.deleteAllDownloads() }, onDismiss = { confirmDelete = false },
+        )
+    }
+    if (confirmOutside) {
+        ConfirmDialog(
+            stringResource(R.string.borrar_lo_de_series_que_ya_no_estan), stringResource(R.string.borrar_lo_de_series_que_ya_no_estan_detalle, outside),
+            stringResource(R.string.borrar), onConfirm = { vm.deleteDownloadsOutside() }, onDismiss = { confirmOutside = false },
         )
     }
 }

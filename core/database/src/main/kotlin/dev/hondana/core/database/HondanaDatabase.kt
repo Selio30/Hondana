@@ -497,6 +497,15 @@ abstract class ChapterDao {
     @Query("SELECT * FROM chapter WHERE downloadedPath IS NOT NULL")
     abstract suspend fun downloaded(): List<ChapterEntity>
 
+    /** Lo descargado de series que ya no están en la biblioteca: no tienen ficha desde la que borrarlo. */
+    @Query(
+        """
+        SELECT c.*, s.title AS seriesTitle, COALESCE(s.customCover, s.volumeCover, s.coverUrl) AS seriesCover, s.kind AS seriesKind
+        FROM chapter c JOIN series s ON s.id = c.seriesId WHERE c.downloadedPath IS NOT NULL AND s.inLibrary = 0 ORDER BY s.title
+        """,
+    )
+    abstract suspend fun downloadedOutsideLibrary(): List<ChapterWithSeries>
+
     @Query(
         """
         SELECT c.*, s.title AS seriesTitle, COALESCE(s.customCover, s.volumeCover, s.coverUrl) AS seriesCover, s.kind AS seriesKind

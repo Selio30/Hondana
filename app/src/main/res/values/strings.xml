@@ -720,6 +720,9 @@
     <string name="expandir_todo">Expandir todo</string>
     <string name="contraer_todo">Contraer todo</string>
     <string name="ya_no_estan_en_el_servidor">Ya no están en el servidor</string>
+    <string name="de_series_que_ya_no_estan">De series que ya no están en la biblioteca</string>
+    <string name="borrar_lo_de_series_que_ya_no_estan">¿Borrar lo descargado de series que ya no están?</string>
+    <string name="borrar_lo_de_series_que_ya_no_estan_detalle">%1$s.\n\nSi una serie ya no está en el servidor, no se podrá volver a bajar. Lo leído y las citas no se tocan.</string>
     <string name="borrar_los_que_no_estan_en_el_servidor">¿Borrar los que ya no están en el servidor?</string>
     <string name="borrar_los_que_no_estan_en_el_servidor_detalle">Solo quedan en este móvil: si los borras, no se podrán volver a bajar. Las citas no se tocan.</string>
     <plurals name="tomos">

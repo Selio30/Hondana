@@ -71,6 +71,8 @@ data class SettingsState(
     val moving: DownloadMover.State = DownloadMover.State(),
     /** Espacio ocupado por las descargas, en bytes; null mientras se calcula. */
     val downloadsBytes: Long? = null,
+    /** Capítulos descargados de cada serie que ya no está en la biblioteca. */
+    val downloadsOutside: Map<String, Int> = emptyMap(),
     val updates: UpdatePrefs = UpdatePrefs(),
     val security: SecurityPrefs = SecurityPrefs(),
     val categories: List<CategoryEntity> = emptyList(),
@@ -291,9 +293,17 @@ class SettingsViewModel(
         "Descargas borradas"
     }
 
+    fun deleteDownloadsOutside() = busy {
+        downloads.deleteOutsideLibrary()
+        refreshDownloadsSize()
+        "Descargas borradas"
+    }
+
     fun clearCache() = busy { "Caché limpiada: ${formatBytes(caches.clear())}" }
 
     fun refreshDownloadsSize() = viewModelScope.launch {
+        val outside = downloads.outsideLibrary()
+        _state.update { it.copy(downloadsOutside = outside) }
         _state.update { it.copy(downloadsBytes = downloads.usedBytes()) }
     }
 
