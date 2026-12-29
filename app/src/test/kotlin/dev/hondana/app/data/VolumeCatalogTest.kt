@@ -32,6 +32,8 @@ class VolumeCatalogTest {
     private var links = """{"al":"161741"}"""
     private var others = ""
     private var coverCount = 0
+    /** Lo último que se ha subido en cada idioma: capítulo y día. */
+    private var uploads = emptyList<Triple<String, String, String>>()
     private var volumes = """{"1":{"volume":"1","chapters":{"1":{"chapter":"1"},"2":{"chapter":"2"}}},"2":{"volume":"2","chapters":[{"chapter":"3"},{"chapter":"4.5"}]},"none":{"volume":"none","chapters":{"9":{"chapter":"9"}}}}"""
     private val day = 24 * 60 * 60_000L
     private var clock = 1_000 * day
@@ -46,6 +48,7 @@ class VolumeCatalogTest {
                     when (url.encodedPath) {
                         "/manga" -> """{"data":[{"id":"otra","attributes":{"links":{"al":"1"}}},$others$work]}"""
                         "/manga/obra/aggregate", "/manga/color/aggregate" -> """{"volumes":$volumes}"""
+                        "/manga/obra/feed" -> """{"data":[${uploads.joinToString { (language, chapter, day) -> """{"attributes":{"translatedLanguage":"$language","chapter":"$chapter","createdAt":"${day}T10:00:00+00:00"}}""" }}]}"""
                         "/cover" -> if (url.queryParameter("locales[]") != "ja") """{"data":[]}""" else if (coverCount > 0) """{"data":[${(1..coverCount).joinToString { cover(it, "$it", 1) }}]}""" else
                             """{"data":[${cover(1, "uno", 1)},${cover(2, "otra-edicion", 9)},${cover(2, "dos", 2)},${cover(3, "tres", 3)}]}"""
                         else -> return MockResponse().setResponseCode(404)
@@ -165,17 +168,33 @@ class VolumeCatalogTest {
         assertEquals("salvo si es la que se tiene", "https://uploads.mangadex.org/covers/color/uno.jpg.512.jpg", volumes("One Piece Edición a Color", 75989).covers[1])
     }
 
-    @Test fun `si la obra lleva otra numeración desde un punto, lo que se sabe de los tomos vale hasta ahí`() {
-        // Como One Punch-Man: en los tomos hay 180 capítulos, y en la web, 320. Hasta el 137 son los mismos.
+    /** Como One Punch-Man: en los tomos hay 180 capítulos, y en la web, 320. Hasta el 137 son los mismos. */
+    private fun twoNumberings(): WorkVolumes {
         fun chapter(n: Int) = """"$n":{"chapter":"$n"}"""
         val tomes = (1..180).groupBy { (it + 4) / 5 }.map { (volume, all) -> """"$volume":{"volume":"$volume","chapters":{${all.joinToString { chapter(it) }}}}""" }
         volumes = """{${(tomes + """"none":{"volume":"none","chapters":{${(listOf(3) + (138..320)).joinToString { chapter(it) }}}}""").joinToString()}}"""
         coverCount = 36
-        val work = volumes()
+        return volumes()
+    }
+
+    @Test fun `si la obra lleva otra numeración desde un punto, lo que se sabe de los tomos vale hasta ahí`() {
+        val work = twoNumberings()
         fun tome(chapter: Int) = work.tomeOf(chapter.toFloat(), 313f)
         assertEquals(WorkVolumes.Tome(27, isExact = true), tome(135))
         assertEquals("los de después se reparten entre los tomos que quedan, sin que sobren", listOf(29, 32, 36, 36), listOf(150, 230, 306, 313).map { tome(it)?.volume })
         assertEquals(false, tome(160)?.isExact)
+    }
+
+    @Test fun `con dos numeraciones, los tomos llegan hasta donde acaba la que hay en casa`() {
+        // En la web también hay dos formas de contar, y según el idioma el último es el 246 o el 320.
+        uploads = listOf(Triple("vi", "320", "2026-12-21"), Triple("vi", "319", "2026-12-21"), Triple("es-la", "252", "2024-10-31"), Triple("tr", "251", "2026-12-01"), Triple("ar", "246", "2026-12-20"), Triple("ar", "245", "2026-12-03"), Triple("uk", "207", "2025-06-27"))
+        val work = twoNumberings()
+        assertEquals("los que se quedaron a medias no cuentan", listOf(246f, 251f, 320f), work.ends)
+        fun volumes(inLibrary: Int, vararg chapters: Int) = chapters.map { work.volumeOf(it.toFloat(), inLibrary.toFloat()) }
+        assertEquals("el último de casa va en el último tomo", listOf(27, 29, 33, 36), volumes(246, 135, 150, 200, 246))
+        assertEquals("aunque se tenga alguno más que en ese idioma", listOf(36, 36), volumes(249, 246, 249))
+        assertEquals("mientras se descarga, aún quedan tomos por delante", listOf(33), volumes(200, 200))
+        assertEquals("contando de la otra forma, igual que antes", listOf(29, 32, 36, 36), volumes(313, 150, 230, 306, 313))
     }
 
     @Test fun `unos cuantos capítulos detrás del último tomo son lo normal`() {

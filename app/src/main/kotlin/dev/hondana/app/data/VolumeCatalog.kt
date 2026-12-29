@@ -7,6 +7,7 @@ import dev.hondana.core.database.SeriesVolumesEntity
 import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.tracker.mal.malIdFromUrl
 import java.io.IOException
+import java.time.LocalDate
 import javax.net.ssl.SSLException
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -36,13 +37,15 @@ data class WorkVolumes(
     val last: Float = 0f,
     /** Cómo se preguntó ([FORMAT]). Lo guardado de otra forma se vuelve a pedir. */
     val format: Int = 0,
+    /** Si la obra lleva dos numeraciones, hasta qué capítulo llega cada idioma: unos siguen una y otros, la otra. */
+    val ends: List<Float> = emptyList(),
 ) {
     @Serializable
     data class Place(val chapter: Float, val volume: Int)
 
     companion object {
-        /** 1: con los capítulos retirados. 2: sin confundir ediciones ni numeraciones. */
-        const val FORMAT = 2
+        /** 1: con los capítulos retirados. 2: sin confundir ediciones ni numeraciones. 3: con dónde acaba cada numeración. */
+        const val FORMAT = 3
     }
 
     /** Un tomo, y si se sabe que el capítulo es de él o solo se calcula. */
@@ -70,7 +73,7 @@ data class WorkVolumes(
         val to = after?.volume ?: (top + 1)
         if (after == null && from >= top) return null
         val first = if (before == null) 0f else floor(before.chapter)
-        val rest = maxOf(last, inLibrary, chapter) - first
+        val rest = end(maxOf(inLibrary, chapter)) - first
         var usual = usual(from, after?.volume ?: from) ?: (rest / (top - from)).coerceAtLeast(1f)
         var start = spans[from]?.room(usual) ?: 0f
         // Demasiados capítulos para los tomos que quedan: es que ahí llevan más.
@@ -87,6 +90,12 @@ data class WorkVolumes(
         }.coerceIn(maxOf(1, from), to)
         return if (volume > top) null else Tome(volume, isExact = false)
     }
+
+    /**
+     * Hasta qué capítulo llega la numeración que se lleva en casa, donde el último es [inLibrary]: de [ends], la que acaba más cerca. El 246 de
+     * One Punch-Man es el último si se cuenta como en español, y aún le quedarían 72 contando de la otra forma.
+     */
+    private fun end(inLibrary: Float): Float = maxOf(ends.filter { it >= inLibrary - MAX_LEAD }.minOrNull() ?: last, inLibrary)
 
     /** El último tomo que ha salido. */
     private val top: Int get() = maxOf(covers.keys.maxOrNull() ?: 0, chapters.lastOrNull()?.volume ?: 0)
@@ -145,6 +154,9 @@ private const val ENOUGH = 3
 
 /** Para cuántos tomos puede haber capítulos detrás del último que ha salido. Lo normal son dos o tres. */
 private const val LOOSE_MAX = 5
+
+/** Cuántos capítulos puede llevar la biblioteca de ventaja a los idiomas que cuentan como ella: los suele tener antes. */
+private const val MAX_LEAD = 10
 private const val ALMOST_ALL = 0.9f
 
 /**
@@ -258,13 +270,25 @@ class MangaDex(private val http: OkHttpClient, private val userAgent: String, pr
         val places = aggregate.flatMap { volume ->
             volume["chapters"].values().mapNotNull { c -> c.text("chapter")?.toFloatOrNull()?.let { Triple(it, volume.text("volume")?.toIntOrNull() ?: 0, c.text("count")?.toIntOrNull() ?: 1) } }
         }
-        return WorkVolumes(
+        val all = WorkVolumes(
             covers = covers,
             // Si no se ponen de acuerdo, el que más se repite.
             chapters = places.filter { it.second > 0 }.sortedByDescending { it.third }.distinctBy { it.first }
                 .sortedBy { it.first }.map { (chapter, volume) -> WorkVolumes.Place(chapter, volume) }.consistent(),
             last = places.maxOfOrNull { it.first } ?: 0f,
-        ).withoutOtherNumbering(places.filter { it.second <= 0 }.map { it.first }).takeIf { it.covers.isNotEmpty() || it.chapters.isNotEmpty() }
+        )
+        val known = all.withoutOtherNumbering(places.filter { it.second <= 0 }.map { it.first })
+        return (if (known === all) all else known.copy(ends = ends(workId))).takeIf { it.covers.isNotEmpty() || it.chapters.isNotEmpty() }
+    }
+
+    /** Hasta qué capítulo llega cada idioma. Solo los que siguen al día: donde se quedó uno que se dejó a medias no acaba nada. */
+    private suspend fun ends(workId: String): List<Float> {
+        val feed = get("manga/$workId/feed", "order[chapter]" to "desc", "limit" to "$FEED", "includeUnavailable" to "1", *RATINGS) as? JsonObject
+        val chapters = feed?.get("data").values().mapNotNull { it.child("attributes") }.filter { it.text("chapter")?.toFloatOrNull() != null }
+        // Vienen de mayor a menor: el primero de cada idioma es el último que tiene.
+        val newest = chapters.distinctBy { it.text("translatedLanguage") }
+        val today = newest.maxOfOrNull { it.uploaded } ?: return emptyList()
+        return newest.filter { today - it.uploaded <= UP_TO_DATE_DAYS }.mapNotNull { it.text("chapter")?.toFloatOrNull() }.distinct().sorted()
     }
 
     private suspend fun find(title: String, aniListId: Long?, malId: Long?, id: String?): JsonObject? {
@@ -311,6 +335,8 @@ class MangaDex(private val http: OkHttpClient, private val userAgent: String, pr
     companion object {
         private const val IMAGES = "https://uploads.mangadex.org/covers"
         private const val PAGE = 100
+        private const val FEED = 500
+        private const val UP_TO_DATE_DAYS = 180
         private const val MAX_TITLE = 80
         private val SIGNS = Regex("[~:!?,]")
         private val IN_COLOR = Regex("colou?r", RegexOption.IGNORE_CASE)
@@ -320,6 +346,9 @@ class MangaDex(private val http: OkHttpClient, private val userAgent: String, pr
 
         private fun JsonObject.child(name: String) = get(name) as? JsonObject
         private fun JsonObject.text(name: String) = (get(name) as? JsonPrimitive)?.contentOrNull
+
+        /** El día en que se subió, o 0 si no lo dice. */
+        private val JsonObject.uploaded: Long get() = runCatching { LocalDate.parse(text("createdAt").orEmpty().take(10)).toEpochDay() }.getOrDefault(0)
 
         /** Una lista, o un objeto cuyas claves dan igual: vacío, MangaDex lo devuelve como lista. */
         private fun JsonElement?.values(): List<JsonObject> = when (this) {
