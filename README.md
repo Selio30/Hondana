@@ -84,7 +84,7 @@
 - Menú con el título completo, el avance por capítulos y cada herramienta con su nombre: índice, búsqueda, citas, brillo y texto.
 - **Pie de página** con el progreso, el tiempo que queda, el reloj y la batería.
 - **Lectura en voz alta** desde lo que se ve en pantalla, con temporizador de apagado, también con la pantalla apagada.
-- **Voces naturales** para escuchar, diez y en 31 idiomas. Se descargan una vez (139 MB) y funcionan sin internet, todo en el móvil.
+- **Voces naturales** para escuchar, diez y en 31 idiomas. Se descargan una vez (139 MB), desde los ajustes o mientras escuchas un libro, y funcionan sin internet, todo en el móvil.
 - Citas con notas, marcadores, búsqueda, notas al pie, diccionario, traducción y visor de ilustraciones.
 - Al terminar un volumen, un resumen con acceso al siguiente; al retroceder desde la primera página, el anterior, abierto por el final.
 - Botón «Volver» tras seguir un enlace.
