@@ -167,6 +167,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
   - `GET  /api/Reader/get-progress?chapterId=` · `POST /api/Reader/progress` — progreso.
   - `GET  /api/Image/series-cover?seriesId=&apiKey=` — portada.
 - **Novela ligera**: en vez de usar las páginas HTML que genera Kavita (`/api/Book/{id}/book-page`), se **descarga el EPUB** y se renderiza con Readium: mejor tipografía, paginación y funcionamiento offline. El progreso se traduce a página de Kavita (`pageNum`) para que también se vea en la web.
+- **Argumento** (`String.synopsis`, también con Suwayomi): algunas webs le ponen delante la nota y cuántos siguen la serie, y detrás sus otros títulos y enlaces. Se quita al traerlo, que si no en la ficha no se veía de qué va.
 - **MAL**: Kavita guarda enlaces externos en los metadatos de la serie (`webLinks`); si contienen `myanimelist.net/manga/{id}`, el enlace con MAL se crea solo.
 
 ### 4.2 Suwayomi-server (manga desde extensiones)
@@ -217,7 +218,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 ### 4.3d Seguimiento propio
 
 - `OwnTracking`: estado, nota y fechas de cada serie, sin ninguna cuenta. El estado es el de siempre (`series.readingStatus`), para no tener dos que se contradigan. En la ficha es la fila «Hondana», y está siempre.
-- **El avance es lo marcado en la app**: no hay otro número guardado. Se corrige como en los servicios (`SeriesRepository.setProgress` marca o desmarca hasta ahí, y eso va al servidor). «Por leer» lo deja a 0 y quita las fechas, avisando antes de cuántos capítulos se desmarcan. Los servicios vinculados no bajan solos.
+- **El avance es lo marcado en la app**: no hay otro número guardado. Un extra suelto muy por delante, como el 113.5 yendo por el 51, no cuenta (`TrackProgress`): se ha marcado de paso con los demás. Se corrige como en los servicios (`SeriesRepository.setProgress` marca o desmarca hasta ahí, y eso va al servidor). «Por leer» lo deja a 0 y quita las fechas, avisando antes de cuántos capítulos se desmarcan. Los servicios vinculados no bajan solos.
 - **Coge lo que digan los servicios vinculados** (`TrackAdoption`): por dónde se va, estado, nota y fechas. La primera vez, todo; después, solo lo que haya cambiado allí, para no deshacer lo que se corrija en la fila de Hondana. Lo leído solo avanza, y si aquí se va por delante manda lo de aquí. Se mira al vincular, al abrir la ficha y, para las que ya estaban vinculadas, una vez al abrir la app.
 - **Avanza solo al leer**, con la misma regla que los servicios: nunca deshace lo elegido a mano. Se completa si la obra ha terminado y no falta nada por leer; estar al día de una que sigue saliendo no cuenta, ni de una de la que un servicio dice que hay más capítulos de los que están en la biblioteca.
 - **Vuelve a «Leyendo» si llegan más** (`OwnTracking.arrived`, al traer los capítulos o importar un archivo): una obra acabada se puede estar bajando poco a poco. Solo si se había leído entera; si se dio por completada sin leerlo todo, o ya se terminó en un servicio, se queda.
