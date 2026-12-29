@@ -167,7 +167,7 @@ internal fun ChapterRow(
                         )
                     }
                 }
-                if (chapter.sourceId != LocalLibrary.SOURCE_ID) {
+                if (chapter.sourceId != LocalLibrary.SOURCE_ID && (chapter.onServer || chapter.downloadedPath != null)) {
                     DownloadButton(chapter.downloadedPath != null, download, onDownload, onCancelDownload, onDeleteDownload)
                 }
                 IconButton(onClick = onToggleRead) {

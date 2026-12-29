@@ -64,6 +64,8 @@ data class Chapter(
     val uploadedAtEpochMs: Long? = null,
     /** Formato del archivo cuando se puede leer completo (EPUB, CBZ…). */
     val format: ChapterFormat = ChapterFormat.IMAGES,
+    /** Cuándo llegó al servidor el archivo que tiene ahora, si lo dice. Se puede sustituir por otro sin que deje de ser el mismo capítulo. */
+    val fileSinceEpochMs: Long? = null,
 )
 
 enum class ChapterFormat { IMAGES, EPUB, PDF }

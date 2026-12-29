@@ -5,6 +5,7 @@ import dev.hondana.app.FakeKavita
 import dev.hondana.app.TestApp
 import dev.hondana.core.database.AnnotationEntity
 import dev.hondana.core.database.CategoryEntity
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -116,13 +117,15 @@ class ServerNewsTest {
         assertEquals(1, app.run { app.db.annotationDao().all().size })
     }
 
-    @Test fun `lo que el servidor quita se quita, menos lo que tiene citas`() {
+    @Test fun `lo que el servidor quita se quita, menos lo que tiene citas, que va aparte`() {
         val s = series(1, chapter(1), chapter(2), chapter(3))
         val quoted = app.chapters(s).first()
         app.run { app.db.annotationDao().insert(AnnotationEntity(chapterId = quoted.id, kind = "highlight", locator = "{}", text = "cita", createdAtEpochMs = 1)) }
         app.kavita.series.getValue(1).chapters.run { removeAll { it.id != 3 } }
         app.run { app.get<SeriesRepository>().refresh(s.id) }
-        assertEquals(listOf("Capítulo 1", "Capítulo 3"), app.chapters(s).map { it.title })
+        assertEquals(listOf("Capítulo 3"), app.chapters(s).map { it.title })
+        assertEquals(listOf("Capítulo 1"), app.run { app.get<SeriesRepository>().observeLeftovers(s.id).first() }.map { it.title })
+        assertEquals("se abre desde sus citas", listOf(quoted.id), app.run { app.db.chapterDao().alongside(s.id, quoted.id) }.map { it.id })
     }
 
     @Test fun `si Android corta la búsqueda antes de avisar, lo nuevo sale en la siguiente, y una sola vez`() {

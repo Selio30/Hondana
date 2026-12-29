@@ -188,6 +188,7 @@ class KavitaSource(
                     lastPageRead = toPagesRead(ch.pagesRead, ch.pages, format),
                     format = format,
                     uploadedAtEpochMs = ch.createdUtc?.toEpochMs(),
+                    fileSinceEpochMs = ch.fileSince(),
                 )
             }
         }
@@ -202,6 +203,8 @@ class KavitaSource(
                 url = "$baseUrl/api/Reader/image".toHttpUrl().newBuilder()
                     .addQueryParameter("chapterId", chapterId.toString())
                     .addQueryParameter("page", page.toString())
+                    // Kavita no lo mira: es para que, al sustituir el archivo, no salgan las páginas guardadas del anterior.
+                    .apply { chapter.fileSinceEpochMs?.let { addQueryParameter("v", "$it-$count") } }
                     .addQueryParameter("apiKey", config.apiKey)
                     .addQueryParameter("extractPdf", "true")
                     .build().toString(),
@@ -307,6 +310,15 @@ class KavitaSource(
 
 /** Números que Kavita usa por dentro: -100000, sin tomo o sin capítulo; 100000, los especiales. */
 private const val SPECIALS = 100_000f
+
+/**
+ * Cuándo llegó el archivo que tiene ahora el capítulo. De los archivos Kavita solo dice la hora del servidor; cuánto se lleva con la UTC se sabe
+ * por el capítulo, que viene en las dos.
+ */
+private fun KavitaChapterDto.fileSince(): Long? {
+    val file = files.mapNotNull { it.created?.toEpochMs() }.maxOrNull() ?: return null
+    return file - (created?.toEpochMs() ?: return null) + (createdUtc?.toEpochMs() ?: return null)
+}
 
 private fun String?.isTitle(): Boolean = !isNullOrBlank() && trim().removePrefix("-") != "100000"
 

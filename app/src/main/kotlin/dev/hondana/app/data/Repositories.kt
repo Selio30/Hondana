@@ -106,12 +106,16 @@ class SeriesRepository(
     private val covers: VolumeCovers? = null,
     private val own: OwnTracking? = null,
     private val coverUpdates: CoverUpdates? = null,
+    private val downloads: DownloadRepository? = null,
 ) {
     private val asked = ConcurrentHashMap<Long, Long>()
 
     fun observeSeries(id: Long): Flow<SeriesEntity?> = db.seriesDao().observe(id)
 
     fun observeChapters(seriesId: Long): Flow<List<ChapterEntity>> = db.chapterDao().observeForSeries(seriesId)
+
+    /** Los que el servidor ya no tiene y siguen descargados o tienen citas. */
+    fun observeLeftovers(seriesId: Long): Flow<List<ChapterEntity>> = db.chapterDao().observeLeftovers(seriesId)
 
     /** Refresca ficha y capítulos desde el servidor, fusionando con el progreso local. */
     suspend fun refresh(seriesId: Long) {
@@ -142,6 +146,7 @@ class SeriesRepository(
         db.chapterDao().syncSeries(seriesId, remoteChapters) { local, remote ->
             mergeChapter(local, remote, hasPendingLocalChange = local.id in pending)
         }
+        downloads?.replaceOutdated(seriesId, before)
         own?.arrived(seriesId, before)
         // Al final: si se corta antes, la próxima vez hay que volver a pedir los capítulos.
         db.seriesDao().setRevision(seriesId, detail.revision)

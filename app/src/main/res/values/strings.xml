@@ -719,6 +719,9 @@
     <string name="seleccionar_tomo">Seleccionar el tomo</string>
     <string name="expandir_todo">Expandir todo</string>
     <string name="contraer_todo">Contraer todo</string>
+    <string name="ya_no_estan_en_el_servidor">Ya no están en el servidor</string>
+    <string name="borrar_los_que_no_estan_en_el_servidor">¿Borrar los que ya no están en el servidor?</string>
+    <string name="borrar_los_que_no_estan_en_el_servidor_detalle">Solo quedan en este móvil: si los borras, no se podrán volver a bajar. Las citas no se tocan.</string>
     <plurals name="tomos">
         <item quantity="one">%1$d tomo</item>
         <item quantity="many">%1$d tomos</item>

@@ -111,10 +111,16 @@ internal data class KavitaChapterDto(
     val volumeId: Int = 0,
     val files: List<KavitaFileDto> = emptyList(),
     @SerialName("createdUtc") val createdUtc: String? = null,
+    /** Lo mismo que [createdUtc], en la hora del servidor. */
+    val created: String? = null,
 )
 
 @Serializable
-internal data class KavitaFileDto(val format: Int = 1)
+internal data class KavitaFileDto(
+    val format: Int = 1,
+    /** Cuándo lo encontró, en la hora del servidor. */
+    val created: String? = null,
+)
 
 @Serializable
 internal data class KavitaProgressDto(

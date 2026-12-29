@@ -184,7 +184,7 @@ class ReaderViewModel(
         seriesRepository.catchUp(seriesId)
         val global = settingsRepository.manga.first()
         val series = db.seriesDao().get(seriesId)
-        val chapters = db.chapterDao().forSeries(seriesId)
+        val chapters = db.chapterDao().alongside(seriesId, openChapterId)
         val chapter = chapters.firstOrNull { it.id == openChapterId }
         if (series == null || chapter == null) {
             _state.update { it.copy(loading = false, message = "Capítulo no encontrado") }

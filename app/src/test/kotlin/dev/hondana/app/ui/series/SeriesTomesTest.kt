@@ -6,7 +6,9 @@ import dev.hondana.app.ComposeScreen
 import dev.hondana.app.FakeKavita
 import dev.hondana.app.TestApp
 import dev.hondana.core.database.SeriesEntity
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -108,6 +110,29 @@ class SeriesTomesTest {
         assertEquals("al quitar el último se deja de seleccionar", listOf(false, false), listOf("4", "8").map(::isThere))
     }
 
+    @Test fun `lo que ya no está en el servidor sale al final, se puede leer y se borra de una vez`() {
+        series = app.add(FakeKavita.Series(1, "Berserk", (1..4).map { FakeKavita.Chapter(it, number = it.toFloat()) })).single()
+        val gone = app.chapters(series).takeLast(2)
+        val folders = gone.map { chapter ->
+            File(app.context.filesDir, "Hondana/Descargas/Kavita/Berserk/${chapter.id}").apply { mkdirs(); File(this, "0001.jpg").writeText("x") }
+                .also { app.run { app.db.chapterDao().setDownloadedPath(chapter.id, it.path) } }
+        }
+        app.kavita.series.getValue(1).chapters.removeIf { it.id > 2 }
+        show()
+        assertEquals("en el mismo orden que los demás", "2 1 4 3", list())
+        assertEquals(listOf("Capítulo 1", LEFTOVERS, "Capítulo 4"), screen.texts().map { it.first }.filter { ROW.matches(it) || it == LEFTOVERS }.drop(1).dropLast(1))
+        assertEquals(2, vm.state.value.chapters.size)
+        tap("Capítulo 4")
+        assertEquals(listOf(gone.last().id), read)
+
+        vm.deleteLeftovers()
+        screen.framesUntil("que se borren") { vm.state.value.leftovers.isEmpty() }
+        settle()
+        assertEquals("2 1", list())
+        assertFalse(isThere(LEFTOVERS))
+        assertTrue(folders.none { it.exists() })
+    }
+
     @Test fun `lo que se busca sale seguido, y agrupar se puede quitar`() {
         open()
         vm.setChapterQuery("1")
@@ -123,5 +148,6 @@ class SeriesTomesTest {
 
     private companion object {
         val ROW = Regex("(Tomo|Capítulo) \\d+")
+        const val LEFTOVERS = "Ya no están en el servidor"
     }
 }

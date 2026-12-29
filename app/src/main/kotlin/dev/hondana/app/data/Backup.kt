@@ -163,7 +163,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                 seriesCount++
                 b.categories.forEach { name -> categoryIds[name.lowercase()]?.let { db.categoryDao().link(SeriesCategoryEntity(seriesId, it)) } }
 
-                val current = db.chapterDao().forSeries(seriesId).associateBy { it.remoteId }
+                val current = db.chapterDao().everything(seriesId).associateBy { it.remoteId }
                 val updates = ArrayList<ChapterEntity>()
                 val inserts = ArrayList<ChapterEntity>()
                 for (c in b.chapters) {
@@ -184,7 +184,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                 if (updates.isNotEmpty()) db.chapterDao().updateAll(updates)
                 if (inserts.isNotEmpty()) db.chapterDao().insertAll(inserts)
 
-                val chapterIds = db.chapterDao().forSeries(seriesId).associate { it.remoteId to it.id }
+                val chapterIds = db.chapterDao().everything(seriesId).associate { it.remoteId to it.id }
                 val existingNotes = chapterIds.values.flatMap { db.annotationDao().observeForChapter(it).first() }
                     .mapTo(HashSet()) { it.chapterId to it.locator }
                 for (a in b.annotations) {

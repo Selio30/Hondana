@@ -36,7 +36,21 @@ fun Chapter.toEntity(seriesId: Long): ChapterEntity = ChapterEntity(
     lastPageRead = lastPageRead,
     format = format,
     uploadedAtEpochMs = uploadedAtEpochMs,
+    fileSinceEpochMs = fileSinceEpochMs,
 )
+
+/** Lo que pueden no cuadrar los relojes del servidor y del móvil. */
+internal const val CLOCK_MARGIN_MS = 5 * 60_000L
+
+/**
+ * ¿Es otro archivo el que tiene ahora el servidor ([remote])? Tiene que haber llegado después de mirarlo por última vez y de leerlo. Si es otro el
+ * capítulo (Kavita lo ha creado de nuevo), consta sin leer porque ha perdido lo leído, no porque sea distinto: no se sabe.
+ */
+private fun ChapterEntity.isReplacedBy(remote: ChapterEntity): Boolean {
+    val since = remote.fileSinceEpochMs?.takeIf { remoteId == remote.remoteId } ?: return false
+    val known = fileSinceEpochMs ?: uploadedAtEpochMs ?: return false
+    return since - maxOf(known, readAtEpochMs ?: 0) > CLOCK_MARGIN_MS
+}
 
 fun ChapterEntity.toModel(series: SeriesEntity): Chapter = Chapter(
     key = RemoteKey(sourceId, remoteId),
@@ -49,13 +63,15 @@ fun ChapterEntity.toModel(series: SeriesEntity): Chapter = Chapter(
     lastPageRead = lastPageRead,
     uploadedAtEpochMs = uploadedAtEpochMs,
     format = format,
+    fileSinceEpochMs = fileSinceEpochMs,
 )
 
 /**
  * Combina un capítulo local con su versión remota.
  * - Si hay un cambio local pendiente de enviar, manda el local.
+ * - Si en el servidor hay otro archivo y consta sin leer, manda el servidor: lo que se leyó era el de antes.
  * - Si no, gana el progreso más avanzado (puede venir de otro dispositivo).
- * Los datos solo locales (descarga, locator) se conservan siempre.
+ * Los demás datos solo locales (descarga, locator) se conservan siempre.
  */
 fun mergeChapter(local: ChapterEntity, remote: ChapterEntity, hasPendingLocalChange: Boolean): ChapterEntity {
     val base = remote.copy(
@@ -67,10 +83,10 @@ fun mergeChapter(local: ChapterEntity, remote: ChapterEntity, hasPendingLocalCha
         bookmarked = local.bookmarked,
         pageCount = remote.pageCount?.takeIf { it > 0 } ?: local.pageCount,
     )
-    return if (hasPendingLocalChange) {
-        base.copy(isRead = local.isRead, lastPageRead = local.lastPageRead)
-    } else {
-        base.copy(
+    return when {
+        hasPendingLocalChange -> base.copy(isRead = local.isRead, lastPageRead = local.lastPageRead)
+        !remote.isRead && remote.lastPageRead == 0 && local.isReplacedBy(remote) -> base.copy(isRead = false, lastPageRead = 0, locator = null, readAtEpochMs = null)
+        else -> base.copy(
             isRead = local.isRead || remote.isRead,
             lastPageRead = maxOf(local.lastPageRead, remote.lastPageRead),
         )

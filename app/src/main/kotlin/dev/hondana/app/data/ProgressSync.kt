@@ -33,8 +33,8 @@ class ProgressSync(
         for (item in items) {
             val chapter = db.chapterDao().get(item.chapterId)
             val series = chapter?.let { db.seriesDao().get(it.seriesId) }
-            if (chapter == null || series == null || series.sourceId == LocalLibrary.SOURCE_ID) {
-                queue.remove(item.id) // ya no existe, o es un archivo del móvil: no hay servidor
+            if (chapter == null || !chapter.onServer || series == null || series.sourceId == LocalLibrary.SOURCE_ID) {
+                queue.remove(item.id) // ya no existe, aquí o en el servidor, o es un archivo del móvil
                 continue
             }
             if (series.sourceId in down) continue

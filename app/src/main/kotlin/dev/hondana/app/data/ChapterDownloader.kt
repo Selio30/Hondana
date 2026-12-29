@@ -80,6 +80,7 @@ class ChapterDownloader(
         }
         if (!isComplete(target)) {
             val tmp = partial(target)
+            if (isOutdated(tmp, chapter.fileSinceEpochMs)) tmp.deleteRecursively() // se quedó a medias con el archivo que había antes
             if (chapter.format == ChapterFormat.EPUB) {
                 val cached = books.file(series, chapter, onProgress)
                 target.parentFile?.mkdirs()
@@ -219,6 +220,16 @@ class ChapterDownloader(
             if (chapter.sourceId != LocalLibrary.SOURCE_ID && !File(path).exists()) db.chapterDao().moveDownload(chapter.id, path, null)
         }
     }
+
+    /** ¿Se guardó [file] antes de que llegara al servidor el archivo que hay ahora ([since])? */
+    fun isOutdated(file: File, since: Long?): Boolean {
+        val saved = file.lastModified().takeIf { it > 0 } ?: return false
+        return since != null && since - saved > CLOCK_MARGIN_MS
+    }
+
+    /** Los libros que se guardan al abrirlos, si en el servidor hay otro archivo desde entonces. */
+    fun evictOutdatedBooks(chapters: List<ChapterEntity>) =
+        chapters.filter { it.format == ChapterFormat.EPUB && isOutdated(books.cachedFile(it), it.fileSinceEpochMs) }.forEach(books::evict)
 
     /** Borra un capítulo y las carpetas que se queden vacías encima. */
     fun delete(file: File) {

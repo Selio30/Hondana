@@ -70,6 +70,8 @@ data class SeriesUi(
     val track: TrackLinkEntity? = null,
     /** Descargas en cola o en curso de esta serie, por id de capítulo. */
     val downloads: Map<Long, DownloadState> = emptyMap(),
+    /** Los que el servidor ya no tiene y siguen descargados o tienen citas. Van aparte: no son de [chapters]. */
+    val leftovers: List<ChapterEntity> = emptyList(),
 ) {
     val next: ChapterEntity? get() = chapters.nextToRead()
 
@@ -172,7 +174,7 @@ class SeriesViewModel(
     /** Aparte y sin repetirse: cambia si hay capítulos nuevos o se sabe más de los tomos, no a cada página que se lee. */
     private val tomes = combine(repo.observeChapters(seriesId), db.seriesVolumesDao().observe(seriesId), Tomes::of).distinctUntilChanged().flowOn(Dispatchers.Default)
 
-    val state: StateFlow<SeriesUi> = combine(baseData, status, chapterQuery, tomes) { d, (refreshing, error), q, tomes ->
+    val state: StateFlow<SeriesUi> = combine(baseData, status, chapterQuery, tomes, repo.observeLeftovers(seriesId)) { d, (refreshing, error), q, tomes, leftovers ->
         val ids = d.chapters.mapTo(HashSet()) { it.id }
         val cPrefs = d.series?.chapterPrefs?.let {
             runCatchingCancellable { chapterPrefsJson.decodeFromString(ChapterPrefs.serializer(), it) }.getOrNull()
@@ -192,6 +194,7 @@ class SeriesViewModel(
             error = error,
             track = d.track,
             downloads = d.downloadStates.filterKeys { it in ids },
+            leftovers = if (cPrefs.descending) leftovers.asReversed() else leftovers,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SeriesUi(refreshing = true))
 
@@ -262,7 +265,9 @@ class SeriesViewModel(
         onDone()
     }
 
-    fun deleteAllDownloads() = deleteDownloads(state.value.chapters.filter { it.downloadedPath != null || it.id in state.value.downloads })
+    fun deleteAllDownloads() = deleteDownloads(state.value.run { chapters.filter { it.downloadedPath != null || it.id in downloads } + leftovers })
+
+    fun deleteLeftovers() = deleteDownloads(state.value.leftovers)
 
     // --- Trackers (MyAnimeList, AniList, MangaUpdates) ---
 

@@ -164,6 +164,23 @@ class KavitaSourceTest {
         assertEquals(null, "0001-01-01T00:00:00".toEpochMs())
     }
 
+    @Test fun `se sabe desde cuándo tiene cada capítulo su archivo, y con otro las páginas se piden de nuevo`() = runTest {
+        suspend fun chapter(file: String): Pair<dev.hondana.core.model.Chapter, String> {
+            val source = kavita(
+                "Series/volumes" to """[{"id":1,"name":"-100000","minNumber":-100000,"chapters":[{"id":7,"title":"7","minNumber":7,"pages":2,
+                    "created":"2026-11-28T21:42:10.5","createdUtc":"2026-11-28T20:42:10.5","files":[{"format":1$file}]}]}]""",
+            )
+            return source.getChapters(RemoteKey("k1", "1/10")).single().let { it to source.getPages(it).first().url }
+        }
+        val (before, page) = chapter(""","created":"2026-11-28T21:42:10.5"""")
+        val (after, newPage) = chapter(""","created":"2026-12-29T00:33:00"""")
+        assertEquals("los archivos vienen en la hora del servidor", java.time.Instant.parse("2026-12-28T23:33:00Z").toEpochMilli(), after.fileSinceEpochMs)
+        assertEquals("el capítulo es el mismo de siempre", before.uploadedAtEpochMs, after.uploadedAtEpochMs)
+        assertEquals(before.uploadedAtEpochMs, before.fileSinceEpochMs)
+        assertFalse(page == newPage)
+        assertEquals("si no lo dice, no se inventa", null, chapter("").first.fileSinceEpochMs)
+    }
+
     @Test fun `la página por la que se va es la misma en la web y en la app`() = runTest {
         fun chapter(id: Int, read: Int, format: Int = 1) = """{"id":$id,"title":"$id","minNumber":$id,"pages":20,"pagesRead":$read,"files":[{"format":$format}]}"""
         val source = kavita(

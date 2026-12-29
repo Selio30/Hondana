@@ -46,6 +46,8 @@ class FakeKavita : Interceptor {
         /** El CBZ entero. Sin él, el usuario no tiene permiso para descargar. */
         val archive: ByteArray? = null,
         val created: String? = null,
+        /** Cuándo llegó el archivo que tiene ahora, si no es el del principio. */
+        val file: String? = null,
     )
 
     class Series(val id: Int, val name: String, chapters: List<Chapter> = emptyList(), val novel: Boolean = false, val ageRating: Int = 0, val genres: List<String> = emptyList(), val summary: String? = null) {
@@ -184,8 +186,13 @@ class FakeKavita : Interceptor {
                             put("titleName", c.title)
                             put("pages", c.pages)
                             put("pagesRead", c.read)
-                            c.created?.let { put("createdUtc", it) }
-                            putJsonArray("files") { addJsonObject { put("format", if (c.pdf) 4 else if (c.epub != null) 3 else 1) } }
+                            c.created?.let { put("createdUtc", it); put("created", it) }
+                            putJsonArray("files") {
+                                addJsonObject {
+                                    put("format", if (c.pdf) 4 else if (c.epub != null) 3 else 1)
+                                    (c.file ?: c.created)?.let { put("created", it) }
+                                }
+                            }
                         }
                     }
                 }

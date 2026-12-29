@@ -128,6 +128,23 @@ class DownloadRepository(
         }
     }
 
+    /**
+     * Lo que se bajó antes de que llegara al servidor el archivo que tiene ahora el capítulo es del que había antes: se borra y se vuelve a bajar.
+     * También si es el mismo archivo pero ya no tiene las mismas páginas que en [before], los capítulos como estaban antes de actualizar.
+     */
+    suspend fun replaceOutdated(seriesId: Long, before: List<ChapterEntity>) = withContext(Dispatchers.IO) {
+        val pages = before.associate { it.id to it.pageCount }
+        val chapters = db.chapterDao().unsorted(seriesId).filter { it.fileSinceEpochMs != null }
+        files.evictOutdatedBooks(chapters)
+        val old = chapters.filter { c ->
+            val file = c.downloadedPath?.let(::File) ?: return@filter false
+            files.isOutdated(file, c.fileSinceEpochMs) || (pages[c.id] ?: 0) > 0 && pages[c.id] != c.pageCount
+        }
+        if (old.isEmpty()) return@withContext
+        delete(old)
+        enqueue(old.map { it.copy(downloadedPath = null) })
+    }
+
     /** Descargas en curso, en cola o fallidas, por id de capítulo. */
     fun observeStates(): Flow<Map<Long, DownloadState>> = combine(queue.observe(), runner.state) { items, state ->
         items.associate { it.chapterId to stateOf(it.chapterId, it.error, state) }

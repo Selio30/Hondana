@@ -131,7 +131,7 @@ val appModule = module {
     single { ProgressRepository(get(), get(), get(), get(), get(), get()) }
     single { LibraryRepository(get(), get(), get(), get(), get()) }
     single { HiddenSeries(get(), get()) }
-    single { SeriesRepository(get(), get(), get(), get(), get(), get()) }
+    single { SeriesRepository(get(), get(), get(), get(), get(), get(), get()) }
     single { BookRepository(androidContext(), get(), get()) }
     single { ImageCache(androidContext()) }
     single { Caches(androidContext(), get(), get()) }

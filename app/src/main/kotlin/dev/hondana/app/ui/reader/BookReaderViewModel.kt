@@ -216,7 +216,7 @@ class BookReaderViewModel(
     private fun load() = viewModelScope.launch {
         seriesRepository.catchUp(seriesId)
         val series = db.seriesDao().get(seriesId)
-        val chapters = db.chapterDao().forSeries(seriesId)
+        val chapters = db.chapterDao().alongside(seriesId, chapterId)
         val index = chapters.indexOfFirst { it.id == chapterId }
         val chapter = chapters.getOrNull(index)
         if (series == null || chapter == null) {
@@ -489,7 +489,7 @@ class BookReaderViewModel(
     /** Resumen al pasar de la última página: progreso en la serie, tiempo, citas y trackers. */
     private suspend fun showVolumeEnd() {
         endShown = true
-        val chapters = db.chapterDao().forSeries(seriesId)
+        val chapters = db.chapterDao().alongside(seriesId, chapterId)
         val notes = annotations.value.ifEmpty { db.annotationDao().observeForChapter(chapterId).first() }
         val trackers = if (progress.incognito) emptyList() else db.trackLinkDao().forSeries(seriesId).map { link ->
             when (link.tracker) {

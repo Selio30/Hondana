@@ -42,6 +42,24 @@ class MappersTest {
         assertEquals(20, merged.pageCount)
     }
 
+    @Test fun `si en el servidor hay otro archivo y consta sin leer, lo que se leyó era el de antes`() {
+        val day = 24 * 60 * 60_000L
+        val local = chapter(1, read = true, page = 20).copy(uploadedAtEpochMs = 10 * day, readAtEpochMs = 20 * day, bookmarked = true, locator = "x")
+        val replaced = chapter(1).copy(uploadedAtEpochMs = 10 * day, fileSinceEpochMs = 30 * day)
+        val merged = mergeChapter(local, replaced, false)
+        assertEquals(false to 0, merged.isRead to merged.lastPageRead)
+        assertNull(merged.readAtEpochMs)
+        assertNull(merged.locator)
+        assertTrue(merged.bookmarked)
+
+        assertTrue("se leyó con el archivo de ahora", mergeChapter(local, replaced.copy(fileSinceEpochMs = 15 * day), false).isRead)
+        assertTrue("ese archivo ya se había visto", mergeChapter(local.copy(fileSinceEpochMs = 30 * day), replaced, false).isRead)
+        assertTrue("aún no se ha enviado", mergeChapter(local, replaced, hasPendingLocalChange = true).isRead)
+        assertTrue("también leído allí", mergeChapter(local, replaced.copy(isRead = true), false).isRead)
+        assertTrue("Kavita lo ha creado de nuevo y ha perdido lo leído", mergeChapter(local, replaced.copy(remoteId = "otro"), false).isRead)
+        assertTrue("sin fecha no se sabe", mergeChapter(local, replaced.copy(fileSinceEpochMs = null), false).isRead)
+    }
+
     @Test fun `continuar por el capitulo en curso o el primero sin leer`() {
         assertEquals(2L, listOf(chapter(1, read = true), chapter(2, page = 4), chapter(3)).nextToRead()?.id)
         assertEquals(3L, listOf(chapter(1, read = true), chapter(2, read = true), chapter(3)).nextToRead()?.id)

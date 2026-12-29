@@ -20,6 +20,7 @@ import dev.hondana.core.model.PublicationStatus
 import dev.hondana.core.model.ReadingMode
 import dev.hondana.core.model.ReadingStatus
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /** Serie cacheada localmente. La UI observa esta tabla (offline-first). */
@@ -101,6 +102,13 @@ data class ChapterEntity(
     val fetchedAtEpochMs: Long? = null,
     /** Marcador de capítulo (estilo Mihon): permite filtrar o proteger del borrado automático. */
     @ColumnInfo(defaultValue = "0") val bookmarked: Boolean = false,
+    /**
+     * Falso si el servidor ya no lo tiene y solo sigue porque está descargado o tiene citas. Se enseña aparte y no cuenta para nada más: ni para lo
+     * que queda por leer, ni para los servicios de seguimiento.
+     */
+    @ColumnInfo(defaultValue = "1") val onServer: Boolean = true,
+    /** Cuándo llegó al servidor el archivo que tenía la última vez que se miró, si lo dice. */
+    val fileSinceEpochMs: Long? = null,
 )
 
 /** Categoría de la biblioteca, creada por el usuario. */
@@ -228,8 +236,8 @@ abstract class SeriesDao {
     @Query(
         """
         SELECT s.*,
-          (SELECT COUNT(*) FROM chapter c WHERE c.seriesId = s.id AND c.isRead = 0) AS unreadCount,
-          (SELECT COUNT(*) FROM chapter c WHERE c.seriesId = s.id) AS chapterCount,
+          (SELECT COUNT(*) FROM chapter c WHERE c.seriesId = s.id AND c.isRead = 0 AND c.onServer = 1) AS unreadCount,
+          (SELECT COUNT(*) FROM chapter c WHERE c.seriesId = s.id AND c.onServer = 1) AS chapterCount,
           (SELECT COUNT(*) FROM chapter c WHERE c.seriesId = s.id AND c.downloadedPath IS NOT NULL) AS downloadedCount,
           (SELECT MAX(c.fetchedAtEpochMs) FROM chapter c WHERE c.seriesId = s.id) AS latestFetchedAtEpochMs,
           (SELECT GROUP_CONCAT(sc.categoryId) FROM series_category sc WHERE sc.seriesId = s.id) AS categoryIds,
@@ -245,7 +253,7 @@ abstract class SeriesDao {
     @Query(
         """
         SELECT s.*, COUNT(*) AS news FROM chapter c JOIN series s ON s.id = c.seriesId
-        WHERE c.fetchedAtEpochMs IS NOT NULL AND c.isRead = 0 AND s.inLibrary = 1
+        WHERE c.fetchedAtEpochMs IS NOT NULL AND c.isRead = 0 AND c.onServer = 1 AND s.inLibrary = 1
         GROUP BY s.id ORDER BY MAX(c.fetchedAtEpochMs) DESC
         """,
     )
@@ -259,7 +267,7 @@ abstract class SeriesDao {
         """
         SELECT * FROM series s WHERE lastReadAtEpochMs IS NOT NULL AND inLibrary = 1
         AND (NOT EXISTS (SELECT 1 FROM chapter WHERE seriesId = s.id)
-            OR EXISTS (SELECT 1 FROM chapter WHERE seriesId = s.id AND isRead = 0)
+            OR EXISTS (SELECT 1 FROM chapter WHERE seriesId = s.id AND isRead = 0 AND onServer = 1)
             AND EXISTS (SELECT 1 FROM chapter WHERE seriesId = s.id AND (isRead = 1 OR lastPageRead > 0 OR readAtEpochMs IS NOT NULL)))
         ORDER BY lastReadAtEpochMs DESC
         """,
@@ -411,16 +419,30 @@ abstract class SeriesDao {
 
 @Dao
 abstract class ChapterDao {
-    /** Capítulos de una serie en orden de lectura (ver [ReadingOrder]). */
+    /** Capítulos de una serie en orden de lectura (ver [ReadingOrder]). Los que el servidor ya no tiene van aparte: [observeLeftovers]. */
     fun observeForSeries(seriesId: Long): Flow<List<ChapterEntity>> = observeUnsorted(seriesId).map(ReadingOrder::sort)
 
     suspend fun forSeries(seriesId: Long): List<ChapterEntity> = ReadingOrder.sort(unsorted(seriesId))
 
-    @Query("SELECT * FROM chapter WHERE seriesId = :seriesId")
+    @Query("SELECT * FROM chapter WHERE seriesId = :seriesId AND onServer = 1")
     abstract fun observeUnsorted(seriesId: Long): Flow<List<ChapterEntity>>
 
-    @Query("SELECT * FROM chapter WHERE seriesId = :seriesId")
+    @Query("SELECT * FROM chapter WHERE seriesId = :seriesId AND onServer = 1")
     abstract suspend fun unsorted(seriesId: Long): List<ChapterEntity>
+
+    /** Lo que el servidor ya no tiene y sigue descargado o tiene citas, en orden de lectura. */
+    fun observeLeftovers(seriesId: Long): Flow<List<ChapterEntity>> = observeUnsortedLeftovers(seriesId).map(ReadingOrder::sort)
+
+    @Query("SELECT * FROM chapter WHERE seriesId = :seriesId AND onServer = 0 AND (downloadedPath IS NOT NULL OR id IN (SELECT chapterId FROM annotation))")
+    protected abstract fun observeUnsortedLeftovers(seriesId: Long): Flow<List<ChapterEntity>>
+
+    /** Los capítulos entre los que se pasa al leer [chapterId]: los de la serie o, si es de los que el servidor ya no tiene, los demás así. */
+    suspend fun alongside(seriesId: Long, chapterId: Long): List<ChapterEntity> =
+        forSeries(seriesId).takeIf { all -> all.any { it.id == chapterId } } ?: observeLeftovers(seriesId).first()
+
+    /** Todo lo que hay guardado de una serie, también lo que el servidor ya no tiene. */
+    @Query("SELECT * FROM chapter WHERE seriesId = :seriesId")
+    abstract suspend fun everything(seriesId: Long): List<ChapterEntity>
 
     @Query("SELECT * FROM chapter WHERE id = :id")
     abstract suspend fun get(id: Long): ChapterEntity?
@@ -479,7 +501,7 @@ abstract class ChapterDao {
         """
         SELECT c.*, s.title AS seriesTitle, COALESCE(s.customCover, s.volumeCover, s.coverUrl) AS seriesCover, s.kind AS seriesKind
         FROM chapter c JOIN series s ON s.id = c.seriesId
-        WHERE c.fetchedAtEpochMs IS NOT NULL AND s.inLibrary = 1
+        WHERE c.fetchedAtEpochMs IS NOT NULL AND c.onServer = 1 AND s.inLibrary = 1
         ORDER BY c.fetchedAtEpochMs DESC, c.number DESC LIMIT :limit
         """,
     )
@@ -538,7 +560,7 @@ abstract class ChapterDao {
         remote: List<ChapterEntity>,
         merge: (local: ChapterEntity, remote: ChapterEntity) -> ChapterEntity,
     ) {
-        val existing = forSeries(seriesId).associateBy { it.remoteId }
+        val existing = everything(seriesId).associateBy { it.remoteId }
         val remoteIds = remote.mapTo(HashSet()) { it.remoteId }
         val recreated = recreated(existing.values.filter { it.remoteId !in remoteIds }, remote.filter { it.remoteId !in existing })
         val toInsert = mutableListOf<ChapterEntity>()
@@ -553,13 +575,18 @@ abstract class ChapterDao {
                 toUpdate += merge(local, r).copy(fetchedAtEpochMs = local.fetchedAtEpochMs)
             }
         }
-        // Lo que el servidor ha quitado se quita, menos lo que sigue en el móvil y lo que tiene citas o marcadores: no se podrían recuperar.
-        val kept = recreated.values.mapTo(HashSet()) { it.id } + withAnnotations(seriesId)
-        val gone = existing.values.filter { it.remoteId !in remoteIds && it.downloadedPath == null && it.id !in kept }.map { it.id }
-        if (gone.isNotEmpty()) deleteAll(gone)
+        // Lo que el servidor ha quitado se quita. Lo que sigue en el móvil y lo que tiene citas o marcadores no se podría recuperar: se aparta.
+        val same = recreated.values.mapTo(HashSet()) { it.id }
+        val annotated = withAnnotations(seriesId).toHashSet()
+        val (kept, gone) = existing.values.filter { it.remoteId !in remoteIds && it.id !in same }.partition { it.downloadedPath != null || it.id in annotated }
+        if (gone.isNotEmpty()) deleteAll(gone.map { it.id })
+        if (kept.any { it.onServer }) setGone(kept.map { it.id })
         if (toInsert.isNotEmpty()) insertAll(toInsert)
         if (toUpdate.isNotEmpty()) updateAll(toUpdate)
     }
+
+    @Query("UPDATE chapter SET onServer = 0 WHERE id IN (:ids)")
+    protected abstract suspend fun setGone(ids: List<Long>)
 
     @Query("SELECT DISTINCT a.chapterId FROM annotation a JOIN chapter c ON c.id = a.chapterId WHERE c.seriesId = :seriesId")
     protected abstract suspend fun withAnnotations(seriesId: Long): List<Long>
@@ -825,7 +852,7 @@ abstract class ReadingLogDao {
         CategoryEntity::class, SeriesCategoryEntity::class, AnnotationEntity::class, ReadingLogEntity::class,
         DownloadQueueEntity::class, RegistryQueueEntity::class, SeriesVolumesEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
     autoMigrations = [
         // v2: título y totales de la entrada del tracker, para mostrarlos sin conexión.
@@ -844,6 +871,8 @@ abstract class ReadingLogDao {
         AutoMigration(from = 7, to = 8),
         // v9: los tomos de las series que van por capítulos, y si ya se ha cogido lo que dice cada servicio.
         AutoMigration(from = 8, to = 9),
+        // v10: lo que el servidor ya no tiene y sigue en el móvil, aparte de lo demás, y desde cuándo tiene cada archivo.
+        AutoMigration(from = 9, to = 10),
     ],
 )
 abstract class HondanaDatabase : RoomDatabase() {

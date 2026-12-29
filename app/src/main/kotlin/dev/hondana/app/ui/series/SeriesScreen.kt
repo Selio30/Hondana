@@ -84,6 +84,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -149,6 +150,7 @@ fun SeriesScreen(
     var editingNotes by rememberSaveable { mutableStateOf(false) }
     var editingMeta by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
+    var deletingLeftovers by remember { mutableStateOf(false) }
     var selectedChapterIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val selecting = selectedChapterIds.isNotEmpty()
 
@@ -190,6 +192,12 @@ fun SeriesScreen(
                 onSetDefault = vm::setChapterPrefsAsDefault,
                 onReset = vm::resetChapterPrefs,
                 onDismiss = { filteringChapters = false },
+            )
+        }
+        if (deletingLeftovers) {
+            ConfirmDialog(
+                stringResource(R.string.borrar_los_que_no_estan_en_el_servidor), stringResource(R.string.borrar_los_que_no_estan_en_el_servidor_detalle), stringResource(R.string.borrar),
+                onConfirm = { vm.deleteLeftovers() }, onDismiss = { deletingLeftovers = false },
             )
         }
         if (removing && series != null) {
@@ -236,6 +244,8 @@ fun SeriesScreen(
         var toggled by rememberSaveable(filtered) { mutableStateOf(emptyMap<Int, Boolean>()) }
         val rows = remember(state.groups, toggled, filtered, openFirst) { state.groups.rows { toggled[it.volume] ?: (filtered || it.volume == openFirst) } }
         val tomes = remember(state.groups) { state.groups.mapNotNull { it.tome } }
+        // Al buscar o elegir capítulos no pintan nada: ni salen en la búsqueda ni se les puede hacer lo que a los demás.
+        val leftovers = if (selecting || state.chapterQuery.isNotBlank()) emptyList() else state.leftovers
         val started = state.chapters.any { it.isRead || it.lastPageRead > 0 || it.fractionRead() > 0f }
         val pastHeader by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
         val headerScrolled by remember {
@@ -654,14 +664,48 @@ fun SeriesScreen(
                             onDeleteDownload = { vm.deleteDownload(ch) },
                         )
                     }
+                    if (leftovers.isNotEmpty()) {
+                        item {
+                            Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp, top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    stringResource(R.string.ya_no_estan_en_el_servidor),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                // Los que solo siguen por sus citas no ocupan nada, y borrarlos sería perderlas.
+                                if (leftovers.any { it.downloadedPath != null }) TextButton(onClick = { deletingLeftovers = true }) { Text(stringResource(R.string.borrar)) }
+                            }
+                        }
+                        itemsIndexed(leftovers, key = { _, ch -> ch.id }) { i, ch ->
+                            ChapterRow(
+                                modifier = Modifier.groupedRow(i, leftovers.size),
+                                chapter = ch,
+                                isNext = false,
+                                display = state.chapterPrefs.display,
+                                download = null,
+                                selected = false,
+                                swipeStart = SwipeAction.OFF,
+                                swipeEnd = SwipeAction.OFF,
+                                onOpen = { onRead(ch.id, false) },
+                                onLongClick = {},
+                                onToggleRead = { vm.toggleRead(ch) },
+                                onToggleBookmark = {},
+                                onDownload = {},
+                                onCancelDownload = {},
+                                onDeleteDownload = { vm.deleteDownload(ch) },
+                            )
+                        }
+                    }
                     item { Spacer(Modifier.height(padding.calculateBottomPadding() + 88.dp)) }
                 }
-                // Los capítulos van al final de la lista, antes del último hueco.
+                // Los capítulos van al final de la lista, antes de los que ya no están en el servidor y del último hueco.
+                val after = if (leftovers.isEmpty()) 1 else leftovers.size + 2
                 val resources = LocalResources.current
                 FastScroller(
                     list = remember(listState) { listState.position() },
                     label = { i ->
-                        val row = rows.getOrNull(i - (listState.layoutInfo.totalItemsCount - rows.size - 1)) ?: rows.firstOrNull()
+                        val row = rows.getOrNull((i - (listState.layoutInfo.totalItemsCount - rows.size - after)).coerceIn(0, maxOf(rows.lastIndex, 0)))
                         row?.chapter?.label(resources, byNumber = state.chapterPrefs.display == ChapterDisplay.NUMBER) ?: row?.group?.tome?.let { tomeName(it.volume, resources) }
                     },
                     modifier = Modifier.padding(top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 96.dp),

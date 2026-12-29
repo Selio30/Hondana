@@ -70,7 +70,7 @@ class MigrationTest {
             assertEquals("Frieren", series.title)
             assertTrue(series.inLibrary)
             assertEquals(1000L, series.lastReadAtEpochMs)
-            // Columnas añadidas en v3/v4/v5/v7/v8/v9 con sus valores por defecto.
+            // Columnas añadidas en v3/v4/v5/v7/v8/v9/v10 con sus valores por defecto.
             assertNull(series.revision)
             assertEquals(0, series.score)
             assertNull(series.startedOn)
@@ -85,6 +85,8 @@ class MigrationTest {
             assertEquals(12, chapter.lastPageRead)
             assertFalse(chapter.bookmarked)
             assertNull(chapter.fetchedAtEpochMs)
+            assertTrue(chapter.onServer)
+            assertNull(chapter.fileSinceEpochMs)
 
             assertEquals(9 to false, db.trackLinkDao().get(1, "mal")!!.run { score to adopted })
             assertNull(db.seriesVolumesDao().get(1))
@@ -96,7 +98,7 @@ class MigrationTest {
     @Test
     fun `cada esquema exportado valida contra el siguiente`() {
         helper.createDatabase(1).close()
-        listOf(2, 3, 4, 5, 6, 7, 8, 9).forEach { version ->
+        listOf(2, 3, 4, 5, 6, 7, 8, 9, 10).forEach { version ->
             helper.runMigrationsAndValidate(version).close()
         }
     }
