@@ -97,6 +97,85 @@ class OwnTrackingTest {
         assertEquals(ReadingStatus.COMPLETED to today, now(s).run { readingStatus to finishedOn })
     }
 
+    /** Marcar toda la serie como leída, como desde su menú. */
+    private fun markAll(s: SeriesEntity) = app.run { app.get<SeriesRepository>().setRead(app.db.chapterDao().forSeries(s.id).filter { !it.isRead }, true) }
+
+    private fun link(s: SeriesEntity, total: Int?, chapters: Int = 0) {
+        app.mal.loggedIn = true
+        app.mal.list(7, chapters = chapters, total = total)
+        app.run { app.get<TrackRepository>().link("mal", s.id, 7) }
+    }
+
+    @Test fun `Kavita no sabe que la obra ha terminado, pero un servicio dice de cuántos capítulos es`() {
+        val s = series()
+        app.kavita.series.getValue(1).publication = 0
+        app.run { app.get<SeriesRepository>().refresh(s.id) }
+        assertEquals("es lo que pone cuando no lo sabe", PublicationStatus.ONGOING, now(s).status)
+        link(s, total = 3)
+        markAll(s)
+        assertEquals(ReadingStatus.COMPLETED to null, now(s).run { readingStatus to finishedOn })
+    }
+
+    @Test fun `una obra acabada que en el servidor no está entera no se completa sola`() {
+        val s = series()
+        app.kavita.series.getValue(1).publication = 4
+        app.run { app.get<SeriesRepository>().refresh(s.id) }
+        markAll(s)
+        assertEquals(PublicationStatus.ENDED to ReadingStatus.READING, now(s).run { status to readingStatus })
+        app.kavita.series.getValue(1).publication = 2 // ya han llegado los que faltaban
+        app.run { app.get<SeriesRepository>().refresh(s.id) }
+        assertEquals(ReadingStatus.COMPLETED, now(s).readingStatus)
+    }
+
+    @Test fun `si el servicio tampoco lo dice, sigue abierta`() {
+        val s = series()
+        link(s, total = null)
+        markAll(s)
+        assertEquals(ReadingStatus.READING, now(s).readingStatus)
+    }
+
+    @Test fun `los extras que cuenta un servicio no dejan la serie sin terminar, ni allí tampoco`() {
+        // Demon Slayer: acaba en el 205 y AniList dice que son 207; aquí están los enteros y varios sueltos.
+        val numbers = (1..20).map { it.toFloat() } + listOf(4.5f, 11.5f, 20.5f)
+        val s = app.add(FakeKavita.Series(1, "Kimetsu", numbers.mapIndexed { i, n -> FakeKavita.Chapter(i + 1, number = n, title = "Capítulo $n") })).single()
+        link(s, total = 22)
+        markAll(s)
+        assertEquals(ReadingStatus.COMPLETED, now(s).readingStatus)
+        app.run { app.get<TrackRepository>().sync("mal", s.id) }
+        assertEquals(dev.hondana.tracker.api.TrackStatus.COMPLETED to 22, app.mal.entries.getValue(7).run { status to chaptersRead })
+    }
+
+    @Test fun `un servicio cuenta uno de más, y el servidor dice que están todos`() {
+        // Sword Art Online: Aincrad, que tiene 11 y AniList dice 12.
+        val s = series(chapters = 11)
+        link(s, total = 12)
+        markAll(s)
+        assertEquals("podría faltar el último", ReadingStatus.READING, now(s).readingStatus)
+        app.kavita.series.getValue(1).publication = 2
+        app.run { app.get<SeriesRepository>().refresh(s.id) }
+        assertEquals(ReadingStatus.COMPLETED, now(s).readingStatus)
+    }
+
+    @Test fun `con todos los capítulos en partes no se da por terminada antes de tiempo`() {
+        val s = app.add(FakeKavita.Series(1, "Por partes", (0..9).map { FakeKavita.Chapter(it + 1, number = 1 + it / 2 + 0.1f + it % 2 * 0.1f, title = "Parte $it") })).single()
+        link(s, total = 8)
+        markAll(s)
+        assertEquals("son diez partes, pero llegan al 5 de 8", ReadingStatus.READING, now(s).readingStatus)
+    }
+
+    @Test fun `si se sabe después que ha terminado, la que ya estaba leída entera se completa`() {
+        val s = series()
+        markAll(s)
+        assertEquals(ReadingStatus.READING, now(s).readingStatus)
+        app.kavita.series.getValue(1).publication = 2
+        app.run { app.get<SeriesRepository>().refresh(s.id) }
+        assertEquals(ReadingStatus.COMPLETED to null, now(s).run { readingStatus to finishedOn })
+
+        app.run { own.setStatus(listOf(s.id), ReadingStatus.READING) }
+        app.run { app.get<SeriesRepository>().refresh(s.id) }
+        assertEquals("se está releyendo: ya se sabía", ReadingStatus.READING, now(s).readingStatus)
+    }
+
     @Test fun `si ya se terminó en un servicio, lo que llegue no la reabre`() {
         val s = series(read = 3)
         app.mal.loggedIn = true

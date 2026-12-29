@@ -164,7 +164,8 @@ class MangaUpdatesTrackerTest {
         val e = tracker.getEntry(ID)!!
         assertEquals(TrackStatus.READING, e.advancedBy(402, 0, "2026-12-27")!!.status)
         assertEquals(TrackStatus.COMPLETED, e.advancedBy(402, 0, "2026-12-27", ended = true)!!.status)
-        assertEquals("si lo dice el servicio, manda él", TrackStatus.READING, e.copy(totalChapters = 404).advancedBy(402, 0, "2026-12-27", ended = true)!!.status)
+        assertEquals("los dos de más son extras", TrackStatus.COMPLETED to 404, e.copy(totalChapters = 404).advancedBy(402, 0, "2026-12-27", ended = true)!!.run { status to chaptersRead })
+        assertEquals("si dice muchos más, manda él", TrackStatus.READING, e.copy(totalChapters = 600).advancedBy(402, 0, "2026-12-27", ended = true)!!.status)
     }
 
     @Test fun `completada antes de tiempo, vuelve a leyendo al leer uno de después`() = runTest {

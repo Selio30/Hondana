@@ -152,7 +152,7 @@ class SeriesRepository(
                 mergeChapter(local, remote, hasPendingLocalChange = local.id in pending)
             }
             downloads?.replaceOutdated(seriesId, before)
-            own?.refreshed(seriesId, before)
+            own?.refreshed(series, before)
             // Al final: si se corta antes, la próxima vez hay que volver a pedir los capítulos.
             db.seriesDao().setRevision(seriesId, detail.revision)
         }

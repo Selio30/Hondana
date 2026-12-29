@@ -60,7 +60,8 @@ private val TrackEntry.unread
  *
  * [linking]: se acaba de vincular, así que lo leído puede ser de hace años. No se sabe cuándo se empezó ni cuándo se acabó: mejor sin
  * fecha que con la de hoy.
- * [ended]: la obra ha terminado y está leída entera. Solo cuenta si el servicio no dice de cuántos capítulos es.
+ * [ended]: la obra ha terminado y está leída entera. Si el servicio dice unos pocos capítulos más, es que cuenta los extras: se apuntan
+ * todos, que es como él la da por completada. Si dice muchos más, manda él.
  *
  * Por tomos solo se completa con los leídos aquí ([volumesRead]): MangaUpdates apunta uno en cuanto se avanza de capítulo.
  *
@@ -69,7 +70,8 @@ private val TrackEntry.unread
  */
 fun TrackEntry.advancedBy(chaptersRead: Int, volumesRead: Int, today: String, linking: Boolean = false, ended: Boolean = false): TrackEntry? {
     if (rereading) return null
-    val newChapters = maxOf(this.chaptersRead, chaptersRead)
+    val withExtras = totalChapters?.takeIf { ended && nearly(maxOf(this.chaptersRead, chaptersRead), it) }
+    val newChapters = maxOf(this.chaptersRead, chaptersRead, withExtras ?: 0)
     val newVolumes = maxOf(this.volumesRead, volumesRead)
     if (newChapters == this.chaptersRead && newVolumes == this.volumesRead) return null
     val undated = linking && (newChapters > 1 || newVolumes > 1)
@@ -94,6 +96,11 @@ fun TrackEntry.advancedBy(chaptersRead: Int, volumesRead: Int, today: String, li
         finishDate = if (newStatus == TrackStatus.COMPLETED) finishDate ?: today.takeUnless { undated } else finishDate.takeUnless { resumed },
     )
 }
+
+/** ¿Es [last] casi el final de una obra de [total] capítulos? */
+fun nearly(last: Int, total: Int): Boolean = last >= total * NEARLY_ALL
+
+private const val NEARLY_ALL = 0.9
 
 /** La entrada con otro estado, elegido a mano. Solo se le pone la fecha de hoy si de verdad empieza o termina ahora. */
 fun TrackEntry.with(status: TrackStatus, today: String): TrackEntry = copy(

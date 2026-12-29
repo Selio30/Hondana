@@ -42,6 +42,15 @@ class MalTrackerTest {
         assertNull(e.finishDate)
     }
 
+    @Test fun `si la obra está leída entera, los extras que cuenta de más se dan por leídos`() {
+        fun ended(total: Int?, read: Int) = base.copy(totalChapters = total, totalVolumes = null).advancedBy(chaptersRead = read, volumesRead = 0, today = "2026-12-29", ended = true)!!
+        assertEquals(TrackStatus.COMPLETED to 207, ended(total = 207, read = 206).run { status to chaptersRead })
+        assertEquals(TrackStatus.COMPLETED to 206, ended(total = null, read = 206).run { status to chaptersRead })
+        assertEquals("dice muchos más: manda él", TrackStatus.READING to 100, ended(total = 200, read = 100).run { status to chaptersRead })
+        val following = base.copy(totalChapters = 207, totalVolumes = null).advancedBy(chaptersRead = 206, volumesRead = 0, today = "2026-12-29")!!
+        assertEquals("aún se está leyendo", TrackStatus.READING to 206, following.run { status to chaptersRead })
+    }
+
     @Test fun `llegar al final marca completed`() {
         val e = base.advancedBy(chaptersRead = 50, volumesRead = 5, today = "2026-12-21")!!
         assertEquals(TrackStatus.COMPLETED, e.status)

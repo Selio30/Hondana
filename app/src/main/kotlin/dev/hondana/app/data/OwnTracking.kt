@@ -7,6 +7,7 @@ import dev.hondana.core.database.TrackLinkEntity
 import dev.hondana.core.model.PublicationStatus
 import dev.hondana.core.model.ReadingStatus
 import dev.hondana.tracker.api.TrackStatus
+import dev.hondana.tracker.api.nearly
 import java.time.LocalDate
 
 /**
@@ -45,15 +46,26 @@ class OwnTracking(
     }
 
     /**
-     * La serie se ha actualizado con lo que dice el servidor. [before]: los capítulos que había. El registro guarda cuántos son y por dónde
-     * va cada uno de los empezados: si algo de eso ha cambiado, se le dice sin esperar a que se lea el siguiente.
+     * La serie se ha actualizado con lo que dice el servidor. [was] y [before]: cómo estaba y los capítulos que había. El registro guarda
+     * cuántos son y por dónde va cada uno de los empezados: si algo de eso ha cambiado, se le dice sin esperar a que se lea el siguiente.
      */
-    suspend fun refreshed(seriesId: Long, before: List<ChapterEntity>) {
+    suspend fun refreshed(was: SeriesEntity, before: List<ChapterEntity>) {
+        val seriesId = was.id
         arrived(seriesId, before)
+        ended(was, before)
         fun started(chapters: List<ChapterEntity>) = chapters.filter { it.isRead || it.lastPageRead > 0 }.associate { it.remoteId to (it.isRead to it.lastPageRead) }
         val now = db.chapterDao().unsorted(seriesId)
         val (was, isNow) = started(before) to started(now)
         if (was != isNow || now.size != before.size && isNow.isNotEmpty()) changed(listOf(seriesId))
+    }
+
+    /** El servidor dice ahora que la obra ha terminado, y aquí ya estaba leída entera. Si se sabía antes, manda lo que se haya elegido. */
+    private suspend fun ended(was: SeriesEntity, before: List<ChapterEntity>) {
+        val series = db.seriesDao().get(was.id) ?: return
+        val links = db.trackLinkDao().forSeries(was.id)
+        if (series.readingStatus != ReadingStatus.READING || isFinished(was, before, links) || !isFinished(series, db.chapterDao().unsorted(was.id), links)) return
+        db.seriesDao().edit(was.id) { if (it.readingStatus == ReadingStatus.READING) it.copy(readingStatus = ReadingStatus.COMPLETED) else it }
+        changed(listOf(was.id))
     }
 
     suspend fun setStatus(seriesIds: List<Long>, status: ReadingStatus?) {
@@ -96,20 +108,29 @@ class OwnTracking(
     companion object {
         /**
          * La obra ha terminado y no falta nada por leer. Estar al día de una que sigue saliendo no cuenta, ni de una de la que aún faltan
-         * capítulos en la biblioteca, si algún servicio ([links]) dice cuántos son.
+         * capítulos en la biblioteca. Que ha terminado y cuántos son lo dicen el servidor y los servicios ([links]).
          */
-        fun isFinished(series: SeriesEntity, chapters: List<ChapterEntity>, links: List<TrackLinkEntity>): Boolean =
-            chapters.isNotEmpty() && chapters.all { it.isRead } &&
-                // De un archivo del móvil nadie dice si la obra sigue: lo que hay es lo que hay.
-                (series.status == PublicationStatus.COMPLETED || series.status == PublicationStatus.CANCELLED || series.sourceId == LocalLibrary.SOURCE_ID) &&
-                !incomplete(chapters, links)
-
-        /** Con llegar al total del que menos diga basta: es cuando ese servicio la da por completada. */
-        private fun incomplete(chapters: List<ChapterEntity>, links: List<TrackLinkEntity>): Boolean {
+        fun isFinished(series: SeriesEntity, chapters: List<ChapterEntity>, links: List<TrackLinkEntity>): Boolean {
+            if (chapters.isEmpty() || chapters.any { !it.isRead }) return false
             val volumes = TrackProgress.byVolumes(chapters)
-            val total = links.mapNotNull { it.total(volumes) }.minOrNull() ?: return false
-            return TrackProgress.last(chapters) in 1 until total
+            // El del servicio que menos diga: con llegar a él ya la da por completada.
+            val total = links.mapNotNull { it.total(volumes) }.minOrNull()
+            // Kavita da por abierta la obra de la que no sabe nada, y los servicios no dicen de cuántos capítulos es hasta que acaba. De un
+            // archivo del móvil nadie dice si sigue: lo que hay es lo que hay.
+            val ended = series.status == PublicationStatus.COMPLETED || series.status == PublicationStatus.CANCELLED || series.sourceId == LocalLibrary.SOURCE_ID || total != null
+            return ended && !(total != null && incomplete(chapters, total, allHere = series.status == PublicationStatus.COMPLETED))
         }
+
+        /**
+         * ¿Faltan capítulos de los [total] que dice un servicio? Los hay que cuentan también los extras (207 en Demon Slayer, que acaba en el
+         * 205): si se llega casi al final, vale con tener tantos, sueltos incluidos, o con que el servidor diga que están todos ([allHere]).
+         */
+        private fun incomplete(chapters: List<ChapterEntity>, total: Int, allHere: Boolean): Boolean {
+            val last = TrackProgress.last(chapters)
+            return last in 1 until total && !(chapters.size >= total && nearly(last, total)) && !(allHere && total - last <= maxOf(1, total * EXTRAS_PERCENT / 100))
+        }
+
+        private const val EXTRAS_PERCENT = 3
 
         private fun TrackLinkEntity.total(volumes: Boolean): Int? = (if (volumes) totalVolumes else totalChapters)?.takeIf { it > 0 }
 
@@ -127,9 +148,9 @@ class OwnTracking(
             val finished = isFinished(series, chapters, links)
             return series.copy(
                 readingStatus = when {
-                    finished -> ReadingStatus.COMPLETED
                     // Ya la da por completada un servicio: «Leyendo» mandaría sobre él, y volvería a salir en la biblioteca.
                     series.readingStatus == null && links.any { it.status == TrackStatus.COMPLETED.name } -> null
+                    finished -> ReadingStatus.COMPLETED
                     fresh || series.readingStatus == ReadingStatus.ON_HOLD -> ReadingStatus.READING
                     else -> series.readingStatus
                 },

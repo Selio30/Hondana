@@ -155,8 +155,9 @@ class KavitaSource(
             status = when (meta.publicationStatus) {
                 0 -> PublicationStatus.ONGOING
                 1 -> PublicationStatus.HIATUS
-                2, 4 -> PublicationStatus.COMPLETED
+                2 -> PublicationStatus.COMPLETED
                 3 -> PublicationStatus.CANCELLED
+                4 -> PublicationStatus.ENDED
                 else -> PublicationStatus.UNKNOWN
             },
             externalLinks = meta.webLinks?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),

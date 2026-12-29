@@ -52,6 +52,9 @@ class FakeKavita : Interceptor {
 
     class Series(val id: Int, val name: String, chapters: List<Chapter> = emptyList(), val novel: Boolean = false, val ageRating: Int = 0, val genres: List<String> = emptyList(), val summary: String? = null) {
         val chapters = CopyOnWriteArrayList(chapters)
+
+        /** Cómo va la obra según Kavita: 0, abierta, que es también lo que pone cuando no lo sabe; 2, terminada; 4, terminada y le faltan. */
+        @Volatile var publication: Int? = null
         val remoteId get() = "${library()}/$id"
         fun library() = if (novel) 2 else 1
     }
@@ -167,6 +170,7 @@ class FakeKavita : Interceptor {
 
     private fun metadata(s: Series) = buildJsonObject {
         put("ageRating", s.ageRating)
+        s.publication?.let { put("publicationStatus", it) }
         s.summary?.let { put("summary", it) }
         putJsonArray("genres") { s.genres.forEach { addJsonObject { put("title", it) } } }
     }.toString().toResponseBody(JSON)

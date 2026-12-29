@@ -305,7 +305,7 @@ internal fun DownloadButton(
 
 internal fun PublicationStatus.label() = when (this) {
     PublicationStatus.ONGOING -> "En publicación"
-    PublicationStatus.COMPLETED -> "Finalizada"
+    PublicationStatus.COMPLETED, PublicationStatus.ENDED -> "Finalizada"
     PublicationStatus.HIATUS -> "En pausa"
     PublicationStatus.CANCELLED -> "Cancelada"
     PublicationStatus.UNKNOWN -> ""
