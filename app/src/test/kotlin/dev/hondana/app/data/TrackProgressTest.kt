@@ -33,6 +33,14 @@ class TrackProgressTest {
         assertEquals(TrackProgress.Read(chapters = 10, volumes = 0), TrackProgress.from(chapters))
     }
 
+    @Test fun `un extra suelto muy por delante no dice por dónde se va`() {
+        val upTo51 = (1..51).map { ch(it.toFloat(), read = true) }
+        assertEquals(51, TrackProgress.from(upTo51 + ch(113.5f, read = true)).chapters)
+        assertEquals("el siguiente sí", 51, TrackProgress.from(upTo51 + ch(51.5f, read = true)).chapters)
+        assertEquals("un entero siempre", 113, TrackProgress.from(upTo51 + ch(113f, read = true)).chapters)
+        assertEquals("si todo va por partes, la última", 30, TrackProgress.from(listOf(ch(1.1f, read = true), ch(30.2f, read = true))).chapters)
+    }
+
     @Test fun `novela ligera por volumenes cuenta los volumenes terminados`() {
         // Kavita: un EPUB por volumen, con número de capítulo especial.
         val chapters = listOf(
