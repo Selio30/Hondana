@@ -238,7 +238,7 @@ private fun LazyListScope.results(search: FinderSearch.Found, onChoose: (FinderC
 private fun WorkRow(work: FinderWork, onChoose: () -> Unit) = ResultRow(work.cover, work.title, onChoose, completes = work.owned) {
     val colors = MaterialTheme.colorScheme
     Text(work.title, style = MaterialTheme.typography.bodyLarge)
-    val by = listOf(work.author, work.year?.toString().orEmpty()).filter(String::isNotEmpty).joinToString(" · ")
+    val by = listOf(work.year?.toString().orEmpty(), work.author).filter(String::isNotEmpty).joinToString(" · ") // si no cabe, se corta el autor
     for (text in listOf(work.otherTitle, by).filter(String::isNotEmpty)) {
         Text(text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
