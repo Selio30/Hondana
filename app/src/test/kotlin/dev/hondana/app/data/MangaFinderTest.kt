@@ -30,6 +30,8 @@ class MangaFinderTest {
 
     private var sessions = 0
     private var validSession = ""
+    /** Un servidor de antes no sabe buscar obras: con lo que no conoce, lleva a la página del trabajo. */
+    private var knowsWorks = true
     private var searchPage = NOTHING_SEARCHED
     private var jobPage = NO_JOB
     private val orders = mutableListOf<String>()
@@ -50,7 +52,8 @@ class MangaFinderTest {
                 request.path == "/trabajo" -> MockResponse().setBody(jobPage)
                 else -> {
                     orders += "${request.path} $body"
-                    MockResponse().setResponseCode(303).addHeader("Location", "/trabajo")
+                    val searches = request.path == "/buscar" && knowsWorks || "modo=elegir" in body
+                    MockResponse().setResponseCode(303).addHeader("Location", if (searches) "/candidatos" else "/trabajo")
                 }
             }
         }
@@ -72,9 +75,50 @@ class MangaFinderTest {
         runBlocking { settings.save(ServerSettings()) }
     }
 
-    @Test fun `busca, enseña cómo va y lee los candidatos`() = runBlocking {
+    @Test fun `busca qué obras hay y añade la que se elige`() = runBlocking {
         assertEquals(FinderSearch.None, finder.search())
-        finder.startSearch("Frieren", onlySpain = false)
+        finder.startSearch("  demon   slayer ", onlySpain = false)
+        assertEquals(listOf("/buscar titulo=demon%20slayer"), orders.map { it.replace("+", "%20") })
+
+        searchPage = SEARCHING_WORKS
+        assertEquals(FinderSearch.Running("demon slayer", 5, "AniList pide esperar 9 segundos…", works = true), finder.search())
+
+        searchPage = WORKS
+        val found = finder.search() as FinderSearch.Works
+        assertEquals(
+            listOf(
+                FinderWork(
+                    "al87216", "Kimetsu no Yaiba", "Demon Slayer", "Manga", 2016, "Koyoharu Gotouge", "terminada", 207, adult = false,
+                    ownedAs = "Demon Slayer: Kimetsu no Yaiba", cover = server.url("/portada/al87216").toString(),
+                ),
+                FinderWork("mu9", "Kimetsu & \"compañía\"", type = "Manga", status = "en curso"),
+            ),
+            found.works,
+        )
+        assertEquals(listOf(true, false), found.works.map { it.owned })
+
+        finder.add(found.works.last(), onlySpain = true)
+        assertEquals("/anadir_obra obra=mu9&nombre=Kimetsu+%26+%22compa%C3%B1%C3%ADa%22&solo_espana=1", orders.last())
+        jobPage = JOB_DONE
+        assertEquals(FinderJob.Status.DONE, finder.job()?.status)
+    }
+
+    @Test fun `si no hay ninguna obra dice por qué`() = runBlocking {
+        finder.startSearch("xyz", onlySpain = false)
+        searchPage = NO_WORKS
+        assertEquals(FinderSearch.Works("xyz", emptyList(), "No se conoce ninguna obra que se llame así."), finder.search())
+    }
+
+    @Test fun `un servidor que no busca obras busca en las fuentes`() = runBlocking {
+        knowsWorks = false
+        finder.startSearch("Frieren", onlySpain = true)
+        assertEquals(listOf("/buscar titulo=Frieren&solo_espana=1", "/anadir titulo=Frieren&modo=elegir&solo_espana=1"), orders)
+        searchPage = CANDIDATES
+        assertTrue(finder.search() is FinderSearch.Found)
+    }
+
+    @Test fun `busca en las fuentes, enseña cómo va y lee las fichas`() = runBlocking {
+        finder.searchSources("Frieren", onlySpain = false)
         assertEquals(listOf("/anadir titulo=Frieren&modo=elegir"), orders)
 
         searchPage = SEARCHING
@@ -96,7 +140,7 @@ class MangaFinderTest {
     }
 
     @Test fun `una búsqueda sin resultados no es lo mismo que no haber buscado`() = runBlocking {
-        finder.startSearch("asdf", onlySpain = false)
+        finder.searchSources("asdf", onlySpain = false)
         searchPage = NOTHING_FOUND
         assertEquals(FinderSearch.Found("asdf", emptyList()), finder.search())
     }
@@ -109,7 +153,7 @@ class MangaFinderTest {
     }
 
     @Test fun `añade la ficha elegida y sigue el trabajo`() = runBlocking {
-        finder.startSearch("Frieren", onlySpain = true)
+        finder.searchSources("Frieren", onlySpain = true)
         searchPage = CANDIDATES
         val chosen = (finder.search() as FinderSearch.Found).candidates.last()
         finder.add(chosen, onlySpain = true)
@@ -163,6 +207,26 @@ class MangaFinderTest {
 
         val NOTHING_SEARCHED = page("""<div class="tarjeta">No hay ninguna búsqueda. <a href="/">Volver</a></div>""")
         val NO_JOB = page("""<div class="tarjeta">No hay ningún trabajo todavía. <a href="/">Volver</a></div>""")
+
+        val SEARCHING_WORKS = page(
+            """<section class="tarjeta" data-busqueda="obras"><h1>🔎 Buscando «demon slayer»</h1>
+<div class="estado-t"><span class="giro"></span> <b>Mirando qué obras hay…</b> <span class="chip">5 s</span></div>
+<pre data-final>AniList pide esperar 9 segundos…
+</pre></section>""",
+        )
+
+        val WORKS = page(
+            """<section class="tarjeta" data-busqueda="obras"><h1>🔎 «demon slayer» <span class="cont">2</span></h1>
+<p class="pista">Di cuál es y el programa busca sus capítulos.</p><div class="cands"><div class="cand tienes" data-obra="{&quot;id&quot;: &quot;al87216&quot;, &quot;titulo&quot;: &quot;Kimetsu no Yaiba&quot;, &quot;tipo&quot;: &quot;Manga&quot;, &quot;año&quot;: 2016, &quot;autor&quot;: &quot;Koyoharu Gotouge&quot;, &quot;estado&quot;: &quot;terminada&quot;, &quot;capitulos&quot;: 207, &quot;adultos&quot;: false, &quot;otro&quot;: &quot;Demon Slayer&quot;, &quot;portada&quot;: true, &quot;tienes&quot;: &quot;Demon Slayer: Kimetsu no Yaiba&quot;}"><img class="portada" src="/portada/al87216" loading="lazy" alt=""><div class="info"><div class="fuente">Kimetsu no Yaiba</div><div class="otro">Demon Slayer</div>
+<form method="post" action="/anadir_obra"><input type="hidden" name="obra" value="al87216"><input type="hidden" name="nombre" value="Kimetsu no Yaiba"><button type="submit">Ampliar</button></form></div></div>
+<div class="cand" data-obra="{&quot;id&quot;: &quot;mu9&quot;, &quot;titulo&quot;: &quot;Kimetsu &amp; \&quot;compañía\&quot;&quot;, &quot;tipo&quot;: &quot;Manga&quot;, &quot;año&quot;: null, &quot;autor&quot;: &quot;&quot;, &quot;estado&quot;: &quot;en curso&quot;, &quot;capitulos&quot;: null, &quot;adultos&quot;: false, &quot;otro&quot;: &quot;&quot;, &quot;portada&quot;: false, &quot;tienes&quot;: &quot;&quot;}"><div class="sinportada">📕</div></div></div>
+<form method="post" action="/anadir"><input type="hidden" name="titulo" value="demon slayer"><input type="hidden" name="modo" value="elegir"></form></section>""",
+        )
+
+        val NO_WORKS = page(
+            """<section class="tarjeta" data-busqueda="obras"><h1>🔎 «xyz» <span class="cont">0</span></h1>
+<div class="aviso mal">No se conoce ninguna obra que se llame así.</div></section>""",
+        )
 
         val SEARCHING = page(
             """<section class="tarjeta"><h1>🔎 Buscando «Frieren»</h1>

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.hondana.app.data.FinderCandidate
 import dev.hondana.app.data.FinderJob
 import dev.hondana.app.data.FinderSearch
+import dev.hondana.app.data.FinderWork
 import dev.hondana.app.data.MangaFinder
 import dev.hondana.app.data.userMessage
 import dev.hondana.core.model.runCatchingCancellable
@@ -58,6 +59,10 @@ class FinderViewModel(private val finder: MangaFinder) : ViewModel() {
     )
 
     fun search(title: String, onlySpain: Boolean) = send { finder.startSearch(title, onlySpain) }
+
+    fun searchSources(title: String, onlySpain: Boolean) = send { finder.searchSources(title, onlySpain) }
+
+    fun add(work: FinderWork, onlySpain: Boolean) = send { finder.add(work, onlySpain) }
 
     fun add(candidate: FinderCandidate, onlySpain: Boolean) = send { finder.add(candidate, onlySpain) }
 

@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +62,7 @@ import dev.hondana.app.R
 import dev.hondana.app.data.FinderCandidate
 import dev.hondana.app.data.FinderJob
 import dev.hondana.app.data.FinderSearch
+import dev.hondana.app.data.FinderWork
 import org.koin.compose.viewmodel.koinViewModel
 import dev.hondana.app.ui.FinderRoute
 import androidx.compose.foundation.layout.aspectRatio
@@ -77,6 +79,7 @@ fun FinderScreen(request: FinderRoute, onBack: () -> Unit, onOpenSettings: () ->
     var novel by rememberSaveable { mutableStateOf(request.novel) }
     var onlySpain by rememberSaveable { mutableStateOf(false) }
     var pendingFirstSearch by rememberSaveable { mutableStateOf(request.search && !request.novel && request.title.isNotBlank()) }
+    var chosenWork by remember { mutableStateOf<FinderWork?>(null) }
     var chosen by remember { mutableStateOf<FinderCandidate?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -94,12 +97,7 @@ fun FinderScreen(request: FinderRoute, onBack: () -> Unit, onOpenSettings: () ->
 
     // Al volver con una búsqueda en marcha, el campo recuerda qué se buscaba.
     LaunchedEffect(state.search) {
-        val searched = when (val search = state.search) {
-            is FinderSearch.Running -> search.title
-            is FinderSearch.Found -> search.title
-            FinderSearch.None -> return@LaunchedEffect
-        }
-        if (title.isBlank()) title = searched
+        if (title.isBlank()) title = state.search.title.orEmpty()
     }
 
     val ready = title.isNotBlank() && !state.sending && (novel || !state.searching)
@@ -167,6 +165,11 @@ fun FinderScreen(request: FinderRoute, onBack: () -> Unit, onOpenSettings: () ->
                 when (val search = state.search) {
                     FinderSearch.None -> if (state.job == null) item { Hint(stringResource(R.string.busca_en_las_fuentes_en_espanol)) }
                     is FinderSearch.Running -> item { SearchingCard(search) }
+                    is FinderSearch.Works -> works(
+                        search,
+                        onChoose = { chosenWork = it },
+                        onSearchSources = { vm.searchSources(search.title, onlySpain) },
+                    )
                     is FinderSearch.Found -> results(
                         search,
                         onChoose = { chosen = it },
@@ -177,19 +180,42 @@ fun FinderScreen(request: FinderRoute, onBack: () -> Unit, onOpenSettings: () ->
         }
     }
 
-    chosen?.let { candidate ->
-        AlertDialog(
-            onDismissRequest = { chosen = null },
-            title = { Text(stringResource(R.string.anadir_x_pregunta, candidate.title)) },
-            text = {
-                Text(
-                    if (candidate.owned) stringResource(R.string.ya_la_tienes_se_anade_como_fuente, candidate.source)
-                    else stringResource(R.string.el_servidor_descargara_sus_capitulos, candidate.source),
-                )
-            },
-            confirmButton = { TextButton(onClick = { chosen = null; vm.add(candidate, onlySpain) }) { Text(stringResource(R.string.anadir)) } },
-            dismissButton = { TextButton(onClick = { chosen = null }) { Text(stringResource(R.string.cancelar)) } },
+    chosenWork?.let { work ->
+        ConfirmDialog(
+            work.title,
+            stringResource(if (work.owned) R.string.ya_la_tienes_se_completa else R.string.el_servidor_buscara_sus_capitulos),
+            completes = work.owned,
+            onDismiss = { chosenWork = null },
+            onConfirm = { vm.add(work, onlySpain) },
         )
+    }
+    chosen?.let { candidate ->
+        ConfirmDialog(
+            candidate.title,
+            if (candidate.owned) stringResource(R.string.ya_la_tienes_se_anade_como_fuente, candidate.source)
+            else stringResource(R.string.el_servidor_la_buscara_en_las_demas),
+            onDismiss = { chosen = null },
+            onConfirm = { vm.add(candidate, onlySpain) },
+        )
+    }
+}
+
+/** [completes]: ya está en la biblioteca, y se le buscan más fuentes. */
+@Composable
+private fun ConfirmDialog(title: String, text: String, completes: Boolean = false, onDismiss: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(if (completes) R.string.completar_x_pregunta else R.string.anadir_x_pregunta, title)) },
+    text = { Text(text) },
+    confirmButton = { TextButton(onClick = { onDismiss(); onConfirm() }) { Text(stringResource(if (completes) R.string.completar else R.string.anadir)) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancelar)) } },
+)
+
+/** Las obras que se llaman así. Buscar en las fuentes queda para lo que no esté en los catálogos. */
+private fun LazyListScope.works(search: FinderSearch.Works, onChoose: (FinderWork) -> Unit, onSearchSources: () -> Unit) {
+    if (search.works.isEmpty()) item { Hint(search.problem ?: stringResource(R.string.no_se_conoce_ninguna_obra)) }
+    items(search.works, key = { it.id }) { WorkRow(it, onChoose = { onChoose(it) }) }
+    item {
+        TextButton(onClick = onSearchSources, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.no_esta_buscar_en_las_fuentes)) }
     }
 }
 
@@ -209,26 +235,48 @@ private fun LazyListScope.results(search: FinderSearch.Found, onChoose: (FinderC
 }
 
 @Composable
-private fun CandidateRow(candidate: FinderCandidate, onChoose: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Cover(candidate.cover, candidate.title, Modifier.width(56.dp).aspectRatio(2f / 3f), SMALL_COVER_SHAPE, decorative = true)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(candidate.source, style = MaterialTheme.typography.bodyLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val colors = MaterialTheme.colorScheme
-                if (candidate.fromSpain) Tag(stringResource(R.string.espana), colors.primaryContainer, colors.onPrimaryContainer)
-                else Tag(stringResource(R.string.latinoamerica), colors.surfaceVariant, colors.onSurfaceVariant)
-                Tag(pluralStringResource(R.plurals.capitulos, candidate.chapters, candidate.chapters), colors.surfaceVariant, colors.onSurfaceVariant)
-                if (candidate.owned) Tag(stringResource(R.string.ya_la_tienes), colors.secondaryContainer, colors.onSecondaryContainer)
-            }
+private fun WorkRow(work: FinderWork, onChoose: () -> Unit) = ResultRow(work.cover, work.title, onChoose, completes = work.owned) {
+    val colors = MaterialTheme.colorScheme
+    Text(work.title, style = MaterialTheme.typography.bodyLarge)
+    val by = listOf(work.author, work.year?.toString().orEmpty()).filter(String::isNotEmpty).joinToString(" · ")
+    for (text in listOf(work.otherTitle, by).filter(String::isNotEmpty)) {
+        Text(text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    Tags {
+        if (work.owned) Tag(stringResource(R.string.ya_la_tienes), colors.secondaryContainer, colors.onSecondaryContainer)
+        val chapters = work.chapters?.let { if (work.finished) pluralStringResource(R.plurals.capitulos, it, it) else stringResource(R.string.va_por_el_x, it) }
+        for (text in listOfNotNull(work.type, work.status.replaceFirstChar(Char::uppercase), chapters, "+18".takeIf { work.adult })) {
+            if (text.isNotEmpty()) Tag(text, colors.surfaceVariant, colors.onSurfaceVariant)
         }
-        FilledTonalButton(onClick = onChoose) { Text(stringResource(R.string.anadir)) }
     }
 }
+
+@Composable
+private fun CandidateRow(candidate: FinderCandidate, onChoose: () -> Unit) = ResultRow(candidate.cover, candidate.title, onChoose) {
+    val colors = MaterialTheme.colorScheme
+    Text(candidate.source, style = MaterialTheme.typography.bodyLarge)
+    Tags {
+        if (candidate.fromSpain) Tag(stringResource(R.string.espana), colors.primaryContainer, colors.onPrimaryContainer)
+        else Tag(stringResource(R.string.latinoamerica), colors.surfaceVariant, colors.onSurfaceVariant)
+        Tag(pluralStringResource(R.plurals.capitulos, candidate.chapters, candidate.chapters), colors.surfaceVariant, colors.onSurfaceVariant)
+        if (candidate.owned) Tag(stringResource(R.string.ya_la_tienes), colors.secondaryContainer, colors.onSecondaryContainer)
+    }
+}
+
+@Composable
+private fun ResultRow(cover: String?, title: String, onChoose: () -> Unit, completes: Boolean = false, about: @Composable () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
+) {
+    Cover(cover, title, Modifier.width(56.dp).aspectRatio(2f / 3f), SMALL_COVER_SHAPE, decorative = true)
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) { about() }
+    FilledTonalButton(onClick = onChoose) { Text(stringResource(if (completes) R.string.completar else R.string.anadir)) }
+}
+
+@Composable
+private fun Tags(content: @Composable () -> Unit) =
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
 
 @Composable
 private fun Tag(text: String, background: Color, content: Color) = Text(
@@ -243,7 +291,7 @@ private fun SearchingCard(search: FinderSearch.Running) = Card(Modifier.fillMaxW
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.buscando_x_y_segundos, search.title, search.seconds), style = MaterialTheme.typography.titleSmall)
         LinearProgressIndicator(Modifier.fillMaxWidth())
-        Hint(stringResource(R.string.suele_tardar_entre_20_y_70_segundos))
+        if (!search.works) Hint(stringResource(R.string.suele_tardar_entre_20_y_70_segundos))
         if (search.step.isNotBlank()) Hint(search.step)
     }
 }
