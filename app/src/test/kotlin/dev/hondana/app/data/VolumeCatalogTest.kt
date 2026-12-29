@@ -47,6 +47,7 @@ class VolumeCatalogTest {
                 return MockResponse().setBody(
                     when (url.encodedPath) {
                         "/manga" -> """{"data":[{"id":"otra","attributes":{"links":{"al":"1"}}},$others$work]}"""
+                        "/manga/obra" -> """{"data":$work}"""
                         "/manga/obra/aggregate", "/manga/color/aggregate" -> """{"volumes":$volumes}"""
                         "/manga/obra/feed" -> """{"data":[${uploads.joinToString { (language, chapter, day) -> """{"attributes":{"translatedLanguage":"$language","chapter":"$chapter","createdAt":"${day}T10:00:00+00:00"}}""" }}]}"""
                         "/cover" -> if (url.queryParameter("locales[]") != "ja") """{"data":[]}""" else if (coverCount > 0) """{"data":[${(1..coverCount).joinToString { cover(it, "$it", 1) }}]}""" else
@@ -166,6 +167,17 @@ class VolumeCatalogTest {
         links = """{"al":"161741","mal":"75989"}"""
         assertEquals("https://uploads.mangadex.org/covers/obra/uno.jpg.512.jpg", volumes("Boku no Hero Academia", 75989).covers[1])
         assertEquals("salvo si es la que se tiene", "https://uploads.mangadex.org/covers/color/uno.jpg.512.jpg", volumes("One Piece Edición a Color", 75989).covers[1])
+    }
+
+    @Test fun `si solo la edición a color lleva la ficha, se va por ella a la normal`() {
+        // Como Demon Slayer: de la edición a color solo hay portadas desde el tomo 16.
+        others = """{"id":"color","attributes":{"originalLanguage":"ja","links":{"al":"161741"},"tags":[{"attributes":{"name":{"en":"Official Colored"}}}]},
+            "relationships":[{"id":"otra","type":"manga","related":"doujinshi"},{"id":"obra","type":"manga","related":"monochrome"}]},"""
+        links = "{}"
+        assertEquals(image("uno"), volumes("Kimetsu no Yaiba").covers[1])
+        assertEquals("salvo si es la que se tiene", "https://uploads.mangadex.org/covers/color/uno.jpg.512.jpg", volumes("Kimetsu no Yaiba (Full Color)").covers[1])
+        others = others.replace("monochrome", "sequel")
+        assertEquals("un webtoon solo existe a color", "https://uploads.mangadex.org/covers/color/uno.jpg.512.jpg", volumes("Kimetsu no Yaiba").covers[1])
     }
 
     /** Como One Punch-Man: en los tomos hay 180 capítulos, y en la web, 320. Hasta el 137 son los mismos. */

@@ -44,8 +44,8 @@ data class WorkVolumes(
     data class Place(val chapter: Float, val volume: Int)
 
     companion object {
-        /** 1: con los capítulos retirados. 2: sin confundir ediciones ni numeraciones. 3: con dónde acaba cada numeración. */
-        const val FORMAT = 3
+        /** 1: con los capítulos retirados. 2: sin confundir ediciones ni numeraciones. 3: con dónde acaba cada numeración. 4: con la normal, si solo se encuentra la de color. */
+        const val FORMAT = 4
     }
 
     /** Un tomo, y si se sabe que el capítulo es de él o solo se calcula. */
@@ -299,13 +299,20 @@ class MangaDex(private val http: OkHttpClient, private val userAgent: String, pr
             val color = IN_COLOR.containsMatchIn(title)
             (found as? JsonObject)?.get("data").values()
                 .filter { aniListId != null && it.link("al") == "$aniListId" || malId != null && it.link("mal") == "$malId" }
-                .minByOrNull { it.child("attributes")?.get("tags").values().any { tag -> IN_COLOR.containsMatchIn(tag.child("attributes")?.child("name")?.text("en").orEmpty()) } != color }
-                ?.let { return it }
+                .minByOrNull { it.isInColor != color }
+                ?.let { return (if (it.isInColor && !color) normalEdition(it) else null) ?: it }
         }
         val work = id?.let { get("manga/$it") as? JsonObject }?.child("data") ?: return null
         // El enlace lo pone Komf, que a veces se equivoca de obra.
         return work.takeIf { aniListId == null || it.link("al").let { al -> al == null || al == "$aniListId" } }
     }
+
+    private val JsonObject.isInColor: Boolean
+        get() = child("attributes")?.get("tags").values().any { tag -> IN_COLOR.containsMatchIn(tag.child("attributes")?.child("name")?.text("en").orEmpty()) }
+
+    /** Hay obras en las que solo la edición a color lleva puesta la ficha, como Demon Slayer, y ella misma dice cuál es la normal. null si no la tiene. */
+    private suspend fun normalEdition(inColor: JsonObject): JsonObject? =
+        inColor["relationships"].values().firstOrNull { it.text("related") == "monochrome" }?.text("id")?.let { get("manga/$it") as? JsonObject }?.child("data")
 
     private suspend fun covers(workId: String, language: String?): Map<Int, String> {
         val all = ArrayList<JsonObject>()
