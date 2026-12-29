@@ -6,6 +6,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Intent
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Tablet
 import androidx.compose.material.icons.filled.TabUnselected
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -82,7 +84,9 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -91,6 +95,8 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import dev.hondana.app.R
 import dev.hondana.app.data.AppPalette
+import dev.hondana.app.data.BookSettings
+import dev.hondana.app.data.VoicesState
 import dev.hondana.app.data.SuwayomiVisibility
 import dev.hondana.app.data.SwipeAction
 import dev.hondana.app.data.ThemeMode
@@ -109,7 +115,12 @@ import dev.hondana.app.ui.components.RowIcon
 import dev.hondana.app.ui.components.SliderRow
 import dev.hondana.app.ui.components.SwitchRow
 import dev.hondana.app.ui.components.TrackerBadge
+import dev.hondana.app.ui.reader.NaturalActions
+import dev.hondana.app.ui.reader.VoiceSheet
 import dev.hondana.app.ui.reader.label
+import dev.hondana.app.ui.reader.naturalName
+import dev.hondana.app.ui.reader.naturalNumber
+import dev.hondana.app.ui.reader.voiceFor
 import dev.hondana.app.ui.theme.schemeFor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -300,8 +311,46 @@ internal fun ReaderSection(state: SettingsState, vm: SettingsViewModel) {
             }
         }
         row { SwitchRow(stringResource(R.string.brillo_por_arrastre_en_el_borde), null, Icons.Default.BrightnessMedium, state.book.brightnessEdge) { v -> vm.setBook { it.copy(brightnessEdge = v) } } }
+        row { VoiceSetting(state.book, vm) }
     }
     Hint(stringResource(R.string.el_resto_de_opciones_orientacion_fondo))
+}
+
+/** Con qué voz se escuchan las novelas, y desde aquí se bajan las naturales sin tener que abrir un libro. */
+@Composable
+private fun VoiceSetting(book: BookSettings, vm: SettingsViewModel) {
+    val context = LocalContext.current
+    val voices = vm.naturalVoices
+    val natural by voices.state.collectAsStateWithLifecycle()
+    var open by rememberSaveable { mutableStateOf(false) }
+    // La que se oye en los libros en el idioma del móvil, que puede ser una que se eligiera escuchando uno.
+    val voice = book.voiceFor(LocalConfiguration.current.locales[0].language, natural = natural == VoicesState.Ready)
+    val number = naturalNumber(voice)
+    val detail = when (val state = natural) {
+        is VoicesState.Downloading -> stringResource(R.string.bajando_las_voces_naturales, (state.progress * 100).toInt())
+        VoicesState.Ready -> if (number != null) naturalName(number) else stringResource(R.string.la_del_movil)
+        else -> stringResource(R.string.la_del_movil_y_hay_naturales)
+    }
+    OptionRow(
+        stringResource(R.string.voz_para_escuchar),
+        detail,
+        icon = { RowIcon(Icons.Default.RecordVoiceOver) },
+        subtitleColor = if (natural == VoicesState.Ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.clickable { open = true },
+    )
+    if (open) {
+        VoiceSheet(
+            intro = stringResource(R.string.toca_una_voz_para_oir_una_muestra),
+            voice = voice,
+            phone = emptyList(),
+            natural = natural,
+            naturalSize = voices.size,
+            actions = NaturalActions(voices::download, voices::cancel, vm::deleteNaturalVoices, onMobileData = { voices.onMobileData }),
+            onSelect = vm::setVoice,
+            onMore = { runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) } },
+            onDismiss = { open = false; vm.stopSample() },
+        )
+    }
 }
 
 @Composable

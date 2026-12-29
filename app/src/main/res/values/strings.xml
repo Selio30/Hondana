@@ -93,6 +93,11 @@
     <string name="voz_con_internet">Más calidad · necesita internet</string>
     <string name="voz_sin_conexion">Sin conexión</string>
     <string name="mas_voces">Más voces en los ajustes del móvil</string>
+    <string name="voz_para_escuchar">Voz para escuchar</string>
+    <string name="toca_una_voz_para_oir_una_muestra">Toca una voz para oír una muestra. Se usará en todos los libros, y mientras escuchas uno puedes elegir otra.</string>
+    <string name="la_del_movil">La del móvil</string>
+    <string name="la_del_movil_y_hay_naturales">La del móvil. Hay voces naturales para descargar</string>
+    <string name="bajando_las_voces_naturales">Descargando las voces naturales: %1$d %%</string>
     <string name="voces_naturales">Voces naturales</string>
     <string name="voces_del_movil">Voces del móvil</string>
     <string name="voz_de_mujer">mujer</string>

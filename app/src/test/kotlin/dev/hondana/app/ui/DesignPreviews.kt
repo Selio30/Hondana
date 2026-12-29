@@ -75,7 +75,6 @@ import dev.hondana.app.ui.reader.FloatingSettingsPanel
 import dev.hondana.app.ui.reader.NaturalActions
 import dev.hondana.app.ui.reader.ReaderScreen
 import dev.hondana.app.ui.reader.ReaderViewModel
-import dev.hondana.app.ui.reader.SpeechUi
 import dev.hondana.app.ui.reader.SpeechVoice
 import dev.hondana.app.ui.reader.VoiceSheet
 import dev.hondana.app.ui.reader.naturalId
@@ -418,7 +417,7 @@ class DesignPreviews {
     private fun Voices(natural: VoicesState, voice: String? = null) {
         val phone = (1..3).flatMap { n -> listOf(true, false).map { SpeechVoice("es-es-x-$n-$it", "es-ES", n, "España", needsNetwork = it) } }
         VoiceSheet(
-            SpeechUi(playing = true, speed = 1.0, voices = phone, voice = voice), natural, NATURAL_SIZE, NaturalActions({}, {}, {}, { false }),
+            "Toca una voz para oírla con la frase actual. Se recuerda para los libros en este idioma.", voice, phone, natural, NATURAL_SIZE, NaturalActions({}, {}, {}, { false }),
             onSelect = {}, onMore = {}, onDismiss = {},
         )
     }
@@ -494,6 +493,15 @@ class DesignPreviews {
         shoot("ficha", ready = { vm.state.value.series != null && vm.links.value.isNotEmpty() }) {
             SeriesScreen(seriesId = series, onBack = {}, onRead = { _, _ -> }, onGenreClick = {}, vm = vm)
         }
+    }
+
+    /** La voz para escuchar, desde los ajustes: sin bajar las naturales y con la hoja abierta. */
+    @Test fun vocesEnAjustes() = shoot("voces-ajustes") {
+        SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "READER")
+        VoiceSheet(
+            "Toca una voz para oír una muestra. Se usará en todos los libros, y mientras escuchas uno puedes elegir otra.", naturalId(0), emptyList(), VoicesState.Ready, NATURAL_SIZE,
+            NaturalActions({}, {}, {}, { false }), onSelect = {}, onMore = {}, onDismiss = {},
+        )
     }
 
     @Test fun lector() = shoot("lector") { SettingsScreen(onBack = {}, onLinkLibrary = {}, initialSection = "READER") }

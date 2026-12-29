@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import dev.hondana.app.speech.LoadedSynthesizer
 import dev.hondana.app.speech.SherpaSynthesizer
+import dev.hondana.app.speech.VoiceSample
 import dev.hondana.core.model.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,6 +74,9 @@ class NaturalVoices internal constructor(
 
     /** El motor que habla con ellas. */
     internal val synthesizer = LoadedSynthesizer(scope, open = { SherpaSynthesizer(folder ?: throw IOException("Faltan las voces naturales")) })
+
+    /** Para oírlas sin abrir un libro. */
+    internal val sample = VoiceSample(context, synthesizer, scope, onFailed = { onFailed(it.userMessage("No han podido sonar")) })
 
     /** Lo que ocupan todas. */
     val size: Long = files.sumOf { it.size }

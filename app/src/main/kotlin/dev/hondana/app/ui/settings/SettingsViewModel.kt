@@ -28,7 +28,11 @@ import dev.hondana.tracker.anilist.AniListTracker
 import dev.hondana.app.data.MangaSettings
 import dev.hondana.app.data.SecurityPrefs
 import dev.hondana.app.data.ServerSettings
+import dev.hondana.app.data.NaturalVoices
 import dev.hondana.app.data.SettingsRepository
+import dev.hondana.app.ui.reader.PHONE_DEFAULT
+import dev.hondana.app.ui.reader.naturalNumber
+import dev.hondana.app.ui.reader.withoutNaturalVoices
 import dev.hondana.app.data.SourceManager
 import dev.hondana.app.data.UpdatePrefs
 import dev.hondana.app.data.userMessage
@@ -99,6 +103,8 @@ class SettingsViewModel(
     private val db: HondanaDatabase,
     private val contentResolver: ContentResolver,
     private val progress: ProgressRepository,
+    /** Las voces de escuchar novelas, que se bajan aparte. */
+    val naturalVoices: NaturalVoices,
     private val appScope: CoroutineScope,
 ) : ViewModel() {
 
@@ -172,6 +178,22 @@ class SettingsViewModel(
     fun setBook(transform: (BookSettings) -> BookSettings) = viewModelScope.launch {
         settings.saveBook(transform(_state.value.book))
     }
+
+    /** Voz para escuchar cualquier libro, también en los idiomas en los que se hubiera elegido otra. null = la del móvil. Dice una muestra. */
+    fun setVoice(id: String?) {
+        setBook { it.copy(ttsVoice = id ?: PHONE_DEFAULT, ttsVoices = emptyMap()) }
+        naturalVoices.sample.play(naturalNumber(id), _state.value.book.ttsSpeed)
+    }
+
+    fun stopSample() = naturalVoices.sample.stop()
+
+    fun deleteNaturalVoices() {
+        stopSample()
+        setBook { it.withoutNaturalVoices() }
+        naturalVoices.delete()
+    }
+
+    override fun onCleared() = stopSample()
 
     fun setDownloads(transform: (DownloadPrefs) -> DownloadPrefs) = viewModelScope.launch {
         val updated = transform(_state.value.downloads)

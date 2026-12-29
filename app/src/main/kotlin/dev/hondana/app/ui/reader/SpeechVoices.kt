@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.hondana.app.R
+import dev.hondana.app.data.BookSettings
 import dev.hondana.app.data.VoicesState
 import dev.hondana.app.speech.NaturalEngine
 import dev.hondana.app.speech.SpeechLanguage
@@ -69,14 +70,24 @@ internal fun naturalId(number: Int): String = "natural-$number"
 internal fun naturalNumber(id: String?): Int? = id?.substringAfter("natural-", "")?.toIntOrNull()?.takeIf { it in 0 until NaturalEngine.VOICES }
 
 /**
- * Con qué voz se lee un libro en [language]: la elegida ([saved]) y, si no se ha elegido ninguna, la primera de las naturales, cuando están
- * en el móvil ([natural]) y saben ese idioma.
+ * Con qué voz se lee un libro en [language]: la que se eligió escuchando otro en ese idioma; si no, la de los ajustes, y si tampoco, la
+ * primera de las naturales. Las dos últimas, cuando las naturales están en el móvil ([natural]) y saben ese idioma. null = la predeterminada.
  */
-internal fun voiceFor(saved: String?, natural: Boolean, language: String): String? = when {
-    saved == PHONE_DEFAULT -> null
-    saved == null && natural && language in SpeechLanguage.SPOKEN -> naturalId(0)
-    else -> saved
+internal fun BookSettings.voiceFor(language: String, natural: Boolean): String? {
+    val own = ttsVoices[language]
+    return when {
+        own != null -> own.takeIf { it != PHONE_DEFAULT }
+        ttsVoice == PHONE_DEFAULT || !natural || language !in SpeechLanguage.SPOKEN -> null
+        else -> ttsVoice ?: naturalId(0)
+    }
 }
+
+/** Recién bajadas las naturales, leen en todos los idiomas que saben, aunque antes se hubiera elegido una del móvil. */
+internal fun BookSettings.withNaturalVoices(): BookSettings = copy(ttsVoices = ttsVoices - SpeechLanguage.SPOKEN, ttsVoice = ttsVoice?.takeIf { naturalNumber(it) != null })
+
+/** Ya no están: que no quede elegida ninguna. */
+internal fun BookSettings.withoutNaturalVoices(): BookSettings =
+    copy(ttsVoices = ttsVoices.filterValues { naturalNumber(it) == null }, ttsVoice = ttsVoice?.takeIf { naturalNumber(it) == null })
 
 /** Las del móvil, sin ponerlas a leer: hacen falta en la lista cuando quien lee es una natural. */
 @OptIn(ExperimentalReadiumApi::class)
@@ -137,10 +148,15 @@ internal fun speechVoices(available: Collection<AndroidTtsEngine.Voice>, languag
 /** Lo que se puede hacer con las voces naturales: bajarlas, dejar de bajarlas o quitarlas. */
 internal class NaturalActions(val onDownload: () -> Unit, val onCancel: () -> Unit, val onDelete: () -> Unit, /** ¿Bajarlas ahora gastaría datos? */ val onMobileData: () -> Boolean)
 
-/** Elegir la voz de la lectura. Al tocar una se repite con ella la frase actual, para compararlas de oído. */
+/**
+ * Elegir la voz de la lectura en voz alta, escuchando un libro o desde los ajustes. Al tocar una se oye, para compararlas: [intro] dice qué.
+ * [voice]: la elegida; null, la predeterminada del móvil. [phone]: las demás del móvil.
+ */
 @Composable
 internal fun VoiceSheet(
-    speech: SpeechUi,
+    intro: String,
+    voice: String?,
+    phone: List<SpeechVoice>,
     natural: VoicesState,
     naturalSize: Long,
     actions: NaturalActions,
@@ -155,7 +171,7 @@ internal fun VoiceSheet(
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(stringResource(R.string.voz), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        stringResource(R.string.toca_una_voz_para_oirla),
+                        intro,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -164,8 +180,7 @@ internal fun VoiceSheet(
             if (natural == VoicesState.Ready) {
                 item { VoiceHeader(stringResource(R.string.voces_naturales)) }
                 items(NaturalEngine.VOICES, key = { naturalId(it) }) { number ->
-                    val kind = stringResource(if (number < NaturalEngine.WOMEN) R.string.voz_de_mujer else R.string.voz_de_hombre)
-                    VoiceRow(stringResource(R.string.voz_n_region, number, kind), null, speech.voice == naturalId(number)) { onSelect(naturalId(number)) }
+                    VoiceRow(naturalName(number), null, voice == naturalId(number)) { onSelect(naturalId(number)) }
                 }
                 item {
                     TextButton(onClick = { asking = Ask.DELETE }, modifier = Modifier.padding(horizontal = 8.dp)) {
@@ -180,13 +195,13 @@ internal fun VoiceSheet(
                 }
             }
             item { VoiceHeader(stringResource(R.string.voces_del_movil)) }
-            item { VoiceRow(stringResource(R.string.voz_predeterminada_del_movil), null, speech.voice == null) { onSelect(null) } }
-            items(speech.voices, key = { it.id }) { voice ->
+            item { VoiceRow(stringResource(R.string.voz_predeterminada_del_movil), null, voice == null) { onSelect(null) } }
+            items(phone, key = { it.id }) { one ->
                 VoiceRow(
-                    title = voice.number?.let { stringResource(R.string.voz_n_region, it, voice.region) } ?: voice.id,
-                    detail = stringResource(if (voice.needsNetwork) R.string.voz_con_internet else R.string.voz_sin_conexion),
-                    selected = voice.id == speech.voice,
-                ) { onSelect(voice.id) }
+                    title = one.number?.let { stringResource(R.string.voz_n_region, it, one.region) } ?: one.id,
+                    detail = stringResource(if (one.needsNetwork) R.string.voz_con_internet else R.string.voz_sin_conexion),
+                    selected = one.id == voice,
+                ) { onSelect(one.id) }
             }
             item { TextButton(onClick = onMore, modifier = Modifier.padding(horizontal = 8.dp)) { Text(stringResource(R.string.mas_voces)) } }
         }
@@ -211,6 +226,11 @@ internal fun VoiceSheet(
 }
 
 private enum class Ask { MOBILE_DATA, DELETE }
+
+/** «Voz 0 · mujer». */
+@Composable
+internal fun naturalName(number: Int): String =
+    stringResource(R.string.voz_n_region, number, stringResource(if (number < NaturalEngine.WOMEN) R.string.voz_de_mujer else R.string.voz_de_hombre))
 
 /** Todavía no están en el móvil: qué son, lo que ocupan y cómo va la descarga. */
 @Composable

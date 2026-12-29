@@ -80,14 +80,14 @@ internal class LoadedSynthesizer(
 
     /** Lo deja listo y devuelve las muestras por segundo a las que habla. */
     suspend fun load(): Int {
-        resting?.cancel()
+        synchronized(this) { resting?.cancel() }
         return withContext(thread) { get().sampleRate }
     }
 
     suspend fun generate(text: String, language: String, voice: Int, speed: Float): FloatArray = withContext(thread) { get().generate(text, language, voice, speed) }
 
     /** Ya no se está leyendo. */
-    fun rest() {
+    fun rest() = synchronized(this) {
         resting?.cancel()
         resting = scope.launch {
             delay(keepMs)

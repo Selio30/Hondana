@@ -77,8 +77,10 @@ data class BookSettings(
     val dictionaryProvider: DictionaryProvider = DictionaryProvider.AUTO,
     /** Velocidad de la lectura en voz alta (1.0 = normal). */
     val ttsSpeed: Double = 1.0,
-    /** Voz elegida para leer en voz alta en cada idioma («es» → id de la voz). */
+    /** Voz elegida para leer en voz alta en cada idioma («es» → id de la voz), mientras se escuchaba un libro. */
     val ttsVoices: Map<String, String> = emptyMap(),
+    /** La de los demás, elegida en los ajustes. null = la primera de las naturales, si están en el móvil. */
+    val ttsVoice: String? = null,
     /** Brillo propio del lector (0–1, <0.2 oscurece más que el mínimo); null = sistema. */
     val brightness: Float? = null,
     /** Deslizar por el borde izquierdo cambia el brillo. */

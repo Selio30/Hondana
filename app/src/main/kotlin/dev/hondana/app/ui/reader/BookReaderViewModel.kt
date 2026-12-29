@@ -189,7 +189,7 @@ class BookReaderViewModel(
             var before = naturalVoices.state.value
             naturalVoices.state.collect { now ->
                 val language = _state.value.publication?.let(::speechLanguage)
-                if (before is VoicesState.Downloading && now == VoicesState.Ready && language != null) speech.setVoice(voiceFor(null, natural = true, language), play = false)
+                if (before is VoicesState.Downloading && now == VoicesState.Ready && language != null) speech.setVoice(_state.value.settings.withNaturalVoices().voiceFor(language, natural = true), play = false)
                 before = now
             }
         }
@@ -611,8 +611,7 @@ class BookReaderViewModel(
         if (_state.value.speech == null) _state.update { it.copy(message = "Preparando la voz…") }
         val start = SpeechStart.find(publication, visible = from, current = locator.value)
         val prefs = _state.value.settings
-        val language = speechLanguage(publication)
-        val voice = voiceFor(prefs.ttsVoices[language], natural = naturalVoices.folder != null, language)
+        val voice = prefs.voiceFor(speechLanguage(publication), natural = naturalVoices.folder != null)
         speech.start(publication, start, prefs.ttsSpeed, voice, chapterOf = { publication.sectionAt(it) ?: it.href.chapter() })?.let { error ->
             _state.update { it.copy(message = error) }
         }
@@ -646,7 +645,7 @@ class BookReaderViewModel(
     /** Quita las voces naturales. Si está leyendo una, sigue la del móvil. */
     fun deleteNaturalVoices() {
         if (naturalNumber(_state.value.speech?.voice) != null) speech.setVoice(null, play = false)
-        updateSettings { it.copy(ttsVoices = it.ttsVoices.filterValues { id -> naturalNumber(id) == null }) }
+        updateSettings { it.withoutNaturalVoices() }
         naturalVoices.delete()
     }
 

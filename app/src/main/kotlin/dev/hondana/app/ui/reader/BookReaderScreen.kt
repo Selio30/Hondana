@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.fragment.compose.AndroidFragment
 import androidx.fragment.compose.FragmentState
@@ -62,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hondana.app.data.Quotes
 import dev.hondana.app.data.TapAction
 import dev.hondana.app.data.TapZones
+import dev.hondana.app.R
 import dev.hondana.app.ui.components.DeleteQuoteDialog
 import dev.hondana.app.ui.components.HondanaSheet
 import dev.hondana.core.database.AnnotationEntity
@@ -361,7 +363,9 @@ fun BookReaderScreen(
             val natural by vm.naturalVoices.state.collectAsStateWithLifecycle()
             LaunchedEffect(Unit) { vm.listSpeechVoices() }
             VoiceSheet(
-                speech = speech,
+                intro = stringResource(R.string.toca_una_voz_para_oirla),
+                voice = speech.voice,
+                phone = speech.voices,
                 natural = natural,
                 naturalSize = vm.naturalVoices.size,
                 actions = NaturalActions(vm.naturalVoices::download, vm.naturalVoices::cancel, vm::deleteNaturalVoices, onMobileData = { vm.naturalVoices.onMobileData }),

@@ -1,5 +1,6 @@
 package dev.hondana.app.ui.reader
 
+import dev.hondana.app.data.BookSettings
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.readium.navigator.media.tts.android.AndroidTtsEngine.Voice
@@ -45,12 +46,33 @@ class SpeechVoicesTest {
     }
 
     @Test fun `con las naturales en el móvil lee la primera, salvo que se elija otra`() {
-        assertEquals("natural-0", voiceFor(null, natural = true, "es"))
-        assertEquals("sin bajar, la predeterminada", null, voiceFor(null, natural = false, "es"))
-        assertEquals("no saben catalán", null, voiceFor(null, natural = true, "ca"))
-        assertEquals("elegida a propósito", null, voiceFor(PHONE_DEFAULT, natural = true, "es"))
-        assertEquals("natural-7", voiceFor("natural-7", natural = true, "es"))
-        assertEquals("es-es-x-eea-local", voiceFor("es-es-x-eea-local", natural = true, "es"))
+        fun voice(chosen: String?, natural: Boolean, language: String = "es") =
+            BookSettings(ttsVoices = if (chosen != null) mapOf(language to chosen) else emptyMap()).voiceFor(language, natural)
+        assertEquals("natural-0", voice(null, natural = true))
+        assertEquals("sin bajar, la predeterminada", null, voice(null, natural = false))
+        assertEquals("no saben catalán", null, voice(null, natural = true, "ca"))
+        assertEquals("elegida a propósito", null, voice(PHONE_DEFAULT, natural = true))
+        assertEquals("natural-7", voice("natural-7", natural = true))
+        assertEquals("es-es-x-eea-local", voice("es-es-x-eea-local", natural = true))
+    }
+
+    @Test fun `la de los ajustes vale para todos los libros, menos en el idioma en el que se elija otra`() {
+        val general = BookSettings(ttsVoice = "natural-3", ttsVoices = mapOf("en" to "natural-7"))
+        assertEquals("natural-3", general.voiceFor("es", natural = true))
+        assertEquals("natural-7", general.voiceFor("en", natural = true))
+        assertEquals("no saben catalán: la del móvil, sin protestar", null, general.voiceFor("ca", natural = true))
+        assertEquals("ya no están en el móvil", null, general.voiceFor("es", natural = false))
+        assertEquals("la del móvil, aunque estén las naturales", null, BookSettings(ttsVoice = PHONE_DEFAULT).voiceFor("es", natural = true))
+    }
+
+    @Test fun `al bajarlas leen ellas, y al quitarlas no queda elegida ninguna`() {
+        val before = BookSettings(ttsVoice = PHONE_DEFAULT, ttsVoices = mapOf("es" to "es-es-x-eea-local", "ca" to "ca-es-x-caf-local"))
+        val ready = before.withNaturalVoices()
+        assertEquals("natural-0", ready.voiceFor("es", natural = true))
+        assertEquals("en catalán sigue la suya", "ca-es-x-caf-local", ready.voiceFor("ca", natural = true))
+        val chosen = ready.copy(ttsVoice = "natural-4", ttsVoices = ready.ttsVoices + ("en" to "natural-2"))
+        assertEquals("natural-4", chosen.withNaturalVoices().voiceFor("fr", natural = true))
+        assertEquals(BookSettings(ttsVoices = mapOf("ca" to "ca-es-x-caf-local")), chosen.withoutNaturalVoices())
     }
 
     @Test fun `las naturales se reconocen por su nombre`() {
