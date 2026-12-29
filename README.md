@@ -109,6 +109,7 @@
 - La cola no se pierde si Android cierra la app o se apaga el móvil, espera si el servidor está caído y explica por qué ha fallado un capítulo.
 - Se puede reordenar por capítulo o por serie.
 - Descarga anticipada al leer, descarga automática de lo nuevo, borrado de lo ya leído y límite de espacio.
+- Si en el servidor se **sustituye un capítulo**, su descarga se renueva sola. Los que el servidor ya no tiene salen aparte, al final de la ficha, hasta que los borres.
 - Van a la carpeta **`Hondana/Descargas`** del móvil, por servidor, serie y capítulo. No se pierden al desinstalar la app, que las reconoce al volver a instalarla.
 - Otra pestaña enseña **lo que está bajando el servidor** y permite reanudarlo.
 
