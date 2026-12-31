@@ -1,5 +1,7 @@
 package dev.hondana.app.ui.downloads
 
+import android.net.ConnectivityManager
+import androidx.compose.ui.platform.LocalContext
 import dev.hondana.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
@@ -40,9 +42,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hondana.app.data.DownloadRepository
 import dev.hondana.app.data.DownloadState
+import dev.hondana.app.data.SettingsRepository
 import dev.hondana.app.ui.components.ConfirmDialog
 import dev.hondana.app.ui.components.label
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import androidx.compose.material3.PrimaryTabRow
@@ -77,12 +81,16 @@ fun DownloadsScreen(
     onBack: () -> Unit,
     downloads: DownloadRepository = koinInject(),
     server: ServerDownloadsViewModel = koinViewModel(),
+    settings: SettingsRepository = koinInject(),
     /** El de la app: cancelar o reordenar una cola larga se termina aunque se salga de aquí. */
     scope: CoroutineScope = koinInject(),
 ) {
     var confirmCancel by remember { mutableStateOf(false) }
     val paused by remember { downloads.paused }.collectAsStateWithLifecycle(initialValue = false)
     val queue by remember { downloads.observeQueue() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val onlyWifi by remember { settings.downloads.map { it.onlyWifi } }.collectAsStateWithLifecycle(initialValue = false)
+    val context = LocalContext.current
+    val waitsForWifi = remember(queue, onlyWifi) { onlyWifi && context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered }
     val serverState by server.state.collectAsStateWithLifecycle()
     var onServer by rememberSaveable { mutableStateOf(false) }
 
@@ -148,6 +156,7 @@ fun DownloadsScreen(
             else -> PhoneQueue(
                 queue = queue,
                 paused = paused,
+                waitsForWifi = waitsForWifi,
                 onRetry = { scope.launch { downloads.enqueue(listOf(it)) } },
                 onCancel = { chapters -> scope.launch { downloads.cancel(chapters) } },
                 onMove = { chapters, first -> scope.launch { downloads.move(chapters.map { it.id }, first) } },
@@ -169,6 +178,7 @@ private fun ActionButton(label: String, icon: ImageVector, onClick: () -> Unit) 
 private fun PhoneQueue(
     queue: List<QueueItem>,
     paused: Boolean,
+    waitsForWifi: Boolean,
     onRetry: (ChapterEntity) -> Unit,
     onCancel: (List<ChapterEntity>) -> Unit,
     onMove: (List<ChapterEntity>, first: Boolean) -> Unit,
@@ -193,7 +203,7 @@ private fun PhoneQueue(
                                 }
                             }
                             DownloadState.Queued -> Text(
-                                if (paused) stringResource(R.string.en_pausa) else stringResource(R.string.en_cola),
+                                stringResource(if (paused) R.string.en_pausa else if (waitsForWifi) R.string.esperando_a_la_wifi else R.string.en_cola),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

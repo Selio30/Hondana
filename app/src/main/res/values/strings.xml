@@ -322,6 +322,7 @@
     <string name="reanudar">Reanudar</string>
     <string name="en_pausa">En pausa</string>
     <string name="en_cola">En cola…</string>
+    <string name="esperando_a_la_wifi">Esperando a la Wi-Fi</string>
     <string name="nada_coincide_con_la_busqueda_o">Nada coincide con la búsqueda o los filtros.</string>
     <string name="la_biblioteca_esta_vacia">La biblioteca está vacía.</string>
     <string name="seleccionar">Seleccionar</string>
