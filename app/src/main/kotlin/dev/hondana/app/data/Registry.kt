@@ -74,6 +74,8 @@ class Registry(private val db: HondanaDatabase, private val settings: SettingsRe
 
     private suspend fun call(path: String, body: RequestBody?) = withContext(Dispatchers.IO) {
         val server = settings.current()
+        // Tras recuperar los ajustes en otro móvil no se puede leer, y con cinco intentos sin ella el registro lo bloquea una hora.
+        if (server.registryKey.isBlank()) throw SourceAuthException("Falta la clave del registro: vuelve a ponerla en Ajustes")
         val request = Request.Builder().url(normalizeBaseUrl(server.registryUrl) + "/api/$path")
             .header("Authorization", "Bearer ${server.registryKey}")
             .apply { if (body != null) post(body) }

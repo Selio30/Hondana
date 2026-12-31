@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.After
@@ -44,5 +45,15 @@ class SourceManagerTest {
         val other = authorized("https://cdn.myanimelist.net/images/1.jpg")
         assertEquals("https://cdn.myanimelist.net/images/1.jpg", other.url.toString())
         assertEquals(null, other.header("Authorization"))
+    }
+
+    @Test fun `con los dos en la misma dirección cada uno recibe lo suyo, y otra que empieza igual, nada`() = runBlocking {
+        for (suwayomi in listOf("https://nas.casa:8443", "https://nas.casa/suwayomi")) {
+            settings.save(ServerSettings(kavitaUrl = "https://nas.casa", kavitaApiKey = "clave", suwayomiUrl = suwayomi, suwayomiUser = "yo", suwayomiPassword = "x", suwayomiAuth = "BASIC_AUTH"))
+            assertEquals(suwayomi, true, authorized("$suwayomi/api/v1/manga/5/thumbnail").header("Authorization")?.startsWith("Basic "))
+            for (other in listOf("$suwayomi.otro.sitio/1.jpg", "$suwayomi@otro.sitio/1.jpg", "${suwayomi}2/1.jpg").filter { it.toHttpUrlOrNull() != null }) {
+                assertEquals(other, null, authorized(other).header("Authorization"))
+            }
+        }
     }
 }

@@ -155,6 +155,21 @@ class RegistryTest {
         assertEquals("En esa dirección no está el registro de Hondana", app.run { registry.check() }.exceptionOrNull()?.message)
     }
 
+    @Test fun `si no puede leer la clave no llama, que al quinto intento el registro lo bloquea una hora`() {
+        connect()
+        read(series())
+        val otherPhone = object : SecretCipher {
+            override fun encrypt(plain: String) = SecretCipher.PREFIX + plain
+            override fun decrypt(stored: String): String? = null
+        }
+        val restored = Registry(app.db, SettingsRepository(app.context, otherPhone), OkHttpClient())
+        repeat(5) { assertFalse(app.run { restored.send() }) }
+        assertEquals("Falta la clave del registro: vuelve a ponerla en Ajustes", app.run { restored.check() }.exceptionOrNull()?.message)
+        assertEquals(0, server.requestCount)
+        assertTrue(app.run { registry.send() })
+        assertEquals("lo leído entre tanto no se pierde", 1, sent().size)
+    }
+
     @Test fun `al conectarlo empieza con todo lo que ya se hubiera leído`() {
         series(1, read = 2)
         series(2)

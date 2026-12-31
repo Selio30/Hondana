@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -29,7 +31,13 @@ class SourceManager(settings: SettingsRepository, private val http: OkHttpClient
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private class Entry(val source: MediaSource, val baseUrl: String)
+    private class Entry(val source: MediaSource, baseUrl: String) {
+        private val base = baseUrl.toHttpUrl()
+        val path = base.encodedPath.trimEnd('/') + "/"
+
+        /** No basta con que empiece igual: «https://casa.com» también es el principio de «https://casa.com:8443» y de «https://casa.com.otro.sitio». */
+        fun owns(url: HttpUrl) = url.scheme == base.scheme && url.host == base.host && url.port == base.port && url.encodedPath.startsWith(path)
+    }
 
     private class Active(val servers: ServerSettings, val entries: List<Entry>)
 
@@ -73,7 +81,8 @@ class SourceManager(settings: SettingsRepository, private val http: OkHttpClient
     fun authorizeImage(request: Request): Request {
         val url = request.url.toString()
         val active = active.value ?: runBlocking { withTimeoutOrNull(SETTINGS_TIMEOUT_MS) { active.filterNotNull().first() } }
-        val source = active?.entries?.firstOrNull { url.startsWith(it.baseUrl) }?.source ?: return request
+        // Si uno cuelga del otro (casa.com y casa.com/suwayomi), el más concreto.
+        val source = active?.entries?.filter { it.owns(request.url) }?.maxByOrNull { it.path.length }?.source ?: return request
         return request.newBuilder()
             .url(source.authorizeImageUrl(url))
             .apply { source.imageHeaders().forEach { (k, v) -> header(k, v) } }
