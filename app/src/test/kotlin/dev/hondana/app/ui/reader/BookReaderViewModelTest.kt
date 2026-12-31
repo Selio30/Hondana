@@ -6,6 +6,9 @@ import dev.hondana.app.TestApp
 import dev.hondana.app.data.ProgressRepository
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.SeriesEntity
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -117,6 +120,33 @@ class BookReaderViewModelTest {
         vm.see(vm.position(10))
         assertEquals(true, volume(series).isRead)
         assertEquals(1.0, vm.state.value.progression, 0.0)
+    }
+
+    @Test fun `en vertical, saltar al final no da el volumen por leído`() {
+        val series = novel()
+        val vm = open(series)
+        vm.see(vm.at(2, 0.5))
+        vm.beforeJump(JumpKind.MOVE, vm.at(10).href)
+        vm.see(vm.at(10))
+        vm.onBottomReached()
+        app.settle()
+        assertEquals(false, volume(series).isRead)
+    }
+
+    @Test fun `con DRM se explica en vez de abrirlo, que Readium cierra la app`() {
+        val locked = folder.newFile("drm.epub")
+        ZipOutputStream(locked.outputStream()).use { out ->
+            ZipFile(sampleEpub(folder.newFile("libro.epub"), chapters = 2)).use { plain ->
+                for (entry in plain.entries()) { out.putNextEntry(ZipEntry(entry.name)); plain.getInputStream(entry).copyTo(out) }
+            }
+            out.putNextEntry(ZipEntry("META-INF/license.lcpl"))
+            out.write("{}".toByteArray())
+        }
+        val series = app.add(FakeKavita.Series(1, "Cuaderno", listOf(FakeKavita.Chapter(1, volume = 1f, pages = 10, epub = locked)), novel = true)).single()
+        val vm = GlobalContext.get().get<BookReaderViewModel> { parametersOf(series.id, volume(series).id, 0L, 0) }
+        app.waitFor("el libro") { !vm.state.value.loading }
+        assertEquals("El libro lleva protección anticopia (DRM) y no se puede leer aquí", vm.state.value.error)
+        assertNull(vm.state.value.publication)
     }
 
     @Test fun `el aviso de volumen terminado sale al pasar de la última página y se va al volver atrás`() {

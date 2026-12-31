@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.publication.services.isRestricted
 import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.data.CompositeContainer
@@ -99,10 +100,15 @@ class BookRepository(
 
     suspend fun open(file: File): Publication {
         val asset = assetRetriever.retrieve(file).getOrElse { throw IOException("No se pudo leer el libro: ${it.message}") }
-        return opener.open(asset, allowUserInteraction = false, onCreatePublication = { container = CompositeContainer(container, OwnFonts(fontsDir)) }).getOrElse {
+        val book = opener.open(asset, allowUserInteraction = false, onCreatePublication = { container = CompositeContainer(container, OwnFonts(fontsDir)) }).getOrElse {
             asset.close()
             throw IOException("No se pudo abrir el libro: ${it.message}")
         }
+        if (book.isRestricted) { // Readium lo abre, pero su lector cierra la app al enseñarlo
+            book.close()
+            throw IOException("El libro lleva protección anticopia (DRM) y no se puede leer aquí")
+        }
+        return book
     }
 
     /** Fuentes que ha importado el usuario. */

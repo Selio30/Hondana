@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.sqrt
 
 /**
  * Fetcher de Coil para páginas PDF locales (`hondana-pdf://<encoded-abs-path>?page=0`).
@@ -45,6 +46,16 @@ class PdfPageFetcher(private val uri: Uri) : Fetcher {
         const val SCHEME = "hondana-pdf"
         private val lock = Mutex()
 
+        private const val MAX_SIDE = 16_384f
+        private const val MAX_PIXELS = 24_000_000f // 96 MB: a partir de 100, Android cierra la app al pintarla
+
+        /** A cuánto se dibuja una página: a [maxWidth] de ancho, salvo que sea tan larga (un webtoon en PDF) que no se pueda pintar. */
+        internal fun scale(width: Int, height: Int, maxWidth: Int): Float {
+            val w = width.coerceAtLeast(1).toFloat()
+            val h = height.coerceAtLeast(1).toFloat()
+            return minOf((maxWidth / w).coerceIn(0.5f, 3f), MAX_SIDE / h, sqrt(MAX_PIXELS / w / h))
+        }
+
         suspend fun pageCount(file: File): Int = withContext(Dispatchers.IO) {
             if (!file.exists()) return@withContext 0
             lock.withLock {
@@ -61,7 +72,7 @@ class PdfPageFetcher(private val uri: Uri) : Fetcher {
                     PdfRenderer(pfd).use { renderer ->
                         if (index !in 0 until renderer.pageCount) return@use null
                         renderer.openPage(index).use { page ->
-                            val scale = (maxWidth.toFloat() / page.width.coerceAtLeast(1)).coerceIn(0.5f, 3f)
+                            val scale = scale(page.width, page.height, maxWidth)
                             val w = (page.width * scale).toInt().coerceAtLeast(1)
                             val h = (page.height * scale).toInt().coerceAtLeast(1)
                             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

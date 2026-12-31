@@ -436,7 +436,7 @@ class BookReaderViewModel(
 
     /** Leyendo hacia abajo se ha llegado al final del todo. Se apunta, pero sin el resumen: aún se están leyendo las últimas líneas. */
     fun onBottomReached() {
-        if (jumps.holdsProgress || endPlace != null) return
+        if (jumps.holdsEnd || endPlace != null) return
         endPlace = locator.value
         _state.update { it.copy(finished = true) }
         viewModelScope.launch { locator.value?.let { save(it, forceCompleted = true) } }

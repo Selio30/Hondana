@@ -220,7 +220,7 @@ internal fun SidewaysPages(vm: ReaderViewModel, state: ReaderUi, look: PageLook,
         if (!isAnchored()) pager.jumpTo(Spreads.indexOf(spreads, items.indexOfFirst { it.key == anchor }))
         snapshotFlow { pager.currentPage }.collect { page ->
             val shown = spreads.getOrNull(page) ?: return@collect
-            anchor = items[shown.first().item].key
+            if (shown.none { items[it.item].key == anchor }) anchor = items[shown.first().item].key
             vm.onPosition(items[shown.last().item].key)
         }
     }

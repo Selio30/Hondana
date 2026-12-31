@@ -239,6 +239,18 @@ class ReaderModesTest {
         assertEquals(2, vm.state.value.currentIndex)
     }
 
+    @Test fun `en doble página, abrir detrás de una apaisada no vuelve a la anterior`() {
+        app.run { app.settings.saveManga(MangaSettings(doublePage = DoublePage.ALWAYS)) }
+        val (series, chapter) = chapter(ReadingMode.PAGED_LTR, *Array(7) { if (it == 3) 900 to 600 else 400 to 600 })
+        app.run { app.db.chapterDao().updateProgress(chapter.id, 5, false, 1) }
+        val vm = open(series, app.chapters(series).single())
+        settle()
+        settle()
+        app.settle()
+        assertEquals("se ven la 5 y la 6", "1.6", vm.shown())
+        assertEquals(6, app.chapters(series).single().lastPageRead)
+    }
+
     @Test fun `el final de un capítulo solo cuenta con todo lo de encima cargado`() {
         val chapter = ChapterEntity(id = 1, seriesId = 1, sourceId = "s", remoteId = "1", title = "Uno", number = 1f, volume = null, pageCount = 3, isRead = false, lastPageRead = 0, format = ChapterFormat.IMAGES)
         val pages = List(3) { ReaderItem.Page(1, it, 3, PageRef(it, "p$it")) }
