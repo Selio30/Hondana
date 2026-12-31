@@ -18,6 +18,7 @@ object AppLock {
     val locked = MutableStateFlow<Boolean?>(null)
     private var backgroundAt: Long? = null
 
+    /** [now]: el tiempo desde que se encendió el móvil. Con la hora bastaría con atrasarla para que no se bloqueara. */
     fun onBackground(now: Long) { backgroundAt = now }
 
     /** Al volver al primer plano: ¿hay que bloquear? */

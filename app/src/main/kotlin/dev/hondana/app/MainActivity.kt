@@ -12,6 +12,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.compose.foundation.background
@@ -179,7 +180,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (AppLock.shouldLock(security, System.currentTimeMillis())) AppLock.locked.value = true
+        if (AppLock.shouldLock(security, SystemClock.elapsedRealtime())) AppLock.locked.value = true
     }
 
     /** Android solo deja arrancar las descargas con la app a la vista: aquí ya lo está. */
@@ -201,7 +202,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) AppLock.onBackground(System.currentTimeMillis())
+        if (!isChangingConfigurations) AppLock.onBackground(SystemClock.elapsedRealtime())
     }
 
     override fun onNewIntent(intent: Intent) {
