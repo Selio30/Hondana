@@ -152,6 +152,7 @@ fun SeriesScreen(
     var editingMeta by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
     var deletingLeftovers by remember { mutableStateOf(false) }
+    var deletingAll by remember { mutableStateOf(false) }
     var selectedChapterIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val selecting = selectedChapterIds.isNotEmpty()
 
@@ -199,6 +200,15 @@ fun SeriesScreen(
             ConfirmDialog(
                 stringResource(R.string.borrar_los_que_no_estan_en_el_servidor), stringResource(R.string.borrar_los_que_no_estan_en_el_servidor_detalle), stringResource(R.string.borrar),
                 onConfirm = { vm.deleteLeftovers() }, onDismiss = { deletingLeftovers = false },
+            )
+        }
+        if (deletingAll) {
+            val lost = state.leftovers.count { it.downloadedPath != null }
+            ConfirmDialog(
+                stringResource(R.string.borrar_lo_descargado_de_esta_serie),
+                if (lost == 0) stringResource(R.string.borrar_lo_descargado_de_esta_serie_detalle) else pluralStringResource(R.plurals.borrar_lo_descargado_que_no_esta_en_el_servidor, lost, lost),
+                stringResource(R.string.borrar),
+                onConfirm = { vm.deleteAllDownloads() }, onDismiss = { deletingAll = false },
             )
         }
         if (removing && series != null) {
@@ -357,7 +367,7 @@ fun SeriesScreen(
                                     DropdownMenu(expanded = downloadMenu, onDismissRequest = { downloadMenu = false }) {
                                         DropdownMenuItem(text = { Text(stringResource(R.string.descargar_no_leidos)) }, onClick = { downloadMenu = false; vm.downloadUnread() })
                                         DropdownMenuItem(text = { Text(stringResource(R.string.descargar_todo)) }, onClick = { downloadMenu = false; vm.downloadAll() })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.borrar_descargas_de_esta_serie)) }, onClick = { downloadMenu = false; vm.deleteAllDownloads() })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.borrar_descargas_de_esta_serie)) }, onClick = { downloadMenu = false; deletingAll = true })
                                     }
                                 }
                             }

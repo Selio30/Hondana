@@ -176,6 +176,8 @@
     <string name="descargar_no_leidos">Descargar no leídos</string>
     <string name="descargar_todo">Descargar todo</string>
     <string name="borrar_descargas_de_esta_serie">Borrar descargas de esta serie</string>
+    <string name="borrar_lo_descargado_de_esta_serie">¿Borrar lo descargado de esta serie?</string>
+    <string name="borrar_lo_descargado_de_esta_serie_detalle">Se puede volver a bajar cuando quieras. Lo leído y las citas no se tocan.</string>
     <string name="mas_opciones">Más opciones</string>
     <string name="editar_metadatos">Editar metadatos</string>
     <string name="invertir_orden">Invertir orden</string>
@@ -418,6 +420,10 @@
     <plurals name="citas_guardadas">
         <item quantity="one">%1$d cita guardada en este volumen</item>
         <item quantity="other">%1$d citas guardadas en este volumen</item>
+    </plurals>
+    <plurals name="borrar_lo_descargado_que_no_esta_en_el_servidor">
+        <item quantity="one">%1$d capítulo ya no está en el servidor: si lo borras, no se podrá volver a bajar. Lo leído y las citas no se tocan.</item>
+        <item quantity="other">%1$d capítulos ya no están en el servidor: si los borras, no se podrán volver a bajar. Lo leído y las citas no se tocan.</item>
     </plurals>
     <plurals name="marcadores">
         <item quantity="one">%1$d marcador</item>
