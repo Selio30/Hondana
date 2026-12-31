@@ -30,6 +30,7 @@ class ProgressSync(
     private suspend fun sendToServers(items: List<SyncQueueEntity>): Boolean {
         var ok = true
         val down = HashSet<String>()
+        val alive = HashSet<String>()
         for (item in items) {
             val chapter = db.chapterDao().get(item.chapterId)
             val series = chapter?.let { db.seriesDao().get(it.seriesId) }
@@ -44,7 +45,13 @@ class ProgressSync(
                 .onSuccess { queue.remove(item.id) }
                 .onFailure { e ->
                     ok = false
-                    if (e.isServerDown() || e is SourceAuthException) down += series.sourceId else rejected(item)
+                    // Con el certificado caducado, o si contesta por él otro, tampoco está: solo rechaza el capítulo si responde a lo demás.
+                    if (e.isServerDown() || e is SourceAuthException || series.sourceId !in alive && source.ping().isFailure) {
+                        down += series.sourceId
+                    } else {
+                        alive += series.sourceId
+                        rejected(item)
+                    }
                 }
         }
         return ok

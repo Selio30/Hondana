@@ -125,6 +125,7 @@ class SeriesRepository(
         if (series.sourceId == LocalLibrary.SOURCE_ID) return // archivo del móvil: no hay nada que refrescar
         val source = sources.await(series.sourceId) ?: error("Fuente ${series.sourceId} no configurada")
         val asked = System.currentTimeMillis()
+        val queued = waiting() // si se envía mientras contesta, al terminar ya no estará en la cola
         val detail = source.getSeriesDetail(series.key)
         val remoteChapters = source.getChapters(series.key).map { it.toEntity(seriesId) }
 
@@ -143,7 +144,7 @@ class SeriesRepository(
             )
         }
         // También lo que haya cambiado mientras contestaba el servidor, aunque ya se le haya enviado: su respuesta puede ser la de antes.
-        val pending = db.syncQueueDao().pending(limit = Int.MAX_VALUE).mapTo(HashSet()) { it.chapterId } + progress.changedSince(asked)
+        val pending = queued + waiting() + progress.changedSince(asked)
         val before = db.chapterDao().unsorted(seriesId)
         // El servidor ya ha contestado y esto es rápido: se hace entero aunque se salga de la ficha. A medias, lo que hay que volver a bajar
         // parecería ya al día.
@@ -159,6 +160,9 @@ class SeriesRepository(
         covers?.refresh(seriesId)
         coverUpdates?.soon(seriesId)
     }
+
+    /** Los capítulos con algo por enviar. */
+    private suspend fun waiting(): Set<Long> = db.syncQueueDao().pending(limit = Int.MAX_VALUE).mapTo(HashSet()) { it.chapterId }
 
     /** Cómo está ahora cada serie en su servidor. Las de uno que no contesta no salen. */
     suspend fun revisions(series: List<SeriesEntity>): Map<RemoteKey, String> = coroutineScope {

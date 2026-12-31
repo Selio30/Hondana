@@ -7,6 +7,7 @@ import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.SeriesEntity
 import dev.hondana.tracker.api.TrackStatus
 import java.io.IOException
+import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,6 +64,31 @@ class ProgressSyncTest {
         assertFalse(sync.send())
         assertEquals("con un intento basta", 1, app.kavita.requests.count { it == "Reader/progress" })
         assertEquals(30, queued().size)
+    }
+
+    @Test fun `si quien falla es el servidor, lo leído espera los días que haga falta`() = runBlocking {
+        read(app.chapters(series()).first())
+        val later = ProgressSync(app.db, app.get(), app.get()) { System.currentTimeMillis() + 4 * 24 * 60 * 60_000L }
+        // Con el certificado caducado; y apagado detrás de Cloudflare, que contesta 530.
+        for (answer in listOf<() -> Int>({ throw SSLHandshakeException("certificate expired") }, { 530 })) {
+            app.kavita.status = { _, _ -> answer() }
+            repeat(6) { sync.send() }
+            later.send()
+            assertEquals(1, queued().size)
+        }
+        app.kavita.status = { _, _ -> 200 }
+        assertTrue(sync.send())
+        assertEquals(listOf(1 to 20), app.kavita.sent.toList())
+    }
+
+    @Test fun `lo desmarcado no vuelve a salir leído si se envía mientras contesta el servidor`() = runBlocking {
+        val series = app.add(FakeKavita.Series(1, "Berserk", listOf(FakeKavita.Chapter(1, number = 1f, read = 20)))).single()
+        app.get<SeriesRepository>().setRead(app.chapters(series), false)
+        Thread.sleep(10) // se desmarcó antes de preguntar
+        app.kavita.before = { path -> if (path == "Series/volumes") { app.kavita.before = { }; runBlocking { sync.send() } } }
+        app.get<SeriesRepository>().refresh(series.id)
+        assertEquals("ya se ha enviado", emptyList<String>(), queued())
+        assertFalse(app.chapters(series).single().isRead)
     }
 
     @Test fun `con el servidor quitado de Ajustes lo leído espera a que vuelva`() = runBlocking {
