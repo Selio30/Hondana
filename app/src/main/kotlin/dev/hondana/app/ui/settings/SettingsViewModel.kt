@@ -271,7 +271,7 @@ class SettingsViewModel(
         mover.start() // lo que ya esté en la carpeta «Hondana» no hay que volver a bajarlo
         buildString {
             append("Copia restaurada: ${r.series} series, ${r.chapters} capítulos")
-            if (r.skippedLocal > 0) append(". ${r.skippedLocal} archivos del móvil no estaban (vuelve a importarlos)")
+            if (r.skippedLocal > 0) append(". ${r.skippedLocal} archivos del móvil no estaban: vuelve a importarlos y restaura otra vez la copia para recuperar lo leído")
         }
     }
 

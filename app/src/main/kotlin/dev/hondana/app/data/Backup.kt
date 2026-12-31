@@ -120,8 +120,11 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
             }
             val seriesIds = HashMap<String, Long>()
             for (b in file.series) {
+                val isLocal = b.sourceId == LocalLibrary.SOURCE_ID
+                // Uno del móvil vuelto a importar tiene otro id: se reconoce por el título.
                 val existing = db.seriesDao().find(b.sourceId, b.remoteId)
-                if (existing == null && b.sourceId == LocalLibrary.SOURCE_ID) {
+                    ?: if (isLocal) db.seriesDao().allForSource(b.sourceId).singleOrNull { it.title == b.title } else null
+                if (existing == null && isLocal) {
                     // Los archivos del móvil no viajan en la copia.
                     skipped++
                     continue
@@ -163,12 +166,18 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                 seriesCount++
                 b.categories.forEach { name -> categoryIds[name.lowercase()]?.let { db.categoryDao().link(SeriesCategoryEntity(seriesId, it)) } }
 
-                val current = db.chapterDao().everything(seriesId).associateBy { it.remoteId }
+                val here = db.chapterDao().everything(seriesId)
+                val current = here.associateBy { it.remoteId }
+                val reimported = existing != null && existing.remoteId != b.remoteId
+                val newIds = HashMap<String, Long>()
                 val updates = ArrayList<ChapterEntity>()
                 val inserts = ArrayList<ChapterEntity>()
                 for (c in b.chapters) {
                     val have = current[c.remoteId]
+                        ?: if (reimported) here.singleOrNull { it.number == c.number && it.volume == c.volume && it.format.name == c.format } else null
+                    if (have == null && reimported) continue // ese archivo no se ha vuelto a importar
                     if (have != null) {
+                        if (have.remoteId != c.remoteId) newIds[c.remoteId] = have.id
                         val merged = mergeChapter(have, c)
                         if (merged != have) updates += merged
                     } else {
@@ -184,7 +193,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                 if (updates.isNotEmpty()) db.chapterDao().updateAll(updates)
                 if (inserts.isNotEmpty()) db.chapterDao().insertAll(inserts)
 
-                val chapterIds = db.chapterDao().everything(seriesId).associate { it.remoteId to it.id }
+                val chapterIds = db.chapterDao().everything(seriesId).associate { it.remoteId to it.id } + newIds
                 val existingNotes = chapterIds.values.flatMap { db.annotationDao().observeForChapter(it).first() }
                     .mapTo(HashSet()) { it.chapterId to it.locator }
                 for (a in b.annotations) {

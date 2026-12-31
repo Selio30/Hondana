@@ -149,7 +149,7 @@ class SettingsRepository(private val context: Context, private val cipher: Secre
         context.settingsStore.edit { it[FOLDER_ASKED] = installedAt }
     }
 
-    private val installedAt: Long by lazy { context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime }
+    internal val installedAt: Long by lazy { context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime }
 
     /** Apunta que se ha pedido permiso para los avisos. Devuelve false si ya se había pedido antes. */
     suspend fun claimNotificationRequest(): Boolean {

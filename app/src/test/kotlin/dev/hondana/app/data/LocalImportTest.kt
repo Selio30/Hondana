@@ -5,10 +5,12 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.hondana.app.TestApp
 import dev.hondana.app.ui.reader.sampleEpub
+import dev.hondana.core.database.AnnotationEntity
 import dev.hondana.core.model.ReadingStatus
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -69,6 +71,28 @@ class LocalImportTest {
         assertTrue(again.isNew)
         assertEquals("a la misma serie", first.seriesId, again.seriesId)
         assertNotEquals(chapters().first().downloadedPath, chapters().last().downloadedPath)
+    }
+
+    @Test fun `en otro móvil, al importarlos otra vez y restaurar la copia vuelve lo leído y lo subrayado`() {
+        val files = listOf(cbz("uno.cbz", "una página"), sampleEpub(folder.newFile("libro.epub"), chapters = 4))
+        files.forEach(::import)
+        val old = chapters()
+        val backup = app.get<Backup>()
+        val copy = app.run {
+            app.get<SeriesRepository>().setRead(old, true)
+            app.db.annotationDao().insert(AnnotationEntity(chapterId = old.last().id, kind = "highlight", locator = "{}", text = "una frase", createdAtEpochMs = 1))
+            backup.snapshot()
+        }
+        app.run { app.db.clearAllTables() }
+        assertEquals("los archivos no viajan en la copia", 2, app.run { backup.apply(copy) }.skippedLocal)
+
+        import(files.last())
+        assertEquals("falta el otro", 1, app.run { backup.apply(copy) }.skippedLocal)
+        import(files.first())
+        repeat(2) { assertEquals(0, app.run { backup.apply(copy) }.skippedLocal) }
+        assertEquals(listOf(true, true), chapters().map { it.isRead })
+        val quotes = chapters().flatMap { c -> app.run { app.db.annotationDao().observeForChapter(c.id).first() } }
+        assertEquals(listOf("una frase"), quotes.map { it.text })
     }
 
     @Test fun `al importar otro capítulo de una serie leída entera deja de estar completada`() {

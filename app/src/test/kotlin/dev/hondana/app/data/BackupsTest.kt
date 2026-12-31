@@ -19,6 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
@@ -77,6 +78,17 @@ class BackupsTest {
         backups.saveAutomatic()
         assertEquals(3, names().size)
         assertTrue(old[3] in names() && old[2] in names())
+    }
+
+    @Test fun `las automáticas de antes de reinstalar no se borran, que son las que hay que recuperar`() = runBlocking {
+        copies.mkdirs()
+        val before = (20..22).map { "hondana-auto-2026-12-$it-0900.hondana" }
+        before.forEach { File(copies, it).writeText("x") }
+        shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).firstInstallTime = System.currentTimeMillis()
+        settings.saveAutoBackup(AutoBackupPrefs(maxBackups = 2))
+        backups.saveAutomatic()
+        assertEquals(before, names().dropLast(1))
+        assertEquals(4, names().size)
     }
 
     @Test fun `sin permiso avisa si se pide a mano, y las automáticas esperan`() = runBlocking {

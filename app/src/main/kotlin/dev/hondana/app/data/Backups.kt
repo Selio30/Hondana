@@ -76,9 +76,10 @@ class Backups(
     private suspend fun save(automatic: Boolean, place: Place): Int = withContext(Dispatchers.IO) {
         val prefs = settings.autoBackup.first()
         val now = Date()
-        val name = (if (automatic) AUTOMATIC else MANUAL) + SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(now) + EXTENSION
-        val series = place.write(name, backup::export)
-        if (automatic) place.keepLast(AUTOMATIC, prefs.maxBackups.coerceAtLeast(1))
+        val stamp = SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US)
+        val series = place.write((if (automatic) AUTOMATIC else MANUAL) + stamp.format(now) + EXTENSION, backup::export)
+        // Las de una instalación anterior no cuentan: tras reinstalar son las que hay que recuperar, y las nuevas acabarían con ellas.
+        if (automatic) place.keepLast(AUTOMATIC, AUTOMATIC + stamp.format(Date(settings.installedAt)), prefs.maxBackups.coerceAtLeast(1))
         settings.saveAutoBackup(settings.autoBackup.first().copy(lastBackupEpochMs = now.time))
         series
     }
@@ -87,8 +88,8 @@ class Backups(
         /** Escribe un archivo entero o nada: una copia a medias no serviría. */
         suspend fun write(name: String, content: suspend (OutputStream) -> Int): Int
 
-        /** Borra los archivos que empiezan por [prefix] menos los últimos. Sus nombres llevan la fecha, así que se ordenan solos. */
-        fun keepLast(prefix: String, count: Int)
+        /** Borra los archivos que empiezan por [prefix], de [since] en adelante, menos los últimos. Sus nombres llevan la fecha, así que se ordenan solos. */
+        fun keepLast(prefix: String, since: String, count: Int)
     }
 
     private class SharedFolder(private val folder: HondanaFolder) : Place {
@@ -106,8 +107,8 @@ class Backups(
             }
         }
 
-        override fun keepLast(prefix: String, count: Int) =
-            folder.backups.listFiles().orEmpty().filter { it.name.startsWith(prefix) }.sortedByDescending { it.name }.drop(count).forEach { it.delete() }
+        override fun keepLast(prefix: String, since: String, count: Int) =
+            folder.backups.listFiles().orEmpty().filter { it.name.startsWith(prefix) && it.name >= since }.sortedByDescending { it.name }.drop(count).forEach { it.delete() }
     }
 
     /** Una carpeta elegida con el selector de Android: solo se puede usar a través de él, no con [File]. */
@@ -125,13 +126,13 @@ class Backups(
             }
         }
 
-        override fun keepLast(prefix: String, count: Int) {
+        override fun keepLast(prefix: String, since: String, count: Int) {
             val found = ArrayList<Pair<String, String>>()
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
             context.contentResolver.query(children, arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
                 while (c.moveToNext()) {
                     val name = c.getString(1) ?: continue
-                    if (name.startsWith(prefix)) found += name to c.getString(0)
+                    if (name.startsWith(prefix) && name >= since) found += name to c.getString(0)
                 }
             }
             found.sortedByDescending { it.first }.drop(count).forEach { (_, documentId) ->
