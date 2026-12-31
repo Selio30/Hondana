@@ -26,6 +26,7 @@ import dev.hondana.app.R
 import dev.hondana.app.data.LibraryRepository
 import dev.hondana.core.database.cover
 import dev.hondana.core.model.runCatchingCancellable
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -68,11 +69,11 @@ open class ContinueWidget : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val placed = (PROVIDERS.keys + NEWS_PROVIDERS.keys).any { manager.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }
             if (!placed && !manager.lacksPreviews(context)) return
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                "continue-widget",
-                ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<ContinueWidgetWorker>().build(),
-            )
+            val work = WorkManager.getInstance(context)
+            work.enqueueUniqueWork("continue-widget", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<ContinueWidgetWorker>().build())
+            // Al quedarse sin nada pendiente, WorkManager desactiva sus piezas; Android ve que la app ha cambiado y pide pintar otra vez los
+            // widgets, y así sin parar. Con uno para dentro de diez años siempre le queda algo (Glance hace lo mismo).
+            if (placed) work.enqueueUniqueWork("widget-keep", ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<ContinueWidgetWorker>().setInitialDelay(3_650, TimeUnit.DAYS).build())
         }
     }
 }
