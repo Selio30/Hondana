@@ -42,7 +42,7 @@ data class KavitaConfig(
     val id: String,
     val name: String,
     val baseUrl: String,
-    /** API key del usuario (Kavita → Ajustes de usuario → 3rd Party Clients). */
+    /** La clave OPDS del usuario (Kavita → Ajustes de usuario → Auth Keys / OPDS). */
     val apiKey: String,
 )
 

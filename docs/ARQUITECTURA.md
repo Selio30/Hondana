@@ -156,7 +156,7 @@ Lector ──(página cambiada, con debounce)──► Room.chapter.lastPageRead
 
 ### 4.1 Kavita (novela ligera y manga ya organizado)
 
-- **Autenticación**: API key del usuario (Ajustes de usuario → *3rd Party Clients* en Kavita) → `POST /api/Plugin/authenticate?apiKey=…&pluginName=Hondana` devuelve un JWT. Un interceptor de OkHttp lo añade como `Authorization: Bearer` y lo renueva ante un `401`.
+- **Autenticación**: clave *OPDS* del usuario (Ajustes de usuario → *Auth Keys / OPDS* en Kavita; antes, la *API key* de *3rd Party Clients*) → `POST /api/Plugin/authenticate?apiKey=…&pluginName=Hondana` devuelve un JWT. Un interceptor de OkHttp lo añade como `Authorization: Bearer` y lo renueva ante un `401`.
 - **Endpoints principales**:
   - `GET  /api/Library/libraries` — bibliotecas (tipo: Manga, Comic, Book, LightNovel…).
   - `POST /api/Series/v2?PageNumber=&PageSize=` — series filtradas y paginadas.

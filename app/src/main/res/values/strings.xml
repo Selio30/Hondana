@@ -296,7 +296,7 @@
     <string name="kavita">Kavita</string>
     <string name="url">URL</string>
     <string name="ejemplo_url_kavita">https://kavita.example.com</string>
-    <string name="api_key">API key</string>
+    <string name="api_key">Clave OPDS (API key)</string>
     <string name="suwayomi_server">Suwayomi-server</string>
     <string name="ejemplo_url_suwayomi">https://suwayomi.example.com</string>
     <string name="usuario_vacio_si_no_hay_autenticacion">Usuario (vacío si no hay autenticación)</string>

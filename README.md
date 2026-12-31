@@ -176,7 +176,7 @@ En **Más → Ajustes → Servidores y seguimiento**, toca cada servidor, rellen
 
 | Servidor | Dirección de ejemplo | Qué más pide |
 |----------|----------------------|--------------|
-| Kavita | `http://192.168.1.10:5000` o `https://kavita.example.com` | La API key de tu usuario, que está en sus ajustes de Kavita (*3rd Party Clients*) |
+| Kavita | `http://192.168.1.10:5000` o `https://kavita.example.com` | La clave *OPDS* de tu usuario, que está en sus ajustes de Kavita (*Auth Keys / OPDS*; antes, la *API key* de *3rd Party Clients*) |
 | Suwayomi-server | `http://192.168.1.10:4567` o `https://suwayomi.example.com` | Usuario y contraseña, y si usa login o Basic Auth. Si no tiene autenticación, se dejan vacíos |
 
 - **Si usas los dos**, la biblioteca enseña solo las series de Kavita, pensando en que Suwayomi descargue a la carpeta que lee Kavita. Se cambia en **Ajustes → Biblioteca → Series de Suwayomi**.
