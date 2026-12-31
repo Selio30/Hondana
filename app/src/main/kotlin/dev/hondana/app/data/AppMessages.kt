@@ -1,14 +1,19 @@
 package dev.hondana.app.data
 
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 
-/** Avisos breves de lo que sigue en marcha aunque se cambie de pantalla (importar, borrar, descargar…). Los enseña la actividad. */
+/**
+ * Avisos breves de lo que sigue en marcha aunque se cambie de pantalla (importar, borrar, descargar…). Los enseña la actividad: si no está a la
+ * vista, esperan a que vuelva.
+ */
 class AppMessages {
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    val messages: SharedFlow<String> = _messages
+    private val waiting = Channel<String>(capacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val messages: Flow<String> = waiting.receiveAsFlow()
 
     fun show(message: String) {
-        _messages.tryEmit(message)
+        waiting.trySend(message)
     }
 }
