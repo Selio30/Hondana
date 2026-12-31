@@ -161,6 +161,9 @@ class SeriesRepository(
         coverUpdates?.soon(seriesId)
     }
 
+    /** ¿No contesta a nada? Que falle una serie puede ser cosa suya: una muy larga también tarda. */
+    suspend fun isServerDown(sourceId: String): Boolean = sources.await(sourceId)?.ping()?.isFailure ?: true
+
     /** Los capítulos con algo por enviar. */
     private suspend fun waiting(): Set<Long> = db.syncQueueDao().pending(limit = Int.MAX_VALUE).mapTo(HashSet()) { it.chapterId }
 

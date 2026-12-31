@@ -24,6 +24,7 @@ import dev.hondana.core.database.SeriesEntity
 import dev.hondana.core.model.PublicationStatus
 import dev.hondana.core.model.ReadingStatus
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -132,11 +133,14 @@ class LibraryUpdates(
         val since = settings.beginUpdates(start)
         val revisions = series.revisions(targets)
         val gate = Semaphore(PARALLEL)
+        // Uno que no contesta tarda 15 segundos en darse por perdido: no se prueba con cada serie.
+        val down = ConcurrentHashMap.newKeySet<String>()
         val results = targets.map { s ->
             async {
                 gate.withPermit {
                     val upToDate = series.isUpToDate(s, revisions[s.key])
-                    val failed = !upToDate && runCatchingCancellable { series.refresh(s.id) }.isFailure
+                    val failed = !upToDate && (s.sourceId in down || runCatchingCancellable { series.refresh(s.id) }
+                        .onFailure { if (it.isServerDown() && series.isServerDown(s.sourceId)) down += s.sourceId }.isFailure)
                     // Aunque no haya cambiado o falle: puede quedar algo por contar de la vez anterior.
                     if (since == start && (upToDate || failed)) return@withPermit Checked(emptyList(), failed)
                     // Los que ya se hayan leído en la web del servidor no son noticia, ni hace falta bajarlos.

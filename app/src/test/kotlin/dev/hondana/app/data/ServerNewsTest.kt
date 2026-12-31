@@ -5,8 +5,10 @@ import dev.hondana.app.FakeKavita
 import dev.hondana.app.TestApp
 import dev.hondana.core.database.AnnotationEntity
 import dev.hondana.core.database.CategoryEntity
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,6 +67,21 @@ class ServerNewsTest {
         assertEquals(1, app.run { updates.check() }.errors)
         app.kavita.status = { _, _ -> 200 }
         assertEquals(listOf("Capítulo 2"), check().first)
+    }
+
+    @Test fun `con el servidor caído no se prueba serie a serie`() {
+        app.add(*(1..30).map { FakeKavita.Series(it, "Serie $it", listOf(chapter(it))) }.toTypedArray())
+        app.kavita.requests.clear()
+        app.kavita.status = { _, _ -> 502 }
+        assertEquals(30, app.run { updates.check() }.errors)
+        assertTrue("con las tres primeras basta: ${app.kavita.requests}", app.kavita.requests.size <= 7)
+    }
+
+    @Test fun `que una serie tarde demasiado no da por caído el servidor`() {
+        val all = app.add(*(1..6).map { FakeKavita.Series(it, "Serie $it", listOf(chapter(it))) }.toTypedArray())
+        all.forEach(app::forgetSync)
+        app.kavita.status = { _, request -> if (request.url.toString().endsWith("seriesId=1")) throw SocketTimeoutException("timeout") else 200 }
+        assertEquals(1, app.run { updates.check() }.errors)
     }
 
     @Test fun `lo que trae una copia y ya no está en el servidor se quita, aunque allí nada haya cambiado`() {
