@@ -267,7 +267,8 @@ class SettingsViewModel(
 
     fun restoreBackup(uri: Uri) = busy {
         val r = backup.restore(uri)
-        if (registry.markAll()) progress.schedule()
+        registry.markAll()
+        progress.resume()
         mover.start() // lo que ya esté en la carpeta «Hondana» no hay que volver a bajarlo
         buildString {
             append("Copia restaurada: ${r.series} series, ${r.chapters} capítulos")

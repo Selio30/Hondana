@@ -1,5 +1,7 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.database.DETACHED
+import dev.hondana.core.database.SyncQueueEntity
 import dev.hondana.core.model.runCatchingCancellable
 import android.content.Context
 import android.net.Uri
@@ -17,6 +19,7 @@ import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingMode
 import dev.hondana.core.model.ReadingStatus
 import java.io.OutputStream
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -81,7 +84,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                     readingStatus = s.readingStatus?.name, favorite = s.favorite, readingMode = s.readingMode?.name,
                     addedAtEpochMs = s.addedAtEpochMs, lastReadAtEpochMs = s.lastReadAtEpochMs,
                     notes = s.notes, readerProfile = s.readerProfile, chapterPrefs = s.chapterPrefs, adult = s.adult, inLibrary = s.inLibrary,
-                    score = s.score, startedOn = s.startedOn, finishedOn = s.finishedOn,
+                    score = s.score, startedOn = s.startedOn, finishedOn = s.finishedOn, identity = s.identity,
                     categories = links[s.id].orEmpty().mapNotNull(categoryName::get),
                     chapters = seriesChapters.map { c ->
                         BChapter(c.remoteId, c.title, c.number, c.volume, c.isRead, c.lastPageRead, c.readAtEpochMs, c.locator, c.format.name, c.pageCount, c.bookmarked)
@@ -119,11 +122,19 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                 categoryIds.getOrPut(name.lowercase()) { db.categoryDao().insert(CategoryEntity(name = name, position = categoryIds.size + i)) }
             }
             val seriesIds = HashMap<String, Long>()
+            val titles = db.seriesDao().all().groupBy { Triple(it.sourceId, it.kind.name, it.title.lowercase()) }
+            val numbers = HashMap<String, HashSet<String>>()
+            val untold = ArrayList<SyncQueueEntity>()
             for (b in file.series) {
                 val isLocal = b.sourceId == LocalLibrary.SOURCE_ID
-                // Uno del móvil vuelto a importar tiene otro id: se reconoce por el título.
-                val existing = db.seriesDao().find(b.sourceId, b.remoteId)
-                    ?: if (isLocal) db.seriesDao().allForSource(b.sourceId).singleOrNull { it.title == b.title } else null
+                val sameNumber = if (b.remoteId.startsWith(DETACHED)) null else db.seriesDao().find(b.sourceId, b.remoteId)
+                // La que allí tenía otro número se reconoce por el título: un archivo del móvil vuelto a importar, o una serie de un servidor que es otro o
+                // se ha instalado de cero.
+                val sameTitle = titles[Triple(b.sourceId, b.kind, b.title.lowercase())]?.singleOrNull()
+                val existing = sameNumber?.takeUnless { it.isOther(b, sameTitle) } ?: sameTitle
+                // Los números de los capítulos solo valen si es seguro que es el mismo servidor.
+                val sure = existing == null || existing.remoteId == b.remoteId && existing.identity != null && existing.identity == b.identity
+                val moved = existing != null && (existing.remoteId != b.remoteId || existing.identity != null && b.identity != null && !sure)
                 if (existing == null && isLocal) {
                     // Los archivos del móvil no viajan en la copia.
                     skipped++
@@ -147,13 +158,15 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                             startedOn = existing.startedOn ?: b.startedOn,
                             finishedOn = existing.finishedOn ?: b.finishedOn,
                             revision = null, // la copia puede traer capítulos que el servidor ya no tiene: que se vuelvan a mirar
+                            detailsSyncedAtEpochMs = existing.detailsSyncedAtEpochMs.takeIf { sure || isLocal },
                         ),
                     )
                     existing.id
                 } else {
                     db.seriesDao().insert(
                         SeriesEntity(
-                            sourceId = b.sourceId, remoteId = b.remoteId, title = b.title, kind = kind, coverUrl = b.coverUrl?.let(::withoutKey),
+                            sourceId = b.sourceId, remoteId = b.remoteId.takeIf { sameNumber == null && !it.startsWith(DETACHED) } ?: detached(),
+                            title = b.title, kind = kind, coverUrl = b.coverUrl?.let(::withoutKey), identity = b.identity,
                             readingStatus = enumOrNull<ReadingStatus>(b.readingStatus), favorite = b.favorite,
                             readingMode = enumOrNull<ReadingMode>(b.readingMode), addedAtEpochMs = b.addedAtEpochMs,
                             lastReadAtEpochMs = b.lastReadAtEpochMs, notes = b.notes,
@@ -168,21 +181,24 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
 
                 val here = db.chapterDao().everything(seriesId)
                 val current = here.associateBy { it.remoteId }
-                val reimported = existing != null && existing.remoteId != b.remoteId
-                val newIds = HashMap<String, Long>()
+                val places = here.groupBy { Triple(it.volume, it.number, it.format.name) }
+                val used = numbers.getOrPut(b.sourceId) { db.chapterDao().numbers(b.sourceId).toHashSet() }
+                val numberHere = HashMap<String, String>()
                 val updates = ArrayList<ChapterEntity>()
                 val inserts = ArrayList<ChapterEntity>()
                 for (c in b.chapters) {
-                    val have = current[c.remoteId]
-                        ?: if (reimported) here.singleOrNull { it.number == c.number && it.volume == c.volume && it.format.name == c.format } else null
-                    if (have == null && reimported) continue // ese archivo no se ha vuelto a importar
+                    val same = places[Triple(c.volume, c.number, c.format)].orEmpty()
+                    val have = current[c.remoteId]?.takeIf { sure || it in same } ?: same.singleOrNull()
+                    if (have == null && isLocal) continue // ese archivo no se ha vuelto a importar
+                    val number = have?.remoteId ?: c.remoteId.takeIf { sure && !it.startsWith(DETACHED) && used.add(it) } ?: detached()
+                    numberHere[c.remoteId] = number
                     if (have != null) {
-                        if (have.remoteId != c.remoteId) newIds[c.remoteId] = have.id
                         val merged = mergeChapter(have, c)
                         if (merged != have) updates += merged
+                        if (moved && !isLocal && merged.isAheadOf(have)) untold += merged.forServer()
                     } else {
                         inserts += ChapterEntity(
-                            seriesId = seriesId, sourceId = b.sourceId, remoteId = c.remoteId, title = c.title, number = c.number,
+                            seriesId = seriesId, sourceId = b.sourceId, remoteId = number, title = c.title, number = c.number,
                             volume = c.volume, pageCount = c.pageCount, isRead = c.isRead, lastPageRead = c.lastPageRead,
                             format = enumOrNull<ChapterFormat>(c.format) ?: ChapterFormat.IMAGES, readAtEpochMs = c.readAtEpochMs, locator = c.locator,
                             bookmarked = c.bookmarked,
@@ -193,7 +209,8 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                 if (updates.isNotEmpty()) db.chapterDao().updateAll(updates)
                 if (inserts.isNotEmpty()) db.chapterDao().insertAll(inserts)
 
-                val chapterIds = db.chapterDao().everything(seriesId).associate { it.remoteId to it.id } + newIds
+                val ids = db.chapterDao().everything(seriesId).associate { it.remoteId to it.id }
+                val chapterIds = numberHere.mapNotNull { (there, here) -> ids[here]?.let { there to it } }.toMap()
                 val existingNotes = chapterIds.values.flatMap { db.annotationDao().observeForChapter(it).first() }
                     .mapTo(HashSet()) { it.chapterId to it.locator }
                 for (a in b.annotations) {
@@ -215,6 +232,7 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
                 // Si ya hay registro de ese día (la misma copia restaurada dos veces), se queda el mayor.
                 if (have == null || have.durationMs < l.durationMs) db.readingLogDao().upsert(ReadingLogEntity(l.day, seriesId, l.durationMs, l.pages))
             }
+            db.syncQueueDao().enqueue(untold) // un servidor instalado de cero no sabe nada de lo leído
         }
         file.settings?.let { s ->
             runCatchingCancellable { settings.saveBook(JSON.decodeFromString(BookSettings.serializer(), s.book)) }
@@ -252,6 +270,13 @@ class Backup(private val context: Context, private val db: HondanaDatabase, priv
             )
         }
 
+        /** ¿Es otra, aunque tenga su número? Si no se sabe cómo distinguirlas, lo es si hay una que se llama como la de la copia. */
+        private fun SeriesEntity.isOther(b: BSeries, sameTitle: SeriesEntity?): Boolean =
+            if (identity != null && b.identity != null) identity != b.identity else sameTitle != null && sameTitle.id != id
+
+        /** Sin número, hasta que se sepa cuál tiene en el servidor. */
+        private fun detached() = DETACHED + UUID.randomUUID()
+
         private fun maxOfNullable(a: Long?, b: Long?): Long? = if (a == null) b else if (b == null) a else maxOf(a, b)
 
         private inline fun <reified T : Enum<T>> enumOrNull(name: String?): T? = name?.let { n -> enumValues<T>().firstOrNull { it.name == n } }
@@ -288,6 +313,8 @@ data class BSeries(
     val score: Int = 0,
     val startedOn: String? = null,
     val finishedOn: String? = null,
+    /** null en las copias antiguas. */
+    val identity: String? = null,
     val categories: List<String> = emptyList(),
     val chapters: List<BChapter> = emptyList(),
     val annotations: List<BAnnotation> = emptyList(),

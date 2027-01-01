@@ -6,6 +6,7 @@ import dev.hondana.app.TestApp
 import dev.hondana.core.database.AnnotationEntity
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.database.isDetached
 import java.io.File
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
@@ -189,5 +190,62 @@ class ReinstalledServerTest {
         install("Monster", "Berserk", day = 20)
         refresh()
         assertEquals(listOf(true, true), listOf("Berserk", "Monster").map { Regex(".*seriesId=\\d#\\d+").matches(series(it).coverUrl!!) })
+    }
+
+    // ---- Copias de seguridad ----
+
+    private val backup by lazy { app.get<Backup>() }
+
+    /** Una copia del Kavita de antes, con algo leído y una cita. */
+    private fun copy(): BackupFile {
+        read("Berserk", 1)
+        read("Berserk", 2, pages = 7)
+        quote("Berserk")
+        return app.run { backup.snapshot() }
+    }
+
+    private fun assertRestored(copy: BackupFile, then: () -> Unit) {
+        repeat(2) { app.run { backup.apply(copy) } }
+        then()
+        assertEquals(listOf("leído", "7", "0"), progress("Berserk"))
+        assertEquals(listOf("0", "0", "0"), progress("Monster"))
+        assertEquals(listOf("Berserk"), quoted())
+        assertFalse("todos saben cuál es el suyo", (chapters("Berserk") + chapters("Monster")).any { it.isDetached })
+        assertEquals(listOf("Berserk", "Monster"), visible())
+        assertTrue(send())
+        assertEquals("el servidor también se entera", setOf(4 to 20, 5 to 6), app.kavita.sent.toSet())
+    }
+
+    @Test fun `una copia del Kavita de antes encuentra sus series en el nuevo`() {
+        val copy = copy()
+        for (old in listOf(copy, copy.copy(series = copy.series.map { it.copy(identity = null) }))) { // las antiguas no dicen cómo distinguirlas
+            app.run { app.db.clearAllTables() }
+            install("Monster", "Berserk", day = 20)
+            refresh()
+            assertRestored(old) { refresh() }
+        }
+    }
+
+    @Test fun `también si se recupera antes de conectar con el nuevo, o sin haber visto sus capítulos`() {
+        val copy = copy()
+        app.run { app.db.clearAllTables() }
+        install("Monster", "Berserk", day = 20)
+        assertRestored(copy) { refresh() }
+
+        app.run { app.db.clearAllTables() }
+        install("Monster", "Berserk", day = 21)
+        app.run { app.get<LibraryRepository>().refresh() }
+        assertRestored(copy) { refresh() }
+    }
+
+    @Test fun `en el mismo Kavita, una copia se queda como estaba`() {
+        val copy = copy()
+        val before = chapters("Berserk")
+        app.run { backup.apply(copy) }
+        assertEquals(before, chapters("Berserk"))
+        app.run { app.db.clearAllTables(); backup.apply(copy) }
+        assertEquals("con sus números, sin esperar a nada", before.map { it.remoteId }, chapters("Berserk").map { it.remoteId })
+        refresh()
+        assertEquals(listOf("leído", "7", "0"), progress("Berserk"))
     }
 }
