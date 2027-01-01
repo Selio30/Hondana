@@ -287,6 +287,8 @@ class KavitaSource(
         unreadCount = null,
         // Un capítulo nuevo, uno que se quita y lo que se lee en la web.
         revision = lastChapterAddedUtc?.let { "$it/$pages/$pagesRead" },
+        // Un Kavita instalado de cero vuelve a numerar desde el 1, pero no encuentra cada serie en el mismo momento que el de antes.
+        identity = created?.toEpochMs()?.let { "${it / 1_000}" },
     )
 
     companion object {

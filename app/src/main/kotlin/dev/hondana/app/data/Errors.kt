@@ -12,6 +12,9 @@ fun Throwable.isOffline(): Boolean = generateSequence(this) { it.cause }.any {
     it is UnknownHostException || it is ConnectException || it is NoRouteToHostException || it is SocketTimeoutException
 }
 
+/** El servidor es otro, o se ha instalado de cero: los números que se sabían son ahora de otras series. Se arregla al actualizar la biblioteca. */
+class OtherServerException : IOException("El servidor ha cambiado: actualiza la biblioteca")
+
 /** ¿El servidor está caído o reiniciándose? También si contesta por él el proxy («HTTP 502 Bad Gateway») o si corta la conexión sin contestar. */
 fun Throwable.isServerDown(): Boolean =
     isOffline() || generateSequence(this) { it.cause }.any { NO_ANSWER.containsMatchIn(it.message.orEmpty()) }

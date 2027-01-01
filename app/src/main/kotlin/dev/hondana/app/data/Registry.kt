@@ -2,6 +2,7 @@ package dev.hondana.app.data
 
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.RegistryQueueEntity
+import dev.hondana.core.database.isDetached
 import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.network.normalizeBaseUrl
 import dev.hondana.source.api.SourceAuthException
@@ -61,6 +62,7 @@ class Registry(private val db: HondanaDatabase, private val settings: SettingsRe
     private suspend fun snapshot(item: RegistryQueueEntity): SeriesState? {
         val s = db.seriesDao().get(item.seriesId) ?: return null
         val chapters = db.chapterDao().forSeries(s.id)
+        if (s.isDetached || chapters.any { it.isDetached }) return null // se enviará al saber qué número tiene en el servidor de ahora
         return SeriesState(
             key = "${s.sourceId}/${s.remoteId}", title = s.title, kind = s.kind.name, source = sourceLabel(s.sourceId), publication = s.status.name, adult = s.isAdult,
             status = s.readingStatus?.name, score = s.score, startedOn = s.startedOn, finishedOn = s.finishedOn,

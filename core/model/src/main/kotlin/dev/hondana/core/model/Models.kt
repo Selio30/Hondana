@@ -43,6 +43,11 @@ data class Series(
     val externalLinks: List<String> = emptyList(),
     /** Cambia cuando en el servidor cambian sus capítulos o lo leído. Solo sirve para comparar; null = el servidor no lo dice. */
     val revision: String? = null,
+    /**
+     * La distingue de cualquier otra que haya tenido su número: si cambia, ese número es ahora de otra serie, porque el servidor no es el mismo o se ha
+     * instalado de cero. Solo sirve para comparar; null = el servidor no lo dice.
+     */
+    val identity: String? = null,
 )
 
 /** Estado de lectura que pone el usuario a una serie (como las listas de ReadEra o MAL). */

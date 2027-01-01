@@ -4,6 +4,7 @@ import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.DownloadQueueEntity
 import dev.hondana.core.database.HondanaDatabase
 import androidx.room.withTransaction
+import dev.hondana.core.database.isDetached
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -138,18 +139,22 @@ class DownloadRepository(
 
     /**
      * Lo que se bajó antes de que llegara al servidor el archivo que tiene ahora el capítulo es del que había antes: se vuelve a bajar. También si
-     * es el mismo archivo pero ya no tiene las mismas páginas que en [before], los capítulos como estaban antes de actualizar.
+     * es el mismo archivo pero ya no tiene las mismas páginas que en [before], los capítulos como estaban antes de actualizar. En un servidor instalado
+     * de cero todos los archivos acaban de llegar: ahí solo cuentan las páginas.
      *
      * Aquí solo se apuntan, todos a la vez. Lo antiguo deja de leerse y se queda donde está hasta que la descarga lo sustituye: si se borrara
      * antes, lo que no diera tiempo a apuntar (se sale de la ficha, Android cierra la app) no se volvería a bajar.
      */
     suspend fun replaceOutdated(seriesId: Long, before: List<ChapterEntity>) = withContext(Dispatchers.IO) {
-        val pages = before.associate { it.id to it.pageCount }
+        val known = before.associateBy { it.id }
         val chapters = db.chapterDao().unsorted(seriesId).filter { it.fileSinceEpochMs != null }
         files.evictOutdatedBooks(chapters)
         val old = chapters.filter { c ->
             val file = c.downloadedPath?.let(::File) ?: return@filter false
-            files.isOutdated(file, c.fileSinceEpochMs) || (pages[c.id] ?: 0) > 0 && pages[c.id] != c.pageCount
+            val was = known[c.id]
+            val changed = (was?.pageCount ?: 0) > 0 && was?.pageCount != c.pageCount
+            if (was?.isDetached == true && !changed) file.setLastModified(System.currentTimeMillis())
+            changed || files.isOutdated(file, c.fileSinceEpochMs)
         }
         if (old.isEmpty()) return@withContext
         db.withTransaction {

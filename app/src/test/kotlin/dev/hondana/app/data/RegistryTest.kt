@@ -118,6 +118,24 @@ class RegistryTest {
         assertEquals(0, pending().size)
     }
 
+    @Test fun `con un Kavita instalado de cero se envía con sus números de ahora`() {
+        fun install(vararg names: String, day: Int) = names.forEachIndexed { i, name ->
+            app.kavita.series[i + 1] = FakeKavita.Series(i + 1, name, listOf(FakeKavita.Chapter(i + 1, number = 1f)), created = "2026-12-%02dT10:00:00".format(day))
+        }
+        connect()
+        install("Berserk", "Monster", day = 1)
+        app.run { app.get<LibraryRepository>().refresh(); app.get<SeriesRepository>().loadNew() }
+        read(app.run { app.db.seriesDao().all() }.first { it.title == "Berserk" })
+        assertTrue(app.run { registry.send() })
+        install("Monster", "Berserk", day = 20)
+        app.run { app.get<LibraryRepository>().refresh(); registry.markAll(); registry.send() }
+        assertEquals("sin saber cuáles son no se envía nada", 1, sent().size)
+        app.run { app.get<SeriesRepository>().loadNew(); registry.send() }
+        assertEquals(listOf("kavita/1/1" to "1001/1", "kavita/1/2" to "1002/2"), sent().map { s ->
+            s.getValue("key").jsonPrimitive.content to s.getValue("chapters").jsonArray.single().jsonObject.getValue("key").jsonPrimitive.content
+        })
+    }
+
     @Test fun `apagado espera, y lo que cambia mientras se envía no se pierde`() {
         connect()
         val s = series()

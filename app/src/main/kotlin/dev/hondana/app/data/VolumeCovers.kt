@@ -2,6 +2,7 @@ package dev.hondana.app.data
 
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
+import dev.hondana.core.database.isDetached
 import dev.hondana.core.database.keepingVersion
 import dev.hondana.core.model.ChapterFormat
 import dev.hondana.core.model.RemoteKey
@@ -80,7 +81,7 @@ class VolumeCovers(private val db: HondanaDatabase, private val sources: SourceM
             val key = RemoteKey(chapter.sourceId, chapter.remoteId)
             when {
                 isNumbered(chapter) -> loose?.coverOf(chapter)
-                !isWhole(chapter) -> null
+                !isWhole(chapter) || chapter.isDetached -> null
                 chapter.sourceId == LocalLibrary.SOURCE_ID -> chapter.downloadedPath?.let { File(it).resolveSibling(LocalLibrary.COVER) }?.takeIf { it.exists() }?.imageUrl()
                 // Los especiales van todos en el mismo volumen. Uno solo es la propia serie.
                 isSpecial(chapter) -> source?.chapterCoverUrl(key)?.takeIf { chapters.size > 1 }

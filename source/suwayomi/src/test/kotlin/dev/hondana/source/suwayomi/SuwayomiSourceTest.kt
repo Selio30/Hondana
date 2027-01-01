@@ -18,7 +18,7 @@ class SuwayomiSourceTest {
         server.enqueue(MockResponse().setBody(
             """
             {"data":{"mangas":{"nodes":[
-              {"id":5,"title":"One Piece","thumbnailUrl":"/api/v1/manga/5/thumbnail","genre":["Action"],"status":"ONGOING","unreadCount":3}
+              {"id":5,"title":"One Piece","sourceId":"2499283573021220255","url":"/manga/one-piece","thumbnailUrl":"/api/v1/manga/5/thumbnail","genre":["Action"],"status":"ONGOING","unreadCount":3}
             ],"pageInfo":{"hasNextPage":true}}}}
             """.trimIndent(),
         ))
@@ -33,9 +33,11 @@ class SuwayomiSourceTest {
         val request = server.takeRequest()
         assertEquals("/api/graphql", request.path)
         assertTrue(request.getHeader("Authorization")!!.startsWith("Basic "))
+        assertTrue(Regex("\\bsourceId url\\b").containsMatchIn(request.body.readUtf8()))
         assertTrue(page.hasNextPage)
         val series = page.items.single()
         assertEquals("One Piece", series.title)
+        assertEquals("la misma en cualquier Suwayomi", "2499283573021220255/manga/one-piece", series.identity)
         assertEquals(PublicationStatus.ONGOING, series.status)
         assertEquals(server.url("/api/v1/manga/5/thumbnail").toString(), series.coverUrl)
         server.shutdown()

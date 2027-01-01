@@ -69,6 +69,8 @@ internal data class KavitaSeriesDto(
     /** 0 Image, 1 Archive, 2 Unknown, 3 Epub, 4 Pdf. */
     val format: Int = 1,
     val lastChapterAddedUtc: String? = null,
+    /** Cuándo la encontró este servidor, en su hora. */
+    val created: String? = null,
 )
 
 @Serializable

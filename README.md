@@ -183,6 +183,7 @@ En **Más → Ajustes → Servidores y seguimiento**, toca cada servidor, rellen
 - **En casa** vale HTTP, con la IP o el nombre del servidor en la red local, o con Tailscale.
 - **Fuera de casa** hace falta HTTPS, con un proxy inverso como Nginx Proxy Manager o Caddy, o una VPN. Hondana no envía nada por HTTP fuera de la red local.
 - Si usas una autoridad de certificación propia, instala su certificado en Android y la app lo aceptará.
+- **Si instalas Kavita de cero o cambias a otro**, pon aquí su dirección y su clave. Las series se reconocen por el título y conservan lo leído, las notas y las descargas.
 
 ### 3. Seguimiento, si quieres
 

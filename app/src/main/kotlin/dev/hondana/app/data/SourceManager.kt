@@ -1,5 +1,8 @@
 package dev.hondana.app.data
 
+import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.database.isDetached
+import dev.hondana.core.model.Series
 import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.network.isValidBaseUrl
 import dev.hondana.core.network.normalizeBaseUrl
@@ -32,6 +35,9 @@ class SourceManager(settings: SettingsRepository, private val http: OkHttpClient
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private class Entry(val source: MediaSource, baseUrl: String) {
+        /** Cuándo se vio por última vez que sigue siendo el mismo servidor. */
+        @Volatile var sameAt = 0L
+
         private val base = baseUrl.toHttpUrl()
         val path = base.encodedPath.trimEnd('/') + "/"
 
@@ -73,6 +79,28 @@ class SourceManager(settings: SettingsRepository, private val http: OkHttpClient
 
     suspend fun await(id: String): MediaSource? = awaitSources().firstOrNull { it.id == id }
 
+    private suspend fun entryOf(id: String): Entry? = active.filterNotNull().first().entries.firstOrNull { it.source.id == id }
+
+    /** La ficha de una serie en su servidor. Si su número es ahora de otra, [OtherServerException]. */
+    suspend fun detail(series: SeriesEntity): Series {
+        val entry = entryOf(series.sourceId) ?: error("Fuente ${series.sourceId} no configurada")
+        if (series.isDetached) throw OtherServerException()
+        val detail = entry.source.getSeriesDetail(series.key)
+        if (detail.identity != null && series.identity != null && detail.identity != series.identity) throw OtherServerException()
+        entry.sameAt = System.currentTimeMillis()
+        return detail
+    }
+
+    /**
+     * Como [await], pero asegurándose de que es el servidor de siempre: en otro, o en uno instalado de cero, lo leído se apuntaría en otra serie y se
+     * descargaría lo que no es. Se mira con [series], y solo de vez en cuando.
+     */
+    suspend fun awaitSame(series: SeriesEntity): MediaSource? {
+        val entry = entryOf(series.sourceId) ?: return null
+        if (series.identity != null && System.currentTimeMillis() - entry.sameAt > SAME_MS) detail(series)
+        return entry.source
+    }
+
     /**
      * Añade a la petición de una imagen las credenciales del servidor al que pertenezca.
      * Bloquea hasta que se leen los ajustes (el widget pide portadas nada más arrancar el proceso):
@@ -93,6 +121,7 @@ class SourceManager(settings: SettingsRepository, private val http: OkHttpClient
         const val KAVITA_ID = "kavita"
         const val SUWAYOMI_ID = "suwayomi"
         private const val SETTINGS_TIMEOUT_MS = 3_000L
+        private const val SAME_MS = 10 * 60_000L
     }
 }
 

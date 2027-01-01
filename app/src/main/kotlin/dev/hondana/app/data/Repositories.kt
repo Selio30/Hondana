@@ -2,6 +2,7 @@ package dev.hondana.app.data
 
 import androidx.room.withTransaction
 import dev.hondana.core.database.SeriesNews
+import dev.hondana.core.database.isDetached
 import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.HondanaDatabase
@@ -13,6 +14,7 @@ import dev.hondana.core.model.ReadingStatus
 import dev.hondana.core.model.RemoteKey
 import dev.hondana.core.model.Series
 import dev.hondana.source.api.MediaSource
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -85,10 +87,12 @@ class LibraryRepository(
     private suspend fun suwayomiVisibility(): SuwayomiVisibility =
         if (settings.current().hasKavita) settings.library.first().suwayomi else SuwayomiVisibility.ALL
 
-    private suspend fun refreshSource(source: MediaSource) {
-        db.seriesDao().syncSource(source.id, source.allSeries().map { it.toEntity() }.distinctBy { it.remoteId })
-    }
+    private suspend fun refreshSource(source: MediaSource) = db.sync(source)
 }
+
+/** Trae la lista de series del servidor. Si es otro o se ha instalado de cero, aquí se descubre, y cada una pasa a tener el número de ahora. */
+private suspend fun HondanaDatabase.sync(source: MediaSource) =
+    seriesDao().syncSource(source.id, source.allSeries().map { it.toEntity() }.distinctBy { it.remoteId })
 
 /** Las series del servidor, de página en página. */
 private suspend fun MediaSource.allSeries(): List<Series> = buildList {
@@ -121,12 +125,18 @@ class SeriesRepository(
 
     /** Refresca ficha y capítulos desde el servidor, fusionando con el progreso local. */
     suspend fun refresh(seriesId: Long) {
-        val series = db.seriesDao().get(seriesId) ?: error("Serie no encontrada")
+        var series = db.seriesDao().get(seriesId) ?: error("Serie no encontrada")
         if (series.sourceId == LocalLibrary.SOURCE_ID) return // archivo del móvil: no hay nada que refrescar
         val source = sources.await(series.sourceId) ?: error("Fuente ${series.sourceId} no configurada")
         val asked = System.currentTimeMillis()
         val queued = waiting() // si se envía mientras contesta, al terminar ya no estará en la cola
-        val detail = source.getSeriesDetail(series.key)
+        val detail = try {
+            sources.detail(series)
+        } catch (_: OtherServerException) {
+            db.sync(source)
+            series = db.seriesDao().get(seriesId)?.takeUnless { it.isDetached } ?: throw IOException("Ya no está en el servidor")
+            sources.detail(series)
+        }
         val remoteChapters = source.getChapters(series.key).map { it.toEntity(seriesId) }
 
         // Entre tanto se puede haber marcado como favorita, cambiado de estado…: eso no se toca.
@@ -146,12 +156,14 @@ class SeriesRepository(
         // También lo que haya cambiado mientras contestaba el servidor, aunque ya se le haya enviado: su respuesta puede ser la de antes.
         val pending = queued + waiting() + progress.changedSince(asked)
         val before = db.chapterDao().unsorted(seriesId)
+        val untold = ArrayList<ChapterEntity>()
         // El servidor ya ha contestado y esto es rápido: se hace entero aunque se salga de la ficha. A medias, lo que hay que volver a bajar
         // parecería ya al día.
         withContext(NonCancellable) {
             db.chapterDao().syncSeries(seriesId, remoteChapters) { local, remote ->
-                mergeChapter(local, remote, hasPendingLocalChange = local.id in pending)
+                mergeChapter(local, remote, hasPendingLocalChange = local.id in pending).also { if (local.isDetached && it.isAheadOf(remote)) untold += it }
             }
+            if (before.any { it.isDetached }) progress.tell(untold)
             downloads?.replaceOutdated(seriesId, before)
             own?.refreshed(series, before)
             // Al final: si se corta antes, la próxima vez hay que volver a pedir los capítulos.
@@ -235,6 +247,11 @@ class SeriesRepository(
     }
 }
 
+/** Por dónde va, para decírselo al servidor. */
+internal fun ChapterEntity.forServer() = SyncQueueEntity(
+    chapterId = id, target = ProgressRepository.TARGET_SERVER, page = lastPageRead, completed = isRead, createdAtEpochMs = System.currentTimeMillis(),
+)
+
 /** Guarda el progreso en local al instante y lo encola para enviarlo al servidor. */
 class ProgressRepository(
     private val db: HondanaDatabase,
@@ -288,6 +305,12 @@ class ProgressRepository(
                 }
             },
         )
+    }
+
+    /** Un servidor instalado de cero no sabe nada de lo leído: se le dice por dónde se iba. Y ya puede salir lo que estuviera esperando. */
+    suspend fun tell(chapters: List<ChapterEntity>) {
+        db.syncQueueDao().enqueue(chapters.map { it.forServer() })
+        schedule()
     }
 
     fun schedule() = scheduler.schedule()

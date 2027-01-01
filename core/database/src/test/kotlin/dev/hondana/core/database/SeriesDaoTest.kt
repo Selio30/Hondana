@@ -48,6 +48,41 @@ class SeriesDaoTest {
         assertEquals(listOf("Frieren (nuevo título)"), dao.observeLibrary().first().map { it.series.title })
     }
 
+    private fun found(remote: String, title: String, at: String, kind: MediaKind = MediaKind.MANGA) = series("kavita", remote, title).copy(identity = at, kind = kind)
+
+    private suspend fun numbers() = dao.allForSource("kavita").associate { it.id to (if (it.isDetached) "sin número" else it.remoteId) }
+
+    @Test fun `si otro servidor reparte los números, cada serie se reconoce por el título`() = runTest {
+        dao.syncSource("kavita", listOf(found("1/1", "Frieren", "a"), found("1/2", "Overlord", "b"), found("2/3", "Overlord", "c", MediaKind.LIGHT_NOVEL), found("1/4", "Mashle", "d")))
+        val (frieren, manga, novel, mashle) = listOf("1/1", "1/2", "2/3", "1/4").map { dao.find("kavita", it)!!.id }
+        val read = chapter(frieren, "9/9", isRead = true, page = 40, locator = null)
+
+        dao.syncSource("kavita", listOf(found("2/1", "Overlord", "e", MediaKind.LIGHT_NOVEL), found("1/2", "frieren ", "f"), found("1/4", "Dandadan", "g"), found("1/3", "Overlord", "h")))
+        val new = dao.find("kavita", "1/4")!!.id
+        assertEquals(mapOf(frieren to "1/2", manga to "1/3", novel to "2/1", mashle to "sin número", new to "1/4"), numbers())
+        assertEquals(listOf("Dandadan", "frieren ", "Overlord", "Overlord"), dao.library().map { it.title }.sortedBy { it.lowercase() })
+        assertTrue("sus capítulos tampoco tienen ya el de antes", db.chapterDao().get(read)!!.isDetached)
+        assertEquals("hay que volver a pedirlos", null to null, dao.get(frieren)!!.run { revision to detailsSyncedAtEpochMs })
+
+        dao.syncSource("kavita", listOf(found("2/1", "Overlord", "e", MediaKind.LIGHT_NOVEL), found("1/2", "Frieren: el viaje", "f"), found("1/9", "Mashle", "i")))
+        assertEquals("el mismo servidor: cambiar un título no es cambiar de serie, y la que vuelve es la que era", listOf("1/2", "1/9"), listOf(frieren, mashle).map { dao.get(it)!!.remoteId })
+    }
+
+    @Test fun `al cambiarla de biblioteca en el servidor sigue siendo la misma`() = runTest {
+        dao.syncSource("kavita", listOf(found("1/1", "Frieren", "a"), found("1/2", "Mashle", "b")))
+        val id = dao.find("kavita", "1/2")!!.id
+        dao.syncSource("kavita", listOf(found("1/1", "Frieren", "a"), found("3/2", "Mashle (color)", "b")))
+        assertEquals("3/2", dao.get(id)!!.remoteId)
+    }
+
+    @Test fun `dos que se llaman igual se distinguen por la biblioteca, y si no hay manera no se confunden`() = runTest {
+        dao.syncSource("kavita", listOf(found("1/1", "Overlord", "a"), found("3/2", "Overlord", "b"), found("1/3", "Dororo", "c"), found("1/4", "Dororo", "d")))
+        val before = listOf("1/1", "3/2", "1/3", "1/4").map { dao.find("kavita", it)!!.id }
+        dao.syncSource("kavita", listOf(found("3/1", "Overlord", "e"), found("1/2", "Overlord", "f"), found("1/3", "Dororo", "g")))
+        assertEquals(listOf("1/2", "3/1", "sin número", "sin número"), before.map { numbers().getValue(it) })
+        assertEquals("esa empieza de cero", 3, dao.library().size)
+    }
+
     @Test fun `editar parte de lo que hay guardado, no de lo que había antes de pedir los datos`() = runTest {
         val id = dao.insert(series("kavita", "1", "Frieren"))
         dao.setFavorite(id, true) // la marcan mientras llega la respuesta del servidor

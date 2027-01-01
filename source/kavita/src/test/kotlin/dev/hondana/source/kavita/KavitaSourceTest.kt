@@ -113,6 +113,19 @@ class KavitaSourceTest {
         assertEquals("un Kavita que no lo dice", null, revisions("""{"id":10,"name":"Frieren","libraryId":1}""").first)
     }
 
+    @Test fun `la misma serie en un Kavita instalado de cero no lleva la misma seña`() = runTest {
+        suspend fun identity(created: String?) = """{"id":10,"name":"Frieren","libraryId":1${created?.let { ""","created":"$it"""" }.orEmpty()}}""".let { json ->
+            val source = kavita("Series/v2" to "[$json]", "Series/metadata" to "{}", "Series/10" to json, "Library" to """[{"id":1,"name":"Manga"}]""")
+            val (list, detail) = source.getSeries(library = null, page = 1).items.single().identity to source.getSeriesDetail(RemoteKey("k1", "1/10")).identity
+            assertEquals("en la lista y en la ficha, la misma", list, detail)
+            list
+        }
+        val before = identity("2026-12-13T11:55:57.1234567")
+        assertEquals("da igual con cuántos decimales la diga", before, identity("2026-12-13T11:55:57.12"))
+        assertTrue(before != null && before != identity("2026-12-31T20:10:03.5"))
+        assertEquals("sin fecha no se sabe", listOf(null, null), listOf(identity(null), identity("0001-01-01T00:00:00")))
+    }
+
     @Test fun `la API key no va en la portada que se guarda y se añade al pedirla`() = runTest {
         val base = server.url("/").toString()
         val source = KavitaSource(KavitaConfig("k1", "Kavita", base, "clave-secreta"), OkHttpClient())

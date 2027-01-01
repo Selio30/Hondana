@@ -314,6 +314,7 @@ class SuwayomiSource(
             else -> PublicationStatus.UNKNOWN
         },
         unreadCount = unreadCount,
+        identity = url?.let { "$sourceId$it" },
     )
 
     private suspend fun <T> query(query: String, variables: JsonObject, serializer: KSerializer<T>): T {

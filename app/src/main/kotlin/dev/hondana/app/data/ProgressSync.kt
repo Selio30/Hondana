@@ -2,6 +2,7 @@ package dev.hondana.app.data
 
 import dev.hondana.core.database.HondanaDatabase
 import dev.hondana.core.database.SyncQueueEntity
+import dev.hondana.core.database.isDetached
 import dev.hondana.core.model.ReadingProgress
 import dev.hondana.core.model.runCatchingCancellable
 import dev.hondana.source.api.SourceAuthException
@@ -40,13 +41,17 @@ class ProgressSync(
             }
             if (series.sourceId in down) continue
             val source = sources.await(series.sourceId) ?: continue // quitado de Ajustes: se enviará si vuelve
-            val model = chapter.toModel(series)
-            runCatchingCancellable { source.updateProgress(model, ReadingProgress(model.key, item.page, item.completed)) }
+            if (chapter.isDetached) continue // se enviará cuando se sepa cuál es en el servidor de ahora
+            runCatchingCancellable {
+                sources.awaitSame(series)
+                val model = chapter.toModel(series)
+                source.updateProgress(model, ReadingProgress(model.key, item.page, item.completed))
+            }
                 .onSuccess { queue.remove(item.id) }
                 .onFailure { e ->
                     ok = false
                     // Con el certificado caducado, o si contesta por él otro, tampoco está: solo rechaza el capítulo si responde a lo demás.
-                    if (e.isServerDown() || e is SourceAuthException || series.sourceId !in alive && source.ping().isFailure) {
+                    if (e.isServerDown() || e is SourceAuthException || e is OtherServerException || series.sourceId !in alive && source.ping().isFailure) {
                         down += series.sourceId
                     } else {
                         alive += series.sourceId

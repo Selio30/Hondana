@@ -70,8 +70,9 @@ class MigrationTest {
             assertEquals("Frieren", series.title)
             assertTrue(series.inLibrary)
             assertEquals(1000L, series.lastReadAtEpochMs)
-            // Columnas añadidas en v3/v4/v5/v7/v8/v9/v10 con sus valores por defecto.
+            // Columnas añadidas en v3/v4/v5/v7/v8/v9/v10/v11 con sus valores por defecto.
             assertNull(series.revision)
+            assertNull(series.identity)
             assertEquals(0, series.score)
             assertNull(series.startedOn)
             assertEquals(emptyList<RegistryQueueEntity>(), db.registryQueueDao().pending())
@@ -98,7 +99,7 @@ class MigrationTest {
     @Test
     fun `cada esquema exportado valida contra el siguiente`() {
         helper.createDatabase(1).close()
-        listOf(2, 3, 4, 5, 6, 7, 8, 9, 10).forEach { version ->
+        listOf(2, 3, 4, 5, 6, 7, 8, 9, 10, 11).forEach { version ->
             helper.runMigrationsAndValidate(version).close()
         }
     }

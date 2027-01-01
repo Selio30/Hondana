@@ -50,7 +50,12 @@ class FakeKavita : Interceptor {
         val file: String? = null,
     )
 
-    class Series(val id: Int, val name: String, chapters: List<Chapter> = emptyList(), val novel: Boolean = false, val ageRating: Int = 0, val genres: List<String> = emptyList(), val summary: String? = null) {
+    class Series(
+        val id: Int, val name: String, chapters: List<Chapter> = emptyList(), val novel: Boolean = false, val ageRating: Int = 0, val genres: List<String> = emptyList(),
+        val summary: String? = null,
+        /** Cuándo la encontró este Kavita, en su hora. */
+        val created: String? = null,
+    ) {
         val chapters = CopyOnWriteArrayList(chapters)
 
         /** Cómo va la obra según Kavita: 0, abierta, que es también lo que pone cuando no lo sabe; 2, terminada; 4, terminada y le faltan. */
@@ -164,6 +169,7 @@ class FakeKavita : Interceptor {
         put("pages", s.chapters.sumOf { it.pages })
         put("pagesRead", s.chapters.sumOf { it.read })
         put("format", if (s.novel) 3 else 1)
+        s.created?.let { put("created", it) }
         // Los ids van en aumento: el mayor dice cuál fue el último en llegar.
         put("lastChapterAddedUtc", "2026-12-01T10:00:00.${s.chapters.maxOfOrNull { it.id } ?: 0}")
     }

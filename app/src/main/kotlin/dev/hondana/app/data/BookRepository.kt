@@ -65,7 +65,7 @@ class BookRepository(
     }
 
     private suspend fun fetch(series: SeriesEntity, chapter: ChapterEntity, target: File, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
-        val source = sources.await(series.sourceId) ?: throw IOException("Servidor ${series.sourceId} no configurado")
+        val source = sources.awaitSame(series) ?: throw IOException("Servidor ${series.sourceId} no configurado")
         val ref = source.getDownload(chapter.toModel(series)) ?: throw IOException("${source.name} no permite descargar este libro")
         val request = Request.Builder().url(ref.url).apply { ref.headers.forEach { (k, v) -> header(k, v) } }.build()
 

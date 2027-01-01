@@ -2,6 +2,7 @@ package dev.hondana.app.data
 
 import dev.hondana.core.database.ChapterEntity
 import dev.hondana.core.database.SeriesEntity
+import dev.hondana.core.database.isDetached
 import dev.hondana.core.model.Chapter
 import dev.hondana.core.model.MediaKind
 import dev.hondana.core.model.ReadingMode
@@ -23,6 +24,7 @@ fun Series.toEntity(): SeriesEntity = SeriesEntity(
     status = status,
     externalLinks = externalLinks.joinToString("\n"),
     remoteUnread = unreadCount,
+    identity = identity,
 )
 
 fun Chapter.toEntity(seriesId: Long): ChapterEntity = ChapterEntity(
@@ -53,8 +55,9 @@ private fun ChapterEntity.isReplacedBy(remote: ChapterEntity): Boolean {
     return since - maxOf(known, readAtEpochMs ?: 0) > CLOCK_MARGIN_MS
 }
 
+/** Para pedírselo al servidor, que tiene que saber cuál es: ver [OtherServerException]. */
 fun ChapterEntity.toModel(series: SeriesEntity): Chapter = Chapter(
-    key = RemoteKey(sourceId, remoteId),
+    key = if (isDetached || series.isDetached) throw OtherServerException() else RemoteKey(sourceId, remoteId),
     seriesKey = series.key,
     title = title,
     number = number,
@@ -93,6 +96,9 @@ fun mergeChapter(local: ChapterEntity, remote: ChapterEntity, hasPendingLocalCha
         )
     }
 }
+
+/** ¿Se ha leído más de este capítulo que de [other]? */
+fun ChapterEntity.isAheadOf(other: ChapterEntity): Boolean = isRead && !other.isRead || lastPageRead > other.lastPageRead
 
 /** Cómo se lee una serie: como se haya elegido en ella o, si no, según su tipo. [default]: el elegido en Ajustes para el manga. */
 fun SeriesEntity.effectiveReadingMode(default: ReadingMode = ReadingMode.PAGED_RTL): ReadingMode = readingMode ?: when {

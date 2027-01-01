@@ -78,6 +78,19 @@ class ChapterSyncTest {
         assertEquals(before to "/3", dao.get(before)!!.run { id to downloadedPath })
     }
 
+    @Test fun `si el servidor los recrea todos, los que tienen el mismo número se distinguen por el título`() = runTest {
+        fun five(number: Int, title: String) = ChapterEntity(
+            seriesId = series, sourceId = "kavita", remoteId = "8/$number", title = title, number = 5f, volume = null, pageCount = 20, isRead = false, lastPageRead = 0,
+        )
+        suspend fun sync(vararg chapters: ChapterEntity) = dao.syncSeries(series, chapters.toList()) { local, remote -> remote.copy(id = local.id) }
+        sync(five(1, "Capítulo 5"), five(2, "Capítulo 5 - Extra"), five(3, "Nota"))
+        val before = dao.everything(series).associate { it.title to it.id }
+        sync(five(11, "Nota"), five(12, "Capítulo 5"), five(13, "Capítulo 5 (nueva edición)"))
+        val now = dao.everything(series).associate { it.title to it.id }
+        assertEquals(listOf(before["Nota"], before["Capítulo 5"]), listOf(now["Nota"], now["Capítulo 5"]))
+        assertEquals("el que queda es el que falta", before["Capítulo 5 - Extra"], now["Capítulo 5 (nueva edición)"])
+    }
+
     @Test fun `al borrarlo del móvil desaparece, salvo que tenga citas`() = runTest {
         server(1, 2, 3)
         val (two, three) = id(2) to id(3)

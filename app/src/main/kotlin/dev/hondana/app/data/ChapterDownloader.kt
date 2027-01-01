@@ -113,7 +113,7 @@ class ChapterDownloader(
         val archive = File(dir, ARCHIVE)
         if (!archive.exists() && localPages(dir).isNotEmpty()) return false // se empezó página a página: se sigue con las que faltan
         val pages = chapter.pageCount ?: 0
-        val ref = if (chapter.format == ChapterFormat.IMAGES && pages > 0) sources.await(series.sourceId)?.getDownload(chapter.toModel(series)) else null
+        val ref = if (chapter.format == ChapterFormat.IMAGES && pages > 0) sources.awaitSame(series)?.getDownload(chapter.toModel(series)) else null
         dir.mkdirs()
         val done = ref != null && fetchArchive(ref, archive, onProgress) && extractPages(archive, dir, pages)
         if (done) archive.delete() else dir.listFiles()?.forEach { it.delete() }
@@ -167,7 +167,7 @@ class ChapterDownloader(
     }
 
     private suspend fun downloadPages(series: SeriesEntity, chapter: ChapterEntity, dir: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
-        val source = sources.await(series.sourceId) ?: throw IOException("Servidor ${series.sourceId} no configurado")
+        val source = sources.awaitSame(series) ?: throw IOException("Servidor ${series.sourceId} no configurado")
         val pages = source.getPages(chapter.toModel(series))
         if (pages.isEmpty()) throw IOException("El capítulo no tiene páginas")
         val baseHeaders = source.imageHeaders()

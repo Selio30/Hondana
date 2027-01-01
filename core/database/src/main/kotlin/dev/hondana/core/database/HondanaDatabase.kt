@@ -69,7 +69,18 @@ data class SeriesEntity(
     /** Cuándo se empezó y se terminó (2026-12-27), si se sabe. */
     val startedOn: String? = null,
     val finishedOn: String? = null,
+    /** La distingue de otra con el mismo número en el servidor (`Series.identity`). */
+    val identity: String? = null,
 )
+
+/**
+ * Empieza así lo que se ha quedado sin número en el servidor, porque es otro o se ha instalado de cero. Detrás va algo que no se repite. Una serie lo
+ * recupera al volver a aparecer allí, y un capítulo, al actualizar su serie.
+ */
+const val DETACHED = "~"
+
+val SeriesEntity.isDetached: Boolean get() = remoteId.startsWith(DETACHED)
+val ChapterEntity.isDetached: Boolean get() = remoteId.startsWith(DETACHED)
 
 /** Portada a mostrar: la elegida por el usuario, la del volumen que se está leyendo o la de la serie. */
 val SeriesEntity.cover: String? get() = customCover ?: volumeCover ?: coverUrl
@@ -390,31 +401,89 @@ abstract class SeriesDao {
     /**
      * Sincroniza la biblioteca remota de una fuente: inserta nuevas, actualiza las existentes
      * (conservando datos locales como el modo de lectura) y saca de la biblioteca las que ya no están.
+     *
+     * Las que allí tienen ahora otro número se reconocen por el título, si no hay duda. Les pasa a todas cuando el servidor es otro o se ha instalado de
+     * cero ([isOtherServer]): sus capítulos se quedan sin número hasta que se vuelvan a pedir, y las que no aparecen, también.
      */
     @Transaction
     open suspend fun syncSource(sourceId: String, remote: List<SeriesEntity>) {
-        val existing = allForSource(sourceId).associateBy { it.remoteId }
-        val seen = HashSet<String>()
+        val now = System.currentTimeMillis()
+        val numbers = remote.associateBy { it.remoteId }
+        val all = allForSource(sourceId)
+        val other = isOtherServer(all, numbers)
+        val (known, lost) = all.partition { !other && it.remoteId in numbers }
+        val existing = known.associateByTo(HashMap()) { it.remoteId }
+        // Con dos que se llaman igual decide la biblioteca, que en Kavita va delante del número.
+        val found = pair(lost, remote.filter { it.remoteId !in existing }, { it.identity }, { Triple(it.name, it.kind, it.remoteId.substringBefore('/')) }, { it.name to it.kind })
+        // Antes de repartir los números se los quitan todas: no puede haber dos con el mismo ni un momento.
+        (if (other) lost else found.map { it.first }).map { it.id }.chunked(MANY).forEach {
+            detach(it)
+            detachChapters(it)
+        }
+        found.forEach { (local, r) ->
+            existing[r.remoteId] = local.copy(remoteId = r.remoteId, volumeCover = null, revision = null, detailsSyncedAtEpochMs = null)
+        }
         for (r in remote) {
-            seen += r.remoteId
             val local = existing[r.remoteId]
+            // La dirección de una portada puede ser la que tenía la de otra serie, que está guardada en el móvil: con la hora detrás ya no lo es.
+            val cover = if (other) r.coverUrl?.let { if ('#' in it) it else "$it#${now / 1_000}" } else r.coverUrl.keepingVersion(local?.coverUrl)
             if (local == null) {
-                insert(r.copy(id = 0, inLibrary = true, addedAtEpochMs = System.currentTimeMillis()))
+                insert(r.copy(id = 0, coverUrl = cover, inLibrary = true, addedAtEpochMs = now))
             } else {
                 update(
                     local.copy(
                         title = r.title,
                         kind = r.kind,
-                        coverUrl = r.coverUrl.keepingVersion(local.coverUrl),
+                        coverUrl = cover,
                         summary = r.summary ?: local.summary,
                         remoteUnread = r.remoteUnread ?: local.remoteUnread,
+                        identity = r.identity ?: local.identity,
                         inLibrary = true,
                     ),
                 )
             }
         }
-        existing.values.filter { it.remoteId !in seen && it.inLibrary }.forEach { update(it.copy(inLibrary = false)) }
+        val back = found.mapTo(HashSet()) { it.first.id }
+        lost.filter { it.inLibrary && it.id !in back }.map { it.id }.chunked(MANY).forEach { setInLibrary(it, false) }
     }
+
+    /**
+     * ¿Es otro servidor, o el mismo instalado de cero? Entonces los números se han repartido otra vez, y alguno es ahora de una serie distinta. Si aún no
+     * se sabe cómo distinguirlas (la primera vez, o con una copia antigua), se nota en que varias se han cambiado el sitio.
+     */
+    private fun isOtherServer(local: List<SeriesEntity>, numbers: Map<String, SeriesEntity>): Boolean {
+        val titles = numbers.values.mapTo(HashSet()) { it.name }
+        val (sure, unsure) = local.mapNotNull { l -> numbers[l.remoteId]?.let { l to it } }.partition { (l, r) -> l.identity != null && r.identity != null }
+        return sure.any { (l, r) -> l.identity != r.identity } || unsure.count { (l, r) -> l.name != r.name && l.name in titles } > 1
+    }
+
+    @Query("UPDATE series SET remoteId = '$DETACHED' || id WHERE id IN (:ids)")
+    protected abstract suspend fun detach(ids: List<Long>)
+
+    @Query("UPDATE chapter SET remoteId = '$DETACHED' || id WHERE seriesId IN (:seriesIds)")
+    protected abstract suspend fun detachChapters(seriesIds: List<Long>)
+
+    private companion object {
+        /** Cuántos ids caben en una consulta: SQLite admite 999 hasta Android 11. */
+        const val MANY = 500
+    }
+}
+
+private val SeriesEntity.name get() = title.trim().lowercase()
+
+/** Empareja lo que se ha perdido con lo que ha aparecido, por cada una de [keys], de la más segura a la menos, y solo si no hay duda. */
+private fun <T> pair(lost: List<T>, new: List<T>, vararg keys: (T) -> Any?): List<Pair<T, T>> {
+    val pairs = ArrayList<Pair<T, T>>()
+    var left = lost
+    var right = new
+    for (key in keys) {
+        val before = left.groupBy(key)
+        val found = right.groupBy(key).mapNotNull { (k, now) -> if (k == null) null else before[k]?.singleOrNull()?.let { old -> now.singleOrNull()?.let { old to it } } }
+        pairs += found
+        left = left - found.mapTo(HashSet()) { it.first }
+        right = right - found.mapTo(HashSet()) { it.second }
+    }
+    return pairs
 }
 
 @Dao
@@ -439,6 +508,10 @@ abstract class ChapterDao {
     /** Los capítulos entre los que se pasa al leer [chapterId]: los de la serie o, si es de los que el servidor ya no tiene, los demás así. */
     suspend fun alongside(seriesId: Long, chapterId: Long): List<ChapterEntity> =
         forSeries(seriesId).takeIf { all -> all.any { it.id == chapterId } } ?: observeLeftovers(seriesId).first()
+
+    /** Los números que ya tiene algún capítulo de ese servidor. */
+    @Query("SELECT remoteId FROM chapter WHERE sourceId = :sourceId")
+    abstract suspend fun numbers(sourceId: String): List<String>
 
     /** Todo lo que hay guardado de una serie, también lo que el servidor ya no tiene. */
     @Query("SELECT * FROM chapter WHERE seriesId = :seriesId")
@@ -602,15 +675,12 @@ abstract class ChapterDao {
 
     /**
      * Los que en el servidor son otros, pero en realidad son los mismos: al sustituir un archivo, Kavita borra el capítulo y crea uno
-     * nuevo. Se reconocen por el tomo y el número, si no hay duda, y así conservan sus citas y lo leído.
+     * nuevo, y si se instala de cero son otros todos. Se reconocen por el tomo y el número, y si varios tienen el mismo, por el título; si no hay
+     * duda. Así conservan sus citas y lo leído.
      */
     private fun recreated(gone: List<ChapterEntity>, new: List<ChapterEntity>): Map<String, ChapterEntity> {
         fun place(c: ChapterEntity) = Triple(c.volume, c.number, c.format)
-        val before = gone.groupBy(::place)
-        return new.groupBy(::place).mapNotNull { (place, chapters) ->
-            val old = before[place]?.singleOrNull() ?: return@mapNotNull null
-            chapters.singleOrNull()?.let { it.remoteId to old }
-        }.toMap()
+        return pair(gone, new, { place(it) to it.title }, ::place).associate { (old, now) -> now.remoteId to old }
     }
 }
 
@@ -861,7 +931,7 @@ abstract class ReadingLogDao {
         CategoryEntity::class, SeriesCategoryEntity::class, AnnotationEntity::class, ReadingLogEntity::class,
         DownloadQueueEntity::class, RegistryQueueEntity::class, SeriesVolumesEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
     autoMigrations = [
         // v2: título y totales de la entrada del tracker, para mostrarlos sin conexión.
@@ -882,6 +952,8 @@ abstract class ReadingLogDao {
         AutoMigration(from = 8, to = 9),
         // v10: lo que el servidor ya no tiene y sigue en el móvil, aparte de lo demás, y desde cuándo tiene cada archivo.
         AutoMigration(from = 9, to = 10),
+        // v11: cómo distinguir cada serie de otra con su número, por si el servidor se instala de cero.
+        AutoMigration(from = 10, to = 11),
     ],
 )
 abstract class HondanaDatabase : RoomDatabase() {
